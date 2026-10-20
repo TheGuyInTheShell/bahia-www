@@ -1,0 +1,124 @@
+{% extends "layouts/panel.html" %}
+
+{% block content %}
+<main
+  x-data="inventoryElementsList()"
+  data-csrf-token="{{ csrf_token }}"
+  class="mx-auto max-w-7xl space-y-6"
+>
+  <header class="flex flex-col gap-4 border-b border-base-300 pb-6 sm:flex-row sm:items-end sm:justify-between">
+    <div>
+      <p class="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Inventario</p>
+      <h1 class="mt-2 text-3xl font-bold tracking-tight">Elementos</h1>
+    </div>
+    <a class="btn btn-primary" href="/inventory/elements/create">
+      <i data-lucide="plus" class="size-4"></i>
+      Crear elemento
+    </a>
+  </header>
+
+  <section class="rounded-2xl border border-base-300 bg-base-100 p-4 shadow-sm" aria-label="Filtros de elementos">
+    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <label class="form-control">
+        <span class="label-text mb-1">Buscar</span>
+        <input class="input input-bordered" type="search" x-model="filters.query" @input.debounce.300ms="applyFilters()" placeholder="Nombre o referencia">
+      </label>
+      <label class="form-control">
+        <span class="label-text mb-1">Entidad de negocio</span>
+        <select class="select select-bordered" x-model="filters.business_entity_id" @change="applyFilters()">
+          <option value="">Todas</option>
+          <template x-for="entity in options.business_entities" :key="entity.id"><option :value="entity.id" x-text="entity.name"></option></template>
+        </select>
+      </label>
+      <label class="form-control">
+        <span class="label-text mb-1">Taxonomía</span>
+        <select class="select select-bordered" x-model="filters.taxonomy_id" @change="applyFilters()">
+          <option value="">Todas</option>
+          <template x-for="taxonomy in taxonomyOptions" :key="taxonomy.id"><option :value="taxonomy.id" x-text="taxonomy.name"></option></template>
+        </select>
+      </label>
+      <label class="form-control">
+        <span class="label-text mb-1">Categoría</span>
+        <select class="select select-bordered" x-model="filters.category_term_id" @change="applyFilters()">
+          <option value="">Todas</option>
+          <template x-for="category in options.categories" :key="category.id"><option :value="category.id" x-text="category.name"></option></template>
+        </select>
+      </label>
+      <label class="form-control">
+        <span class="label-text mb-1">Etiquetas</span>
+        <select class="select select-bordered" multiple x-model="filters.tag_term_ids" @change="applyFilters()">
+          <template x-for="tag in options.tags" :key="tag.id"><option :value="tag.id" :selected="filters.tag_term_ids.includes(tag.id)" x-text="tag.name"></option></template>
+        </select>
+      </label>
+      <label class="form-control">
+        <span class="label-text mb-1">Modo</span>
+        <select class="select select-bordered" x-model="filters.mode" @change="applyFilters()">
+          <option value="">Todos</option><option value="simple">Simple</option><option value="compound">Compuesto</option><option value="derived">Derivado</option>
+        </select>
+      </label>
+      <label class="form-control">
+        <span class="label-text mb-1">Costo</span>
+        <select class="select select-bordered" x-model="filters.cost_mode" @change="applyFilters()">
+          <option value="">Todos</option><option value="fixed">Fijo</option><option value="derived">Derivado</option>
+        </select>
+      </label>
+      <label class="form-control">
+        <span class="label-text mb-1">Moneda canónica</span>
+        <select class="select select-bordered" x-model="filters.currency" @change="applyFilters()">
+          <option value="">Todas</option>
+          <template x-for="currency in options.currencies" :key="currency.code"><option :value="currency.code" x-text="currency.code"></option></template>
+        </select>
+      </label>
+      <label class="form-control">
+        <span class="label-text mb-1">Creado desde</span>
+        <input class="input input-bordered" type="date" x-model="filters.created_from" @change="applyFilters()">
+      </label>
+      <label class="form-control">
+        <span class="label-text mb-1">Creado hasta</span>
+        <input class="input input-bordered" type="date" x-model="filters.created_to" @change="applyFilters()">
+      </label>
+      <label class="form-control">
+        <span class="label-text mb-1">Balance según</span>
+        <select class="select select-bordered" x-model="filters.balance_source" @change="applyFilters()">
+          <option value="">Cualquier origen</option><option value="available">Disponible</option><option value="quantity">Cantidad</option>
+        </select>
+      </label>
+    </div>
+  </section>
+
+  <div x-show="error" x-cloak role="alert" class="alert alert-error"><span x-text="error"></span></div>
+  <section class="overflow-hidden rounded-2xl border border-base-300 bg-base-100 shadow-sm" aria-label="Resultados">
+    <div x-show="loading" class="flex min-h-40 items-center justify-center" role="status" aria-label="Cargando elementos">
+      <span class="loading loading-spinner loading-md text-primary" aria-hidden="true"></span>
+    </div>
+    <div x-show="!loading && items.length === 0" x-cloak class="px-6 py-16 text-center">
+      <h2 class="text-lg font-semibold">Sin elementos</h2>
+      <a class="btn btn-outline btn-sm mt-4" href="/inventory/elements/create">Crear elemento</a>
+    </div>
+    <div x-show="!loading && items.length > 0" x-cloak class="overflow-x-auto">
+      <table class="table">
+        <thead><tr><th>Elemento</th><th>Categoría</th><th>Entidad</th><th>Balance</th><th>Costo</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+        <tbody>
+          <template x-for="item in items" :key="item.id">
+            <tr>
+              <td><a class="link link-hover font-semibold" :href="`/inventory/elements/${item.id}`" x-text="item.name"></a><div class="text-xs text-base-content/60" x-text="item.reference || '—'"></div></td>
+              <td x-text="item.category_path.join(' / ') || '—'"></td>
+              <td x-text="item.business_entity_name"></td>
+              <td><span x-text="item.balance_quantity ?? '—'"></span> <span class="text-base-content/60" x-text="item.balance_measurement || ''"></span></td>
+              <td><span x-text="item.cost_amount ?? '—'"></span> <span x-text="item.cost_currency || ''"></span></td>
+              <td class="text-right"><a class="btn btn-ghost btn-sm" :href="item.edit_url">Editar</a></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+    <footer x-show="!loading && pages > 1" x-cloak class="flex items-center justify-between border-t border-base-300 px-4 py-3">
+      <span class="text-sm text-base-content/60" x-text="`${total} elementos · página ${page} de ${pages}`"></span>
+      <div class="join">
+        <button class="btn btn-sm join-item" type="button" :disabled="page <= 1" @click="goToPage(page - 1)">Anterior</button>
+        <button class="btn btn-sm join-item" type="button" :disabled="page >= pages" @click="goToPage(page + 1)">Siguiente</button>
+      </div>
+    </footer>
+  </section>
+</main>
+{% endblock %}

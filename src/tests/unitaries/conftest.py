@@ -1,0 +1,85 @@
+"""
+Shared fixtures for unitary tests.
+"""
+
+import pytest
+from dataclasses import dataclass
+from typing import Any
+from unittest.mock import AsyncMock, MagicMock
+
+from src.modules.roles.models import Role
+from src.modules.users.models import User
+
+
+@dataclass
+class SeedData:
+    """Container for mock seed data."""
+    role: Any
+    user: Any
+
+
+def create_mock_role(id: int = 1, name: str = "admin") -> MagicMock:
+    """Create a mock Role object."""
+    role = MagicMock(spec=Role)
+    role.id = id
+    role.uid = f"role-uid-{id}"
+    role.name = name
+    role.description = f"{name} role"
+    role.level = id
+    role.disabled = False
+    role.deleted_at = None
+    role.is_deleted = False
+    return role
+
+
+def create_mock_user(
+    id: int = 1,
+    username: str = "testuser",
+    full_name: str = "Test User",
+    role_id: int = 1,
+) -> MagicMock:
+    """Create a mock User object."""
+    user = MagicMock(spec=User)
+    user.id = id
+    user.uid = f"user-uid-{id}"
+    user.username = username
+    user.full_name = full_name
+    user.email = f"{username}@example.com"
+    user.role_ref = role_id
+    user.role = create_mock_role(id=role_id)
+    user.password = "hashed_password"
+    user.otp_secret = None
+    user.otp_enabled = False
+    user.deleted_at = None
+    user.is_deleted = False
+    return user
+
+
+@pytest.fixture
+def seed_data() -> SeedData:
+    """Create mock seed data for tests."""
+    return SeedData(
+        role=create_mock_role(),
+        user=create_mock_user(),
+    )
+
+
+@pytest.fixture
+def mock_db() -> AsyncMock:
+    """Create a mock async database session."""
+    db = AsyncMock()
+    db.execute = AsyncMock()
+    db.commit = AsyncMock()
+    db.rollback = AsyncMock()
+    db.refresh = AsyncMock()
+    db.close = AsyncMock()
+    return db
+
+
+@pytest.fixture(autouse=True)
+def clean_registry():
+    """Ensure Shield registry is fresh for every test."""
+    from core.security.shield.registry import permission_registry
+    permission_registry.clear()
+    yield
+    permission_registry.clear()

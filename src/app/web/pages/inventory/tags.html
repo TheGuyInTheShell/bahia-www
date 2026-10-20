@@ -1,0 +1,8 @@
+{% extends "layouts/panel.html" %}
+
+{% block content %}
+<div x-data="inventoryWorkspace()" class="space-y-6 max-w-7xl">
+  <div><p class="text-xs uppercase tracking-wider text-base-content/50">Inventario</p><h1 class="text-2xl font-bold">Etiquetas</h1><p class="text-sm text-base-content/60 mt-1">Usa clasificaciones planas para cortes transversales.</p></div>
+  <div id="inventory-workspace" hx-get="/partials/inventory/workspace?kind=tag" hx-trigger="load" hx-target="#inventory-workspace" hx-swap="outerHTML" class="min-h-64 rounded-xl border border-base-300 bg-base-100 p-6"><span class="loading loading-spinner loading-md" aria-label="Cargando inventario"></span></div>
+</div>
+{% endblock %}

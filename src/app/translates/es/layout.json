@@ -1,0 +1,13 @@
+{
+  "layout.fiat": "Monedas fiduciarias",
+  "layout.home": "Inicio",
+  "layout.members": "Miembros",
+  "layout.notifications": "Notificaciones",
+  "layout.profile": "Perfil",
+  "layout.roles": "Roles",
+  "layout.search.placeholder": "Buscar...",
+  "layout.security": "Seguridad",
+  "layout.settings": "Configuración",
+  "layout.sign_out": "Cerrar sesión",
+  "layout.workspace": "Espacio de trabajo"
+}

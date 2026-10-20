@@ -1,0 +1,45 @@
+{% extends "layouts/panel.html" %}
+
+{% block content %}
+<div class="flex flex-col h-full">
+    <!-- Header mirroring UDashboardNavbar -->
+    <div class="flex items-center justify-between px-4 py-3 border-base-300">
+        <h1 class="text-xl font-bold">{{ t('layout.settings', 'Settings', area='layout') }}</h1>
+        <div class="flex items-center gap-2" id="settings-header-actions">
+            {% block settings_actions %}{% endblock %}
+        </div>
+    </div>
+
+    <!-- Toolbar mimicking UDashboardToolbar & UNavigationMenu -->
+    <div class="px-4 py-2 border-base-300 bg-base-100 flex items-center gap-4 overflow-x-auto rounded-xl">
+        <a href="/settings/profile" class="btn btn-sm btn-ghost hover:bg-base-200">
+            <i data-lucide="user" class="w-4 h-4 mr-1"></i> {{ t('layout.profile', 'Profile', area='layout') }}
+        </a>
+        <a href="/settings/fiat" class="btn btn-sm btn-ghost hover:bg-base-200">
+            <i data-lucide="coins" class="w-4 h-4 mr-1"></i> {{ t('layout.fiat', 'Fiat', area='layout') }}
+        </a>
+        <a href="/settings/members" class="btn btn-sm btn-ghost hover:bg-base-200">
+            <i data-lucide="users" class="w-4 h-4 mr-1"></i> {{ t('layout.members', 'Members', area='layout') }}
+        </a>
+        <a href="/settings/roles" class="btn btn-sm btn-ghost hover:bg-base-200">
+            <i data-lucide="shield" class="w-4 h-4 mr-1"></i> {{ t('layout.roles', 'Roles', area='layout') }}
+        </a>
+        <a href="/settings/notifications" class="btn btn-sm btn-ghost hover:bg-base-200">
+            <i data-lucide="bell" class="w-4 h-4 mr-1"></i> {{ t('layout.notifications', 'Notifications', area='layout') }}
+        </a>
+        <a href="/settings/security" class="btn btn-sm btn-ghost hover:bg-base-200">
+            <i data-lucide="shield" class="w-4 h-4 mr-1"></i> {{ t('layout.security', 'Security', area='layout') }}
+        </a>
+    </div>
+
+    <!-- Body simulating UDashboardPanel body -->
+    <div class="flex-1 p-4 lg:py-12 overflow-y-auto">
+        {% block settings_body %}
+        <div class="flex flex-col gap-4 sm:gap-6 lg:gap-12 w-full lg:max-w-2xl mx-auto">
+            {% block settings_content %}
+            {% endblock %}
+        </div>
+        {% endblock %}
+    </div>
+</div>
+{% endblock %}

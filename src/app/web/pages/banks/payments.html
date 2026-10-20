@@ -1,0 +1,226 @@
+{% extends "layouts/panel.html" %} {% block content %}
+<div x-data="banksPayments()" x-init="init()" class="p-6 max-w-4xl space-y-4">
+
+    <h2 class="text-lg font-bold">{{ t('page.banks.payments_title', 'Pagos manuales', area='page') }}</h2>
+
+    {# ------------------------------------------------------------ #}
+    {# Avisos activos (US6)                                         #}
+    {# ------------------------------------------------------------ #}
+    <template x-for="notice in notices" :key="notice.id">
+        <div class="alert py-2 text-sm"
+             :class="notice.severity === 'action_required' ? 'alert-error'
+                     : notice.severity === 'warning' ? 'alert-warning' : 'alert-info'">
+            <i data-lucide="bell" class="size-4"></i>
+            <div>
+                <p x-text="notice.message_safe"></p>
+                <p class="text-xs opacity-60 font-mono"
+                   x-text="`${notice.code}${notice.payment_id ? ` · pago #${notice.payment_id}` : ''}`"></p>
+            </div>
+        </div>
+    </template>
+
+    {# ------------------------------------------------------------ #}
+    {# Pago manual (US2)                                            #}
+    {# ------------------------------------------------------------ #}
+    <div class="card bg-base-100 border border-base-300 shadow-sm">
+        <div class="card-body gap-3">
+            <h3 class="card-title text-base">{{ t('page.banks.new_manual_payment', 'Nuevo pago manual', area='page') }}</h3>
+
+            <div class="grid gap-3 sm:grid-cols-4 items-end">
+                <label class="form-control">
+                    <span class="label text-xs">{{ t('page.common.bank', 'Banco', area='page') }}</span>
+                    <select x-model="form.bank_code" class="select select-sm select-bordered w-full">
+                        <template x-for="b in BANKS" :key="b">
+                            <option :value="b" x-text="bankName(b)"></option>
+                        </template>
+                    </select>
+                </label>
+                <label class="form-control">
+                    <span class="label text-xs">{{ t('page.common.operation', 'Operación', area='page') }}</span>
+                    <select x-model="form.operation" class="select select-sm select-bordered w-full">
+                        <template x-for="op in OPERATIONS" :key="op">
+                            <option :value="op" x-text="operationLabel(op)"></option>
+                        </template>
+                    </select>
+                </label>
+                <label class="form-control">
+                    <span class="label text-xs">{{ t('page.banks.payment_type', 'Tipo de pago', area='page') }}</span>
+                    <select x-model="form.payment_type" class="select select-sm select-bordered w-full">
+                        <option value="mobile_payment">{{ t('page.banks.mobile_payment', 'Pago móvil', area='page') }}</option>
+                        <option value="transfer_own">{{ t('page.banks.own_transfer', 'Transferencia cuenta propia', area='page') }}</option>
+                        <option value="transfer_third_party">{{ t('page.banks.third_party_transfer', 'Transferencia a terceros', area='page') }}</option>
+                        <option value="supplier_payment">{{ t('page.banks.supplier_payment', 'Pago a proveedor', area='page') }}</option>
+                        <option value="collection">{{ t('page.banks.collection', 'Cobro', area='page') }}</option>
+                    </select>
+                </label>
+                <label class="form-control">
+                    <span class="label text-xs">{{ t('page.common.amount_ves', 'Monto (VES)', area='page') }}</span>
+                    <input type="number" step="0.01" min="0.01" x-model.number="form.amount"
+                           class="input input-sm input-bordered w-full font-mono" placeholder="1000.00" />
+                </label>
+            </div>
+
+            <div class="grid gap-3 sm:grid-cols-4 items-end">
+                <label class="form-control">
+                    <span class="label text-xs">{{ t('page.banks.destination_type', 'Destino (tipo)', area='page') }}</span>
+                    <select x-model="form.destination_kind" class="select select-sm select-bordered w-full">
+                        <option value="mobile">{{ t('page.banks.destination_mobile', 'Móvil', area='page') }}</option>
+                        <option value="account">{{ t('page.banks.destination_account', 'Cuenta', area='page') }}</option>
+                        <option value="merchant">{{ t('page.banks.destination_merchant', 'Comercio', area='page') }}</option>
+                        <option value="none">{{ t('page.banks.destination_none', 'Ninguno', area='page') }}</option>
+                    </select>
+                </label>
+                <label class="form-control sm:col-span-2">
+                    <span class="label text-xs">{{ t('page.banks.destination_value', 'Destino (valor)', area='page') }}</span>
+                    <input type="text" x-model="form.destination_value" :disabled="form.destination_kind === 'none'"
+                           class="input input-sm input-bordered w-full font-mono"
+                           placeholder="04141234567 / 01020123456789012345" />
+                </label>
+                <label class="form-control">
+                    <span class="label text-xs">{{ t('page.banks.reference_optional', 'Referencia (opcional)', area='page') }}</span>
+                    <input type="text" x-model="form.order_reference"
+                           class="input input-sm input-bordered w-full font-mono" placeholder="orden P2P" />
+                </label>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-4">
+                <label class="form-control">
+                    <span class="label text-xs">{{ t('page.banks.simulated_result', 'Resultado simulado (dry-run)', area='page') }}</span>
+                    <select x-model="form.simulate" class="select select-sm select-bordered">
+                        <template x-for="s in SIMULATIONS" :key="s">
+                            <option :value="s" x-text="s"></option>
+                        </template>
+                    </select>
+                </label>
+                <label class="label cursor-pointer gap-2 text-xs">
+                    <input type="checkbox" class="checkbox checkbox-xs" x-model="form.confirm_live" disabled />
+                    <span class="opacity-60">{{ t('page.banks.confirm_live_help', 'confirm_live (live llegará con la fase live)', area='page') }}</span>
+                </label>
+                <button class="btn btn-primary btn-sm ml-auto" :disabled="!canPay" @click="pay()">
+                    <span x-show="!paying">{{ t('page.banks.pay', 'Pagar', area='page') }}</span>
+                    <span x-show="paying" class="loading loading-spinner loading-xs"></span>
+
+    {# ------------------------------------------------------------ #}
+    {# Historial de pagos (US2/US3) + OTP                           #}
+    {# ------------------------------------------------------------ #}
+    <div class="card bg-base-100 border border-base-300 shadow-sm">
+        <div class="card-body gap-3">
+            <div class="flex items-center justify-between">
+                <h3 class="card-title text-base">{{ t('page.banks.history', 'Historial', area='page') }}</h3>
+                <button class="btn btn-ghost btn-sm" :disabled="loading" @click="load()">
+                    <i data-lucide="refresh-cw" class="size-4"></i>
+                    {{ t('page.common.refresh', 'Actualizar', area='page') }}
+                </button>
+            </div>
+
+            <div class="overflow-x-auto rounded-box border border-base-300"
+                 x-show="payments.length > 0">
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th>#</th><th>{{ t('page.common.bank', 'Banco', area='page') }}</th><th>{{ t('page.common.operation', 'Operación', area='page') }}</th><th class="text-right">{{ t('page.common.amount', 'Monto', area='page') }}</th>
+                            <th>{{ t('page.common.destination', 'Destino', area='page') }}</th><th>{{ t('page.common.status', 'Estado', area='page') }}</th><th>{{ t('page.common.reference_short', 'Ref.', area='page') }}</th><th>{{ t('page.common.created', 'Creado', area='page') }}</th><th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template x-for="p in payments" :key="p.id">
+                            <tr>
+                                <td class="font-mono text-xs" x-text="p.id"></td>
+                                <td class="text-xs" x-text="bankName(p.bank_code)"></td>
+                                <td class="text-xs" x-text="operationLabel(p.operation)"></td>
+                                <td class="text-right font-mono text-xs tabular-nums"
+                                    x-text="fmtAmount(p.amount, p.currency)"></td>
+                                <td class="font-mono text-xs" x-text="p.destination_masked ?? '—'"></td>
+                                <td>
+                                    <span class="badge badge-sm" :class="statusBadge(p.status)"
+                                          x-text="statusLabel(p.status)"></span>
+                                </td>
+                                <td class="font-mono text-xs" x-text="p.order_reference ?? '—'"></td>
+                                <td class="text-xs opacity-60" x-text="fmtDate(p.created_at)"></td>
+                                <td class="text-right whitespace-nowrap">
+                                    <button class="btn btn-ghost btn-xs"
+                                            x-show="p.status === 'pending_otp'"
+                                            @click="startOtp(p.id)">OTP</button>
+                                    <button class="btn btn-ghost btn-xs"
+                                            x-show="canVerify(p)"
+                                            @click="verify(p)">{{ t('page.common.verify', 'Verificar', area='page') }}</button>
+                                    <button class="btn btn-ghost btn-xs text-error"
+                                            x-show="canCancel(p)"
+                                            @click="cancel(p)">{{ t('page.common.cancel', 'Cancelar', area='page') }}</button>
+                                </td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+            <p class="text-xs opacity-60" x-show="!loading && payments.length === 0">
+                {{ t('page.banks.no_payments', 'Sin pagos registrados todavía.', area='page') }}
+            </p>
+        </div>
+    </div>
+
+                </button>
+
+    {# Panel OTP (US3) — el código nunca se persiste #}
+    <div class="card bg-base-100 border border-warning/40 shadow-sm" x-show="otpFor" x-cloak>
+        <div class="card-body gap-2 py-4">
+            <h3 class="card-title text-base">
+                {{ t('page.banks.otp_payment', 'Código OTP — pago', area='page') }} <span class="font-mono" x-text="otpFor?.id"></span>
+            </h3>
+            <p class="text-xs opacity-60">
+                {{ t('page.banks.otp_help', 'El código vive solo en memoria del proceso (máx. 3 intentos).', area='page') }}
+            </p>
+            <div class="flex items-center gap-2">
+                <input type="text" x-model="otpCode" maxlength="32"
+                       class="input input-sm input-bordered w-40 font-mono"
+                       placeholder="123456" @keydown.enter="submitOtp()" />
+                <button class="btn btn-warning btn-sm" :disabled="otpBusy || !otpCode.trim()" @click="submitOtp()">
+                    <span x-show="!otpBusy">{{ t('page.banks.send_otp', 'Enviar OTP', area='page') }}</span>
+                    <span x-show="otpBusy" class="loading loading-spinner loading-xs"></span>
+                </button>
+                <button class="btn btn-ghost btn-sm" @click="otpFor = null">{{ t('page.common.close', 'Cerrar', area='page') }}</button>
+            </div>
+        </div>
+    </div>
+
+    {# ------------------------------------------------------------ #}
+    {# Auditoría propia (US6)                                       #}
+    {# ------------------------------------------------------------ #}
+    <div class="card bg-base-100 border border-base-300 shadow-sm">
+        <div class="card-body gap-2 py-4">
+            <h3 class="card-title text-base">{{ t('page.banks.audit', 'Auditoría', area='page') }}</h3>
+            <p class="text-xs opacity-60" x-show="!loading && audit.length === 0">
+                {{ t('page.banks.no_audit_events', 'Sin eventos registrados todavía.', area='page') }}
+            </p>
+            <div class="overflow-x-auto rounded-box border border-base-300" x-show="audit.length > 0">
+                <table class="table table-sm">
+                    <thead>
+                        <tr><th>{{ t('page.common.event', 'Evento', area='page') }}</th><th>{{ t('page.common.reason', 'Razón', area='page') }}</th><th>{{ t('page.common.payment', 'Pago', area='page') }}</th><th>{{ t('page.banks.safe_detail', 'Detalle seguro', area='page') }}</th><th>{{ t('page.common.date', 'Fecha', area='page') }}</th></tr>
+                    </thead>
+                    <tbody>
+                        <template x-for="ev in audit" :key="ev.id">
+                            <tr>
+                                <td class="font-mono text-xs" x-text="ev.event_type"></td>
+                                <td class="font-mono text-xs" x-text="ev.safe_reason_code"></td>
+                                <td class="font-mono text-xs" x-text="ev.payment_id ?? '—'"></td>
+                                <td class="font-mono text-xs max-w-xs truncate"
+                                    x-text="ev.metadata_safe ? JSON.stringify(ev.metadata_safe) : '—'"></td>
+                                <td class="text-xs opacity-60" x-text="fmtDate(ev.created_at)"></td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="alert alert-info text-xs py-2">
+        <i data-lucide="info" class="size-4"></i>
+        <span>{{ t('page.banks.payment_dry_run_notice', 'Slice dry-run: el resultado depende del selector "Resultado simulado" (código OTP válido en el fake: 123456).', area='page') }}</span>
+    </div>
+</div>
+{% endblock %}
+
+            </div>
+        </div>
+    </div>

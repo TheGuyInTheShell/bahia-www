@@ -1,0 +1,113 @@
+{% extends "layouts/settings.html" %}
+
+{% block settings_content %}
+<div x-data="{
+    profile: {
+        name: 'Benjamin Canac',
+        email: 'ben@nuxtlabs.com',
+        username: 'benjamincanac',
+        avatar: '',
+        bio: ''
+    },
+    onFileChange(e) {
+        const file = e.target.files[0];
+        if (file) {
+            this.profile.avatar = URL.createObjectURL(file);
+        }
+    },
+    onSubmit() {
+        // Implementation for submitting
+            alert({{ t('page.settings.saved_alert', 'La configuración se ha actualizado.', area='page')|tojson }});
+    }
+}">
+    <!-- Form mimicking UForm -->
+    <form @submit.prevent="onSubmit" id="settings-form">
+        <!-- Top PageCard -->
+        <div class="card bg-base-100 border border-base-300 shadow-sm mb-4">
+            <div class="card-body p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                            <h2 class="card-title text-base">{{ t('page.settings.profile', 'Perfil', area='page') }}</h2>
+                            <p class="text-xs text-base-content/60">{{ t('page.settings.profile_public_help', 'Esta información se mostrará públicamente.', area='page') }}</p>
+                </div>
+                <button type="submit" class="btn btn-neutral btn-sm w-fit shrink-0 mt-4 sm:mt-0">{{ t('page.common.save_changes', 'Guardar cambios', area='page') }}</button>
+            </div>
+        </div>
+
+        <!-- Main fields PageCard -->
+        <div class="card bg-base-100 border border-base-300 shadow-sm">
+            <div class="card-body p-4 space-y-4">
+
+                <!-- Name Field -->
+                <div class="flex flex-col sm:flex-row justify-between items-start gap-4">
+                    <div class="max-w-xs">
+                        <label class="label p-0"><span class="label-text font-medium text-sm">{{ t('page.common.name', 'Nombre', area='page') }}</span></label>
+                        <p class="text-xs text-base-content/60 mt-1">{{ t('page.settings.name_help', 'Aparecerá en recibos, facturas y otras comunicaciones.', area='page') }}</p>
+                    </div>
+                    <input type="text" x-model="profile.name" class="input input-bordered input-sm w-full sm:w-64"
+                        required />
+                </div>
+                <div class="divider my-0"></div>
+
+                <!-- Email Field -->
+                <div class="flex flex-col sm:flex-row justify-between items-start gap-4">
+                    <div class="max-w-xs">
+                        <label class="label p-0"><span class="label-text font-medium text-sm">Email</span></label>
+                        <p class="text-xs text-base-content/60 mt-1">{{ t('page.settings.email_help', 'Se usa para iniciar sesión, recibir comprobantes y novedades del producto.', area='page') }}</p>
+                    </div>
+                    <input type="email" x-model="profile.email" class="input input-bordered input-sm w-full sm:w-64"
+                        required />
+                </div>
+                <div class="divider my-0"></div>
+
+                <!-- Username Field -->
+                <div class="flex flex-col sm:flex-row justify-between items-start gap-4">
+                    <div class="max-w-xs">
+                        <label class="label p-0"><span class="label-text font-medium text-sm">{{ t('page.common.username', 'Usuario', area='page') }}</span></label>
+                        <p class="text-xs text-base-content/60 mt-1">{{ t('page.settings.username_help', 'Tu nombre de usuario único para iniciar sesión y para la URL de tu perfil.', area='page') }}</p>
+                    </div>
+                    <input type="text" x-model="profile.username" class="input input-bordered input-sm w-full sm:w-64"
+                        required />
+                </div>
+                <div class="divider my-0"></div>
+
+                <!-- Avatar Field -->
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                    <div class="max-w-xs">
+                        <label class="label p-0"><span class="label-text font-medium text-sm">{{ t('page.settings.avatar', 'Avatar', area='page') }}</span></label>
+                        <p class="text-xs text-base-content/60 mt-1">{{ t('page.settings.avatar_help', 'JPG, GIF o PNG. Máximo 1 MB.', area='page') }}</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3 w-full sm:w-64">
+                        <div class="avatar">
+                            <div class="w-12 h-12 rounded-full ring ring-base-300 ring-offset-base-100 ring-offset-2">
+                                <template x-if="profile.avatar">
+                                    <img :src="profile.avatar" alt="Avatar" />
+                                </template>
+                                <template x-if="!profile.avatar">
+                                    <div class="bg-base-200 w-full h-full flex items-center justify-center text-xl text-base-content/30 uppercase"
+                                        x-text="profile.name.charAt(0)"></div>
+                                </template>
+                            </div>
+                        </div>
+                        <button type="button" class="btn btn-neutral btn-sm"
+                            @click="$refs.fileInput.click()">{{ t('page.settings.choose_file', 'Elegir archivo', area='page') }}</button>
+                        <input x-ref="fileInput" type="file" class="hidden" accept=".jpg, .jpeg, .png, .gif"
+                            @change="onFileChange" />
+                    </div>
+                </div>
+                <div class="divider my-0"></div>
+
+                <!-- Bio Field -->
+                <div class="flex flex-col sm:flex-row justify-between items-start gap-4">
+                    <div class="max-w-xs">
+                        <label class="label p-0"><span class="label-text font-medium text-sm">{{ t('page.settings.bio', 'Biografía', area='page') }}</span></label>
+                        <p class="text-xs text-base-content/60 mt-1">{{ t('page.settings.bio_help', 'Descripción breve para tu perfil. Los enlaces se convierten en vínculos.', area='page') }}</p>
+                    </div>
+                    <textarea x-model="profile.bio" class="textarea textarea-bordered w-full sm:w-64"
+                        rows="5"></textarea>
+                </div>
+
+            </div>
+        </div>
+    </form>
+</div>
+{% endblock %}

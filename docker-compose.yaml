@@ -1,0 +1,42 @@
+version: "3.8"
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args: # Argumentos mapeados para Coolify en etapa de build
+        - DB_HOST=${DB_HOST}
+        - DB_PORT=${DB_PORT}
+        - DB_USER=${DB_USER}
+        - DB_PASSWORD=${DB_PASSWORD}
+        - DB_NAME=${DB_NAME}
+        - DB_DRIVER=${DB_DRIVER}
+        - REDIS_URL=${REDIS_URL}
+        - JWT_KEY=${JWT_KEY}
+        - JWT_ALG=${JWT_ALG}
+    ports:
+      - "8050:8000"
+    environment:
+      # inyección explícita a tiempo de run (Coolify lo maneja muy bien así)
+      - MODE=PROD
+      - DB_HOST=${DB_HOST}
+      - DB_PORT=${DB_PORT}
+      - DB_USER=${DB_USER}
+      - DB_PASSWORD=${DB_PASSWORD}
+      - DB_NAME=${DB_NAME}
+      - DB_DRIVER=${DB_DRIVER}
+      - REDIS_URL=${REDIS_URL}
+      - JWT_KEY=${JWT_KEY}
+      - JWT_ALG=${JWT_ALG}
+      - PORT=8000
+      - HOST=0.0.0.0
+    restart: unless-stopped
+    networks:
+      - finance_net
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+networks:
+  finance_net:
+    driver: bridge

@@ -1,0 +1,12 @@
+{
+  "components.dashboard.sales.amount": "Amount",
+  "components.dashboard.sales.date": "Date",
+  "components.dashboard.sales.email": "Email",
+  "components.dashboard.sales.status": "Status",
+  "components.dashboard.sales.title": "Recent Sales",
+  "components.dashboard.sales.view_all": "View All",
+  "components.dashboard.stats.conversions": "Conversions",
+  "components.dashboard.stats.customers": "Customers",
+  "components.dashboard.stats.orders": "Orders",
+  "components.dashboard.stats.revenue": "Revenue"
+}

@@ -1,0 +1,211 @@
+{% extends "layouts/panel.html" %}
+
+{% block content %}
+<div x-data="fiatConfig" x-cloak class="mx-auto w-full max-w-6xl space-y-5">
+    <header class="flex flex-wrap items-end justify-between gap-4">
+        <div>
+            <p class="text-xs font-semibold uppercase tracking-[0.18em] text-primary">{{ t('page.fiat.options', 'Opciones', area='page') }}</p>
+            <h1 class="mt-1 text-2xl font-bold tracking-tight">{{ t('page.fiat.rates', 'Tasas', area='page') }}</h1>
+            <p class="mt-1 text-sm text-base-content/60">{{ t('page.fiat.rates_description', 'Tasas de la moneda principal y tasas libres.', area='page') }}</p>
+        </div>
+        <div class="flex items-center gap-2 text-sm text-base-content/60" aria-live="polite">
+            <span x-show="state.status === 'loading'" class="loading loading-spinner loading-xs text-primary" role="status" aria-label="{{ t('page.fiat.syncing', 'Sincronizando', area='page') }}"></span>
+            <span x-show="state.status === 'error'" class="text-error" x-text="state.error"></span>
+        </div>
+    </header>
+
+    <nav class="tabs tabs-boxed w-fit" aria-label="{{ t('page.fiat.settings', 'Configuración Fiat', area='page') }}">
+        <a href="/options/fiat/monedas" class="tab gap-2">
+            <i data-lucide="coins" class="size-4"></i>
+            {{ t('page.fiat.currencies', 'Monedas', area='page') }}
+        </a>
+        <a href="/options/fiat/tasas" class="tab tab-active gap-2">
+            <i data-lucide="arrow-left-right" class="size-4"></i>
+            {{ t('page.fiat.rates', 'Tasas', area='page') }}
+        </a>
+    </nav>
+
+    <div id="fiat-form-feedback" aria-live="polite"></div>
+
+    <div x-show="state.status === 'loading' && state.fiats.length === 0" class="grid gap-5 lg:grid-cols-2" aria-hidden="true">
+        <div class="skeleton h-40 rounded-2xl"></div>
+        <div class="skeleton h-[34rem] rounded-2xl"></div>
+        <div class="skeleton h-96 rounded-2xl lg:col-span-2"></div>
+    </div>
+
+    <div x-show="state.status !== 'loading' || state.fiats.length > 0" class="space-y-5">
+        <section class="card border border-primary/20 bg-primary/5 shadow-sm">
+            <div class="card-body p-5 md:p-6">
+                <div class="flex flex-wrap items-center justify-between gap-4">
+                    <div class="flex items-center gap-3">
+                        <div class="rounded-xl bg-primary/10 p-2.5 text-primary">
+                            <i data-lucide="star" class="size-5"></i>
+                        </div>
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-wider text-primary">{{ t('page.fiat.reference', 'Referencia', area='page') }}</p>
+                            <h2 class="mt-1 text-xl font-bold">{{ t('page.fiat.main_currency', 'Moneda principal', area='page') }}</h2>
+                        </div>
+                    </div>
+                    <div x-show="state.mainFiat" class="text-right">
+                        <p class="text-lg font-bold" x-text="state.mainFiat?.expression"></p>
+                        <p class="text-xs text-base-content/60" x-text="state.mainFiat?.name"></p>
+                    </div>
+                </div>
+                <div x-show="!state.mainFiat" class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning/10 p-4 text-sm text-warning-content">
+                    <span>{{ t('page.fiat.configure_main_help', 'Configura una moneda principal para crear sus tasas.', area='page') }}</span>
+                    <a href="/options/fiat/monedas" class="btn btn-primary btn-sm">{{ t('page.fiat.configure_currencies', 'Configurar monedas', area='page') }}</a>
+                </div>
+            </div>
+        </section>
+
+        <section class="card border border-base-300 bg-base-100 shadow-sm">
+            <div class="card-body p-5 md:p-6">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div class="flex items-start gap-3">
+                        <div class="rounded-xl bg-primary/10 p-2.5 text-primary">
+                            <i data-lucide="arrow-left-right" class="size-5"></i>
+                        </div>
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-wider text-primary">{{ t('page.fiat.main_currency', 'Moneda principal', area='page') }}</p>
+                            <h2 class="mt-1 text-xl font-bold">{{ t('page.fiat.direct_rates', 'Tasas directas', area='page') }}</h2>
+                        </div>
+                    </div>
+                    <span class="badge badge-ghost" x-text="state.directComparisons.length"></span>
+                </div>
+
+                <template x-if="!state.mainFiat">
+                    <div class="mt-5 flex items-start gap-3 rounded-xl border border-warning/30 bg-warning/10 p-4 text-sm text-warning-content">
+                        <i data-lucide="triangle-alert" class="mt-0.5 size-4 shrink-0"></i>
+                        <span>{{ t('page.fiat.select_main_help', 'Selecciona una moneda principal para definir sus tasas directas.', area='page') }}</span>
+                    </div>
+                </template>
+
+                <div x-show="state.mainFiat" class="mt-5 divide-y divide-base-300 rounded-xl border border-base-300">
+                    <template x-if="state.mainFiat && secondaryFiats().length === 0">
+                        <div class="px-4 py-10 text-center text-sm text-base-content/60">{{ t('page.fiat.add_currency_help', 'Añade otra moneda para crear una tasa directa.', area='page') }}</div>
+                    </template>
+                    <template x-for="fiat in secondaryFiats()" :key="fiat.id">
+                        <div class="p-4">
+                            <div class="flex flex-wrap items-center justify-between gap-3">
+                                <div class="min-w-0">
+                                    <p class="text-sm font-semibold" x-text="`${state.mainFiat?.expression} → ${fiat.expression}`"></p>
+                                    <p class="mt-0.5 truncate text-xs text-base-content/50" x-text="`${state.mainFiat?.name} → ${fiat.name}`"></p>
+                                </div>
+                                <span x-show="directRateFor(fiat.id)" class="text-xs text-base-content/50">
+                                    1 <span x-text="state.mainFiat?.expression"></span> = <span class="font-semibold text-primary" x-text="directRateFor(fiat.id)?.quantity_to"></span> <span x-text="fiat.expression"></span>
+                                </span>
+                            </div>
+                            <div class="mt-3 flex items-end gap-2">
+                                <form hx-post="/partials/options/fiat/direct-rates" hx-target="#fiat-form-feedback" hx-swap="innerHTML" hx-indicator="#fiat-save-indicator" hx-disabled-elt="this" class="grid min-w-0 flex-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <input type="hidden" name="value_to" :value="fiat.id">
+                                    <template x-if="directRateFor(fiat.id)">
+                                        <input type="hidden" name="comparison_id" :value="directRateFor(fiat.id)?.id">
+                                    </template>
+                                    <label class="form-control">
+                                        <span class="label-text text-xs font-medium">{{ t('page.fiat.rate_label', 'Tasa · 1', area='page') }} <span x-text="state.mainFiat?.expression"></span> = X <span x-text="fiat.expression"></span></span>
+                                        <input name="quantity_to" type="number" min="0.000001" step="any" required :value="directRateFor(fiat.id)?.quantity_to ?? ''" class="input input-sm input-bordered mt-1 w-full" placeholder="900">
+                                    </label>
+                                    <button type="submit" class="btn btn-primary btn-sm">{{ t('page.common.save', 'Guardar', area='page') }}</button>
+                                </form>
+                                <template x-if="directRateFor(fiat.id)">
+                                    <form hx-post="/partials/options/fiat/direct-rates/delete" hx-target="#fiat-form-feedback" hx-swap="innerHTML" hx-indicator="#fiat-save-indicator" hx-disabled-elt="this" hx-confirm="{{ t('page.fiat.confirm_delete_rate', '¿Eliminar esta tasa?', area='page') }}">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                        <input type="hidden" name="comparison_id" :value="directRateFor(fiat.id)?.id">
+                                        <button type="submit" class="btn btn-ghost btn-sm text-error" :aria-label="`Eliminar tasa ${state.mainFiat?.expression} a ${fiat.expression}`">
+                                            <i data-lucide="trash-2" class="size-3.5"></i>
+                                        </button>
+                                    </form>
+                                </template>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </section>
+
+        <section class="card border border-base-300 bg-base-100 shadow-sm">
+            <div class="card-body p-5 md:p-6">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div class="flex items-start gap-3">
+                        <div class="rounded-xl bg-info/10 p-2.5 text-info">
+                            <i data-lucide="shuffle" class="size-5"></i>
+                        </div>
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-wider text-info">Pares libres</p>
+                            <h2 class="mt-1 text-xl font-bold">Tasas libres</h2>
+                        </div>
+                    </div>
+                    <span class="badge badge-ghost" x-text="state.customComparisons.length"></span>
+                </div>
+
+                <form hx-post="/partials/options/fiat/customs" hx-target="#fiat-form-feedback" hx-swap="innerHTML" hx-indicator="#fiat-save-indicator" hx-disabled-elt="this" class="mt-5 grid gap-3 rounded-xl border border-dashed border-base-300 p-4 md:grid-cols-[1fr_1fr_9rem_auto] md:items-end">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <label class="form-control">
+                        <span class="label-text text-xs font-medium">Origen</span>
+                        <select name="value_from" required class="select select-bordered select-sm mt-1 w-full">
+                            <option value="">Selecciona</option>
+                            <template x-for="fiat in state.fiats" :key="fiat.id">
+                                <option :value="fiat.id" x-text="`${fiat.expression} · ${fiat.name}`"></option>
+                            </template>
+                        </select>
+                    </label>
+                    <label class="form-control">
+                        <span class="label-text text-xs font-medium">Destino</span>
+                        <select name="value_to" required class="select select-bordered select-sm mt-1 w-full">
+                            <option value="">Selecciona</option>
+                            <template x-for="fiat in state.fiats" :key="fiat.id">
+                                <option :value="fiat.id" x-text="`${fiat.expression} · ${fiat.name}`"></option>
+                            </template>
+                        </select>
+                    </label>
+                    <label class="form-control">
+                        <span class="label-text text-xs font-medium">Tasa</span>
+                        <input name="quantity_to" type="number" min="0.000001" step="any" required class="input input-sm input-bordered mt-1 w-full" placeholder="4320">
+                    </label>
+                    <button type="submit" class="btn btn-primary btn-sm">Añadir</button>
+                </form>
+
+                <div class="mt-5 divide-y divide-base-300 rounded-xl border border-base-300">
+                    <template x-if="state.customComparisons.length === 0">
+                        <div class="px-4 py-10 text-center text-sm text-base-content/60">Crea una tasa libre cuando necesites una relación específica.</div>
+                    </template>
+                    <template x-for="comparison in state.customComparisons" :key="comparison.id">
+                        <div class="p-4">
+                            <div class="flex flex-wrap items-center justify-between gap-3">
+                                <div class="min-w-0">
+                                    <p class="text-sm font-semibold" x-text="`${comparison.source_value?.expression ?? '—'} → ${comparison.target_value?.expression ?? '—'}`"></p>
+                                    <p class="mt-0.5 truncate text-xs text-base-content/50" x-text="`${comparison.source_value?.name ?? ''} → ${comparison.target_value?.name ?? ''}`"></p>
+                                </div>
+                                <span class="text-xs text-base-content/50">1 <span x-text="comparison.source_value?.expression"></span> = <span class="font-semibold text-info" x-text="comparison.quantity_to"></span> <span x-text="comparison.target_value?.expression"></span></span>
+                            </div>
+                            <div class="mt-3 flex items-end gap-2">
+                                <form hx-post="/partials/options/fiat/customs" hx-target="#fiat-form-feedback" hx-swap="innerHTML" hx-indicator="#fiat-save-indicator" hx-disabled-elt="this" class="grid min-w-0 flex-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <input type="hidden" name="comparison_id" :value="comparison.id">
+                                    <input type="hidden" name="value_from" :value="comparison.value_from">
+                                    <input type="hidden" name="value_to" :value="comparison.value_to">
+                                    <label class="form-control">
+                                        <span class="label-text text-xs font-medium">Actualizar tasa</span>
+                                        <input name="quantity_to" type="number" min="0.000001" step="any" required :value="comparison.quantity_to" class="input input-sm input-bordered mt-1 w-full">
+                                    </label>
+                                    <button type="submit" class="btn btn-outline btn-sm">Guardar</button>
+                                </form>
+                                <form hx-post="/partials/options/fiat/customs/delete" hx-target="#fiat-form-feedback" hx-swap="innerHTML" hx-indicator="#fiat-save-indicator" hx-disabled-elt="this" hx-confirm="¿Eliminar esta tasa?">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <input type="hidden" name="comparison_id" :value="comparison.id">
+                                    <button type="submit" class="btn btn-ghost btn-sm text-error" :aria-label="`Eliminar tasa ${comparison.source_value?.expression ?? ''} a ${comparison.target_value?.expression ?? ''}`">
+                                        <i data-lucide="trash-2" class="size-3.5"></i>
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <span id="fiat-save-indicator" class="htmx-indicator loading loading-spinner loading-sm text-primary" role="status" aria-label="Guardando"></span>
+</div>
+{% endblock %}

@@ -1,0 +1,11 @@
+{
+  "contrast_warning": "Some text and background colors have contrast below 3:1.",
+  "load_failed": "Could not load system settings.",
+  "palette_name_required": "Enter a palette name.",
+  "duplicate_palette": "A palette with that name already exists.",
+  "palette_added": "Palette added. Save changes to keep it.",
+  "save_failed": "Could not save system settings.",
+  "saved": "Configuration saved.",
+  "restore_failed": "Could not restore defaults.",
+  "restored": "Default values restored."
+}

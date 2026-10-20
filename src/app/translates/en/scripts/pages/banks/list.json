@@ -1,0 +1,10 @@
+{
+  "configured": "Configured",
+  "incomplete": "Incomplete",
+  "not_configured": "Not configured",
+  "restore": "Restore",
+  "disable": "Disable",
+  "kill_confirm": "{verb} all payments for {bank}?",
+  "restored": "Bank payments restored",
+  "disabled": "Bank payments disabled"
+}

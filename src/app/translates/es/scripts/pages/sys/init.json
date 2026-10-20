@@ -1,0 +1,7 @@
+{
+  "required": "es obligatorio",
+  "min_3": "debe tener al menos 3 caracteres",
+  "min_4": "debe tener al menos 4 caracteres",
+  "invalid_email": "no es un correo electrónico válido",
+  "min_8": "debe tener al menos 8 caracteres"
+}

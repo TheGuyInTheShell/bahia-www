@@ -1,0 +1,232 @@
+@import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@plugin "daisyui" {
+  themes:
+    light --default,
+    dark --prefersdark,
+    cupcake,
+    corporate;
+}
+
+@import "tailwind-animations";
+@import url("https://fonts.googleapis.com/css2?family=Outfit:wght@100..900&family=Public+Sans:ital,wght@0,100..900;1,100..900&display=swap");
+
+@source "../../web/**/*.html";
+@source "../../../admin/web/**/*.html";
+/* Addon templates live outside `src/app/web`. Auto-detection already reaches
+   them, so this is a guarantee rather than a fix: see the note on the layout in
+   `src/addons/automations/presentation/assets/css/automations.css`. */
+@source "../../../addons/**/presentation/pages/**/*.html";
+@source "../../../../node_modules/preline/dist/*.js";
+
+@theme {
+  --font-sans:
+    "Public Sans", "Outfit", ui-sans-serif, system-ui, sans-serif,
+    "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+
+  --shadow-premium:
+    0 10px 15px -3px rgba(0, 0, 0, 0.05), 0 4px 6px -2px rgba(0, 0, 0, 0.02);
+  --shadow-premium-hover:
+    0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+  --shadow-glow: 0 0 15px 2px rgba(0, 193, 106, 0.15);
+}
+
+@variant is-drawer-open (.drawer:has(#my-drawer-4:checked) &);
+@variant is-drawer-close (.drawer:not(:has(#my-drawer-4:checked)) &);
+
+/* Override DaisyUI theme colors */
+@layer base {
+  [data-theme="light"],
+  [data-theme="corporate"],
+  :root {
+    --color-primary: #130fff;
+    --color-secondary: #00faaf;
+    --color-accent: #fae900;
+    --color-neutral: #1f2937;
+    --color-base-100: #ffffff;
+    --color-base-200: #f8fafc;
+    --color-base-300: #e2e8f0;
+    --color-base-content: #1e293b;
+    --color-info: #3cf509;
+    --color-success: #3cf509;
+    --color-warning: #f4a530;
+    --color-error: #fa3600;
+  }
+
+  [data-theme="dark"] {
+    --color-primary: #130fff;
+    --color-secondary: #00faaf;
+    --color-accent: #fae900;
+    --color-base-100: #1d232a;
+    --color-base-200: #191e24;
+    --color-base-300: #15191e;
+    --color-base-content: #e2e8f0;
+  }
+
+  body {
+    @apply antialiased;
+    font-family: var(--font-sans);
+    color: var(--color-base-content, #1e293b);
+  }
+
+  /* Force DaisyUI drawer to use grid (fixes flex-column stacking) */
+  .drawer {
+    display: grid !important;
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr;
+  }
+
+  .drawer.lg\:drawer-open {
+    @media (min-width: 1024px) {
+      grid-template-columns: auto 1fr;
+
+      & > .drawer-side {
+        grid-column: 1;
+        grid-row: 1;
+        position: sticky;
+        top: 0;
+        height: 100vh;
+      }
+
+      & > .drawer-content {
+        grid-column: 2;
+        grid-row: 1;
+      }
+    }
+  }
+}
+
+@utility custom-scrollbar {
+  &::-webkit-scrollbar {
+    width: 5px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--color-base-content) 20%, transparent);
+    border-radius: 20px;
+  }
+
+  &::-webkit-scrollbar-thumb:hover {
+    background: var(--color-primary);
+  }
+}
+
+@utility glass-morphism {
+  background: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+@utility transition-premium {
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@utility sidebar-item {
+  @apply flex items-center gap-3 px-3 py-2.5 rounded-xl transition-premium;
+
+  &:hover {
+    background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+    color: var(--color-primary);
+  }
+
+  &.active {
+    background: var(--color-primary);
+    color: white;
+    box-shadow: var(--shadow-glow);
+  }
+}
+
+@utility animate-fade-in {
+  animation: fadeIn 0.5s ease-out forwards;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.card,
+.drawer {
+  &:has(> input:is(input[type="checkbox"], input[type="radio"])) {
+    cursor: auto !important;
+    user-select: none !important;
+  }
+}
+
+/*
+  FIX: DaisyUI v5 + Tailwind v4 CSS optimizer incorrectly merges
+  .alert-error and .alert-success into a single rule using --color-success.
+  This explicit override restores the correct error color tokens.
+*/
+@layer utilities {
+  .alert-error {
+    --alert-color: var(--color-error);
+    --alert-border-color: var(--color-error);
+    color: var(--color-base-300);
+  }
+
+  .alert-success {
+    --alert-color: var(--color-success);
+    --alert-border-color: var(--color-success);
+    color: var(--color-success-content);
+  }
+}
+
+/*
+  FIX: DaisyUI v5 + Tailwind v4 CSS optimizer strips component color
+  variant classes (.btn-primary, .btn-secondary, etc.) that define
+  --btn-color. Without these rules, components fall back to --color-base-200 (gray).
+*/
+@layer utilities {
+  .btn-primary {
+    --btn-color: var(--color-primary);
+    --btn-fg: var(--color-primary-content);
+  }
+
+  .btn-secondary {
+    --btn-color: var(--color-secondary);
+    --btn-fg: var(--color-secondary-content);
+  }
+
+  .btn-accent {
+    --btn-color: var(--color-accent);
+    --btn-fg: var(--color-accent-content);
+  }
+
+  .btn-neutral {
+    --btn-color: var(--color-neutral);
+    --btn-fg: var(--color-neutral-content);
+  }
+
+  .btn-error {
+    --btn-color: var(--color-error);
+    --btn-fg: var(--color-error-content);
+  }
+
+  .btn-success {
+    --btn-color: var(--color-success);
+    --btn-fg: var(--color-success-content);
+  }
+
+  .btn-warning {
+    --btn-color: var(--color-warning);
+    --btn-fg: var(--color-warning-content);
+  }
+
+  .btn-info {
+    --btn-color: var(--color-info);
+    --btn-fg: var(--color-info-content);
+  }
+}

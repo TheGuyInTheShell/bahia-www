@@ -1,0 +1,7 @@
+{
+  "required": "is required",
+  "min_3": "must be at least 3 characters",
+  "min_4": "must be at least 4 characters",
+  "invalid_email": "is not a valid email",
+  "min_8": "must be at least 8 characters"
+}

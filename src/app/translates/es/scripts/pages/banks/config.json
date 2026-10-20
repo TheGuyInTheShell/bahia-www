@@ -1,0 +1,13 @@
+{
+  "api_client_id": "ID de cliente API",
+  "client_id_placeholder": "ID de cliente",
+  "api_secret": "Clave secreta API",
+  "api_secret_placeholder": "clave secreta API",
+  "web_username": "Usuario web",
+  "web_username_placeholder": "usuario del portal",
+  "web_password": "Contraseña web",
+  "web_password_placeholder": "contraseña del portal",
+  "saved": "Configuración guardada",
+  "delete_confirm": "¿Eliminar las credenciales de {bank} ({environment})? Se cancelarán los pagos pendientes.",
+  "deleted": "Credenciales eliminadas"
+}

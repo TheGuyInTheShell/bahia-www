@@ -1,0 +1,190 @@
+{% extends "layouts/settings.html" %}
+
+{% block settings_content %}
+<div x-data="profileData({ otpEnabled: {{ user.otp_enabled | tojson }} })">
+
+    <div class="card bg-base-100 border border-base-300 shadow-sm mb-4">
+        <div class="card-body flex-row items-center gap-4 flex-wrap py-4">
+            <div class="avatar placeholder">
+                <div class="bg-primary text-primary-content w-14 rounded-full">
+                    <span class="text-xl font-bold">{{ (user.full_name or '?')[:1] | upper }}</span>
+                </div>
+            </div>
+            <div class="min-w-0">
+                <h2 class="text-lg font-bold leading-tight truncate">{{ user.full_name }}</h2>
+                <p class="text-sm text-base-content/60 truncate">@{{ user.username }} · {{ user.email }}</p>
+            </div>
+            <div class="ml-auto">
+                <span class="badge badge-lg gap-1"
+                      :class="otpEnabled ? 'badge-success' : 'badge-ghost'"
+                      x-text="otpEnabled ? '2FA activa' : '2FA inactiva'"></span>
+            </div>
+        </div>
+    </div>
+
+    <div role="tablist" class="tabs tabs-lift mb-4">
+        <button role="tab" class="tab"
+                :class="tab === 'datos' && 'tab-active'"
+                @click="tab = 'datos'">Datos</button>
+        <button role="tab" class="tab"
+                :class="tab === 'seguridad' && 'tab-active'"
+                @click="tab = 'seguridad'">Seguridad</button>
+        <button role="tab" class="tab"
+                :class="tab === 'preferencias' && 'tab-active'"
+                @click="tab = 'preferencias'">Preferencias</button>
+    </div>
+
+    <div x-show="tab === 'datos'">
+        <div class="card bg-base-100 border border-base-300 shadow-sm mb-4">
+            <div class="card-body">
+                <h3 class="card-title text-base">Información personal</h3>
+                <p class="text-xs text-base-content/60 -mt-2 mb-3">Tu nombre y correo de contacto.</p>
+                <form @submit.prevent="saveProfile($el)">
+                    <fieldset class="fieldset">
+                        <legend class="fieldset-legend">Nombre completo</legend>
+                        <input type="text" name="full_name" class="input w-full"
+                               value="{{ user.full_name }}" required>
+                    </fieldset>
+                    <fieldset class="fieldset mt-3">
+                        <legend class="fieldset-legend">Email</legend>
+                        <input type="email" name="email" class="input w-full"
+                               value="{{ user.email }}" required>
+                    </fieldset>
+                    <button type="submit" class="btn btn-primary mt-4" :disabled="loading">Guardar</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card bg-base-100 border border-base-300 shadow-sm">
+            <div class="card-body">
+                <h3 class="card-title text-base">Username</h3>
+                <div class="alert alert-warning py-2 mb-3">
+                    <i data-lucide="triangle-alert" class="size-4 shrink-0"></i>
+                    <span class="text-sm">Cambiar tu username cerrará tu sesión actual.</span>
+                </div>
+                <form @submit.prevent="saveUsername($el)">
+                    <fieldset class="fieldset">
+                        <legend class="fieldset-legend">Nuevo username</legend>
+                        <input type="text" name="username" class="input w-full"
+                               value="{{ user.username }}" required>
+                    </fieldset>
+                    <button type="submit" class="btn btn-warning mt-4" :disabled="loading">Cambiar username</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div x-show="tab === 'seguridad'">
+        <div class="card bg-base-100 border border-base-300 shadow-sm mb-4">
+            <div class="card-body">
+                <h3 class="card-title text-base">Cambiar contraseña</h3>
+                <p class="text-xs text-base-content/60 -mt-2 mb-3">Mínimo 8 caracteres, con mayúscula, minúscula y número.</p>
+                <form @submit.prevent="savePassword($el)">
+                    <fieldset class="fieldset">
+                        <legend class="fieldset-legend">Contraseña actual</legend>
+                        <input type="password" name="current_password" class="input w-full"
+                               autocomplete="current-password" required>
+                    </fieldset>
+                    <fieldset class="fieldset mt-3">
+                        <legend class="fieldset-legend">Nueva contraseña</legend>
+                        <input type="password" name="new_password" class="input w-full"
+                               autocomplete="new-password" minlength="8"
+                               x-model="newPassword" @input="checkPasswordMatch($el.form.querySelector('[name=confirm_password]'))" required>
+                    </fieldset>
+                    <fieldset class="fieldset mt-3">
+                        <legend class="fieldset-legend">Confirmar nueva contraseña</legend>
+                        <input type="password" name="confirm_password" class="input w-full"
+                               autocomplete="new-password"
+                               x-model="confirmPassword" @input="checkPasswordMatch($el)" required>
+                        <p class="fieldset-label" x-show="confirmPassword && newPassword !== confirmPassword">Las contraseñas no coinciden</p>
+                    </fieldset>
+                    <button type="submit" class="btn btn-primary mt-4" :disabled="loading">Actualizar contraseña</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card bg-base-100 border border-base-300 shadow-sm">
+            <div class="card-body">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <h3 class="card-title text-base">Autenticación en dos pasos (2FA)</h3>
+                    <span class="badge"
+                          :class="otpEnabled ? 'badge-success' : 'badge-ghost'"
+                          x-text="otpEnabled ? 'Activa' : 'Inactiva'"></span>
+                </div>
+                <p class="text-xs text-base-content/60 -mt-2 mb-3">Añade una capa extra de seguridad con tu app de autenticación.</p>
+
+                <template x-if="!otpEnabled && !showQr">
+                    <button class="btn btn-primary btn-outline w-fit" @click="setupOtp()" :disabled="loading">
+                        <span x-show="loading" class="loading loading-spinner loading-xs"></span>
+                        Activar 2FA
+                    </button>
+                </template>
+
+                <template x-if="showQr">
+                    <div>
+                        <p class="text-sm mb-3">Escanea este código QR con tu app de autenticación:</p>
+                        <div class="flex flex-col sm:flex-row gap-4 mb-4">
+                            <img :src="qrSvg" alt="Código QR de 2FA"
+                                 class="w-44 h-44 bg-white rounded-lg border border-base-300 p-2">
+                            <div class="text-sm">
+                                <p class="text-base-content/60 mb-1">¿No puedes escanear? Ingresa esta clave manualmente:</p>
+                                <div class="flex items-center gap-2">
+                                    <code class="font-mono text-xs bg-base-200 rounded px-2 py-1 break-all" x-text="otpSecret"></code>
+                                    <button type="button" class="btn btn-ghost btn-xs" @click="copySecret()" title="Copiar clave">
+                                        <i data-lucide="copy" class="size-4"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        <fieldset class="fieldset max-w-xs">
+                            <legend class="fieldset-legend">Código de verificación (6 dígitos)</legend>
+                            <input type="text" inputmode="numeric" autocomplete="one-time-code"
+                                   x-model="otpCode" class="input w-full tracking-widest" maxlength="6" placeholder="123456">
+                        </fieldset>
+                        <div class="flex gap-2 mt-3">
+                            <button class="btn btn-primary" @click="confirmOtp()"
+                                    :disabled="loading || otpCode.length !== 6">
+                                <span x-show="loading" class="loading loading-spinner loading-xs"></span>
+                                Confirmar
+                            </button>
+                            <button class="btn btn-ghost" @click="cancelOtp()">Cancelar</button>
+                        </div>
+                    </div>
+                </template>
+
+                <template x-if="otpEnabled && !showQr">
+                    <form @submit.prevent="disableOtp($el)">
+                        <fieldset class="fieldset max-w-xs">
+                            <legend class="fieldset-legend">Contraseña para desactivar 2FA</legend>
+                            <input type="password" name="password" class="input w-full"
+                                   autocomplete="current-password" required>
+                        </fieldset>
+                        <button type="submit" class="btn btn-error btn-outline mt-3" :disabled="loading">Desactivar 2FA</button>
+                    </form>
+                </template>
+            </div>
+        </div>
+    </div>
+
+    <div x-show="tab === 'preferencias'">
+        <div class="card bg-base-100 border border-base-300 shadow-sm">
+            <div class="card-body">
+                <h3 class="card-title text-base">Tema</h3>
+                <p class="text-xs text-base-content/60 -mt-2 mb-3">Apariencia de la aplicación.</p>
+                <select class="select w-full max-w-xs"
+                        @change="saveTheme($event.target.value)">
+                    <option value="corporate" {% if current_theme == 'corporate' %}selected{% endif %}>Corporate (por defecto)</option>
+                    <option value="light" {% if current_theme == 'light' %}selected{% endif %}>Claro</option>
+                    <option value="dark" {% if current_theme == 'dark' %}selected{% endif %}>Oscuro</option>
+                </select>
+                <h3 class="card-title text-base mt-6">Idioma</h3>
+                <select class="select w-full max-w-xs"
+                        @change="saveLocale($event.target.value)">
+                    <option value="es" {% if current_locale == 'es' %}selected{% endif %}>Español</option>
+                    <option value="en" {% if current_locale == 'en' %}selected{% endif %}>English</option>
+                </select>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

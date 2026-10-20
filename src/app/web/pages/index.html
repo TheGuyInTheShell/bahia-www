@@ -1,0 +1,454 @@
+{% extends "base.html" %} {% block page %}
+
+<div
+  class="min-h-screen bg-base-100 font-sans relative overflow-hidden"
+  x-data="{ mobileOpen: false }"
+>
+  <!-- Navbar -->
+  <nav
+    class="fixed top-0 left-0 right-0 z-50 bg-base-100/80 backdrop-blur-xl border-b border-base-content/5"
+  >
+    <div class="max-w-7xl mx-auto px-6 lg:px-8">
+      <div class="flex items-center justify-between h-16">
+        <a href="/" class="flex items-center gap-3 group">
+          <div
+            class="w-9 h-9 rounded-xl bg-linear-to-br from-primary to-primary/60 flex items-center justify-center shadow-premium group-hover:scale-105 transition-premium"
+          >
+            <i
+              data-lucide="store"
+              class="w-5 h-5 text-primary-content"
+            ></i>
+          </div>
+          <span class="text-xl font-black tracking-tight text-base-content"
+            >easy-pos</span
+          >
+        </a>
+
+        <div class="hidden md:flex items-center gap-8">
+          <a
+            href="#features"
+            class="text-sm font-semibold text-base-content/60 hover:text-primary transition-colors"
+            >Features</a
+          >
+          <a
+            href="#stack"
+            class="text-sm font-semibold text-base-content/60 hover:text-primary transition-colors"
+            >Stack</a
+          >
+          <a
+            href="/sign/in"
+            class="btn btn-primary btn-sm rounded-xl px-6 shadow-premium"
+          >
+            <i data-lucide="log-in" class="w-4 h-4"></i>
+            Sign In
+          </a>
+        </div>
+
+        <button
+          class="md:hidden btn btn-ghost btn-sm btn-square"
+          @click="mobileOpen = !mobileOpen"
+        >
+          <i
+            :data-lucide="mobileOpen ? 'x' : 'menu'"
+            class="w-5 h-5"
+          ></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile menu -->
+    <div
+      x-show="mobileOpen"
+      x-transition:enter="transition ease-out duration-200"
+      x-transition:enter-start="opacity-0 -translate-y-2"
+      x-transition:enter-end="opacity-100 translate-y-0"
+      x-transition:leave="transition ease-in duration-150"
+      x-transition:leave-start="opacity-100 translate-y-0"
+      x-transition:leave-end="opacity-0 -translate-y-2"
+      class="md:hidden border-t border-base-content/5 bg-base-100/95 backdrop-blur-xl"
+    >
+      <div class="px-6 py-4 flex flex-col gap-3">
+        <a
+          href="#features"
+          @click="mobileOpen = false"
+          class="text-sm font-semibold text-base-content/60 hover:text-primary py-2"
+          >Features</a
+        >
+        <a
+          href="#stack"
+          @click="mobileOpen = false"
+          class="text-sm font-semibold text-base-content/60 hover:text-primary py-2"
+          >Stack</a
+        >
+        <a href="/sign/in" class="btn btn-primary btn-sm rounded-xl mt-2">
+          <i data-lucide="log-in" class="w-4 h-4"></i>
+          Sign In
+        </a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Hero -->
+  <section class="pt-32 pb-20 px-6 lg:px-8 relative">
+    <div
+      class="absolute top-20 left-1/2 -translate-x-1/2 w-[800px] h-[600px] bg-linear-to-br from-primary/10 via-secondary/5 to-transparent rounded-full blur-3xl pointer-events-none"
+    ></div>
+
+    <div class="max-w-4xl mx-auto text-center relative z-10">
+      <div
+        class="inline-flex items-center gap-2 bg-base-content/5 py-1.5 px-4 rounded-full border border-base-content/10 mb-8 animate-fade-in"
+      >
+        <div
+          class="w-2 h-2 rounded-full bg-success animate-ping"
+        ></div>
+        <span class="text-xs font-bold text-base-content/60 uppercase tracking-wider"
+          >Production Ready</span
+        >
+      </div>
+
+      <h1
+        class="text-5xl sm:text-6xl lg:text-7xl font-black tracking-tight text-base-content leading-[1.1] mb-6 animate-fade-in"
+        style="animation-delay: 0.1s"
+      >
+        The modern<br />
+        <span
+          class="text-transparent bg-clip-text bg-linear-to-r from-primary to-secondary"
+          >Point of Sale</span
+        >
+      </h1>
+
+      <p
+        class="text-lg sm:text-xl text-base-content/50 font-medium max-w-2xl mx-auto mb-10 animate-fade-in"
+        style="animation-delay: 0.2s"
+      >
+        A complete business management platform with multi-store inventory,
+        invoicing, real-time analytics, and role-based access control — built
+        on a modern, scalable stack.
+      </p>
+
+      <div
+        class="flex flex-col sm:flex-row items-center justify-center gap-4 animate-fade-in"
+        style="animation-delay: 0.3s"
+      >
+        <a
+          href="/sign/in"
+          class="btn btn-primary btn-lg rounded-2xl px-10 shadow-premium group"
+        >
+          <span class="font-black uppercase tracking-wider">Get Started</span>
+          <i
+            data-lucide="arrow-right"
+            class="w-5 h-5 group-hover:translate-x-1 transition-transform"
+          ></i>
+        </a>
+        <a
+          href="#features"
+          class="btn btn-ghost btn-lg rounded-2xl px-10 text-base-content/60"
+        >
+          <i data-lucide="sparkles" class="w-5 h-5"></i>
+          Explore Features
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Features -->
+  <section id="features" class="py-24 px-6 lg:px-8">
+    <div class="max-w-7xl mx-auto">
+      <div class="text-center mb-16">
+        <h2
+          class="text-3xl sm:text-4xl font-black tracking-tight text-base-content mb-4"
+        >
+          Everything you need to
+          <span
+            class="text-transparent bg-clip-text bg-linear-to-r from-primary to-secondary"
+            >run your business</span
+          >
+        </h2>
+        <p class="text-base-content/50 text-lg font-medium max-w-2xl mx-auto">
+          From stock management to sales analytics, easy-pos covers the full
+          lifecycle of your operations.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <!-- Inventory -->
+        <div
+          class="group bg-base-200/50 backdrop-blur-sm rounded-3xl border border-base-content/5 p-8 hover:border-primary/20 hover:shadow-premium transition-premium"
+        >
+          <div
+            class="w-14 h-14 rounded-2xl bg-linear-to-br from-primary/20 to-primary/5 flex items-center justify-center mb-6 group-hover:scale-110 transition-premium"
+          >
+            <i
+              data-lucide="package"
+              class="w-7 h-7 text-primary"
+            ></i>
+          </div>
+          <h3 class="text-xl font-bold text-base-content mb-3">
+            Inventory Management
+          </h3>
+          <p class="text-base-content/50 text-sm leading-relaxed">
+            Track stock across multiple product types — standard items,
+            preparations, and by-products — with full movement audit trails
+            and Bill of Materials support.
+          </p>
+        </div>
+
+        <!-- Multi-Store -->
+        <div
+          class="group bg-base-200/50 backdrop-blur-sm rounded-3xl border border-base-content/5 p-8 hover:border-primary/20 hover:shadow-premium transition-premium"
+        >
+          <div
+            class="w-14 h-14 rounded-2xl bg-linear-to-br from-secondary/20 to-secondary/5 flex items-center justify-center mb-6 group-hover:scale-110 transition-premium"
+          >
+            <i
+              data-lucide="building-2"
+              class="w-7 h-7 text-secondary"
+            ></i>
+          </div>
+          <h3 class="text-xl font-bold text-base-content mb-3">
+            Multi-Store Operations
+          </h3>
+          <p class="text-base-content/50 text-sm leading-relaxed">
+            Manage inventory, orders, and shifts across multiple locations
+            from a single pane of glass. Per-store stock levels and
+            centralized reporting.
+          </p>
+        </div>
+
+        <!-- Invoicing -->
+        <div
+          class="group bg-base-200/50 backdrop-blur-sm rounded-3xl border border-base-content/5 p-8 hover:border-primary/20 hover:shadow-premium transition-premium"
+        >
+          <div
+            class="w-14 h-14 rounded-2xl bg-linear-to-br from-accent/20 to-accent/5 flex items-center justify-center mb-6 group-hover:scale-110 transition-premium"
+          >
+            <i
+              data-lucide="receipt"
+              class="w-7 h-7 text-accent"
+            ></i>
+          </div>
+          <h3 class="text-xl font-bold text-base-content mb-3">
+            Orders & Invoicing
+          </h3>
+          <p class="text-base-content/50 text-sm leading-relaxed">
+            Create orders, process payments through multiple methods, and
+            generate invoices with flexible price lists and multi-currency
+            support.
+          </p>
+        </div>
+
+        <!-- Shield / RBAC -->
+        <div
+          class="group bg-base-200/50 backdrop-blur-sm rounded-3xl border border-base-content/5 p-8 hover:border-primary/20 hover:shadow-premium transition-premium"
+        >
+          <div
+            class="w-14 h-14 rounded-2xl bg-linear-to-br from-error/20 to-error/5 flex items-center justify-center mb-6 group-hover:scale-110 transition-premium"
+          >
+            <i
+              data-lucide="shield-check"
+              class="w-7 h-7 text-error"
+            ></i>
+          </div>
+          <h3 class="text-xl font-bold text-base-content mb-3">
+            Role-Based Access Control
+          </h3>
+          <p class="text-base-content/50 text-sm leading-relaxed">
+            Fine-grained permission system with Shield decorators, JWT
+            authentication, 2FA support, and per-endpoint authorization —
+            enterprise-grade security out of the box.
+          </p>
+        </div>
+
+        <!-- Real-time -->
+        <div
+          class="group bg-base-200/50 backdrop-blur-sm rounded-3xl border border-base-content/5 p-8 hover:border-primary/20 hover:shadow-premium transition-premium"
+        >
+          <div
+            class="w-14 h-14 rounded-2xl bg-linear-to-br from-success/20 to-success/5 flex items-center justify-center mb-6 group-hover:scale-110 transition-premium"
+          >
+            <i
+              data-lucide="radio"
+              class="w-7 h-7 text-success"
+            ></i>
+          </div>
+          <h3 class="text-xl font-bold text-base-content mb-3">
+            Real-Time Updates
+          </h3>
+          <p class="text-base-content/50 text-sm leading-relaxed">
+            WebSocket-powered live notifications and real-time data sync
+            across all connected clients. Stay updated on stock changes,
+            orders, and system events instantly.
+          </p>
+        </div>
+
+        <!-- Physical Counting -->
+        <div
+          class="group bg-base-200/50 backdrop-blur-sm rounded-3xl border border-base-content/5 p-8 hover:border-primary/20 hover:shadow-premium transition-premium"
+        >
+          <div
+            class="w-14 h-14 rounded-2xl bg-linear-to-br from-warning/20 to-warning/5 flex items-center justify-center mb-6 group-hover:scale-110 transition-premium"
+          >
+            <i
+              data-lucide="clipboard-check"
+              class="w-7 h-7 text-warning"
+            ></i>
+          </div>
+          <h3 class="text-xl font-bold text-base-content mb-3">
+            Stocktake Sessions
+          </h3>
+          <p class="text-base-content/50 text-sm leading-relaxed">
+            Guided physical counting wizard with discrepancy analysis,
+            valuation summaries, and historical reports. Keep your inventory
+            accurate with structured audit sessions.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Tech Stack -->
+  <section id="stack" class="py-24 px-6 lg:px-8 bg-base-200/30">
+    <div class="max-w-5xl mx-auto text-center">
+      <h2
+        class="text-3xl sm:text-4xl font-black tracking-tight text-base-content mb-4"
+      >
+        Built on a
+        <span
+          class="text-transparent bg-clip-text bg-linear-to-r from-primary to-secondary"
+          >modern stack</span
+        >
+      </h2>
+      <p class="text-base-content/50 text-lg font-medium mb-12 max-w-2xl mx-auto">
+        Production-grade tools chosen for performance, developer experience,
+        and long-term maintainability.
+      </p>
+
+      <div class="flex flex-wrap items-center justify-center gap-4">
+        <div
+          class="bg-base-100 rounded-2xl border border-base-content/5 px-6 py-4 flex items-center gap-3 hover:border-primary/20 transition-premium"
+        >
+          <i data-lucide="zap" class="w-5 h-5 text-primary"></i>
+          <span class="font-bold text-sm text-base-content">FastAPI</span>
+        </div>
+        <div
+          class="bg-base-100 rounded-2xl border border-base-content/5 px-6 py-4 flex items-center gap-3 hover:border-primary/20 transition-premium"
+        >
+          <i data-lucide="database" class="w-5 h-5 text-secondary"></i>
+          <span class="font-bold text-sm text-base-content"
+            >PostgreSQL</span
+          >
+        </div>
+        <div
+          class="bg-base-100 rounded-2xl border border-base-content/5 px-6 py-4 flex items-center gap-3 hover:border-primary/20 transition-premium"
+        >
+          <i data-lucide="layers" class="w-5 h-5 text-accent"></i>
+          <span class="font-bold text-sm text-base-content">SQLAlchemy 2.0</span>
+        </div>
+        <div
+          class="bg-base-100 rounded-2xl border border-base-content/5 px-6 py-4 flex items-center gap-3 hover:border-primary/20 transition-premium"
+        >
+          <i data-lucide="wind" class="w-5 h-5 text-info"></i>
+          <span class="font-bold text-sm text-base-content"
+            >Tailwind CSS 4</span
+          >
+        </div>
+        <div
+          class="bg-base-100 rounded-2xl border border-base-content/5 px-6 py-4 flex items-center gap-3 hover:border-primary/20 transition-premium"
+        >
+          <i data-lucide="palette" class="w-5 h-5 text-warning"></i>
+          <span class="font-bold text-sm text-base-content">DaisyUI 5</span>
+        </div>
+        <div
+          class="bg-base-100 rounded-2xl border border-base-content/5 px-6 py-4 flex items-center gap-3 hover:border-primary/20 transition-premium"
+        >
+          <i data-lucide="binary" class="w-5 h-5 text-success"></i>
+          <span class="font-bold text-sm text-base-content">Alpine.js</span>
+        </div>
+        <div
+          class="bg-base-100 rounded-2xl border border-base-content/5 px-6 py-4 flex items-center gap-3 hover:border-primary/20 transition-premium"
+        >
+          <i data-lucide="refresh-cw" class="w-5 h-5 text-error"></i>
+          <span class="font-bold text-sm text-base-content">HTMX 2.0</span>
+        </div>
+        <div
+          class="bg-base-100 rounded-2xl border border-base-content/5 px-6 py-4 flex items-center gap-3 hover:border-primary/20 transition-premium"
+        >
+          <i data-lucide="container" class="w-5 h-5 text-base-content/60"></i>
+          <span class="font-bold text-sm text-base-content">Docker</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA -->
+  <section class="py-24 px-6 lg:px-8">
+    <div class="max-w-3xl mx-auto">
+      <div class="relative">
+        <div
+          class="absolute -inset-2 bg-linear-to-r from-primary/20 to-secondary/20 rounded-4xl blur-2xl opacity-40"
+        ></div>
+        <div
+          class="relative bg-base-200 backdrop-blur-2xl rounded-4xl border border-base-content/10 shadow-2xl p-12 text-center"
+        >
+          <div class="relative inline-flex mb-6">
+            <div
+              class="absolute -inset-3 bg-primary/20 rounded-full blur-xl animate-pulse"
+            ></div>
+            <div
+              class="relative w-16 h-16 rounded-2xl bg-linear-to-br from-primary to-primary/60 flex items-center justify-center shadow-premium"
+            >
+              <i
+                data-lucide="rocket"
+                class="w-8 h-8 text-primary-content drop-shadow-lg"
+              ></i>
+            </div>
+          </div>
+
+          <h2
+            class="text-3xl sm:text-4xl font-black tracking-tight text-base-content mb-4"
+          >
+            Ready to simplify your
+            <span
+              class="text-transparent bg-clip-text bg-linear-to-r from-primary to-secondary"
+              >operations?</span
+            >
+          </h2>
+          <p class="text-base-content/50 text-lg font-medium mb-8">
+            Deploy easy-pos and start managing your business in minutes.
+          </p>
+
+          <a
+            href="/sign/in"
+            class="btn btn-primary btn-lg rounded-2xl px-12 shadow-premium group"
+          >
+            <span class="font-black uppercase tracking-wider text-primary-content"
+              >Launch App</span
+            >
+            <i
+              data-lucide="arrow-right"
+              class="w-5 h-5 group-hover:translate-x-1 transition-transform"
+            ></i>
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="py-12 px-6 lg:px-8 border-t border-base-content/5">
+    <div class="max-w-7xl mx-auto text-center space-y-4">
+      <div class="flex items-center justify-center gap-2 opacity-50">
+        <div class="w-8 h-px bg-base-content"></div>
+        <div class="w-2 h-2 rotate-45 border border-base-content"></div>
+        <div class="w-8 h-px bg-base-content"></div>
+      </div>
+      <p
+        class="text-xs font-black text-base-content/20 tracking-[0.5em] uppercase"
+      >
+        The Guy in the Shell
+      </p>
+    </div>
+  </footer>
+</div>
+
+{% endblock %}

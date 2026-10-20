@@ -1,0 +1,7 @@
+{
+  "create_failed": "No se pudo crear el usuario",
+  "update_failed": "No se pudo actualizar el usuario",
+  "operation_failed": "La operación falló",
+  "new_password": "Nueva contraseña: {password}",
+  "reset_failed": "No se pudo restablecer la contraseña"
+}

@@ -1,0 +1,13 @@
+{
+  "api_client_id": "API client ID",
+  "client_id_placeholder": "client ID",
+  "api_secret": "API secret",
+  "api_secret_placeholder": "API secret",
+  "web_username": "Web username",
+  "web_username_placeholder": "portal username",
+  "web_password": "Web password",
+  "web_password_placeholder": "portal password",
+  "saved": "Configuration saved",
+  "delete_confirm": "Delete credentials for {bank} ({environment})? Pending payments will be canceled.",
+  "deleted": "Credentials deleted"
+}

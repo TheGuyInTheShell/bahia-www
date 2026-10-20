@@ -1,0 +1,17 @@
+{
+  "validation_error": "Error de validación",
+  "generic_error": "Ocurrió un error",
+  "username_change_confirm": "Cambiar tu nombre de usuario cerrará tu sesión. ¿Continuar?",
+  "username_updated": "Nombre de usuario actualizado. Cerrando sesión...",
+  "password_updated": "Contraseña actualizada",
+  "theme_updated": "Tema actualizado",
+  "language_updated": "Idioma actualizado",
+  "disable_2fa_confirm": "¿Desactivar la autenticación en dos pasos?",
+  "2fa_disabled": "Autenticación en dos pasos desactivada",
+  "2fa_enabled": "Autenticación en dos pasos activada",
+  "secret_copied": "Clave copiada al portapapeles",
+  "secret_copy_failed": "No se pudo copiar la clave",
+  "passwords_mismatch": "Las contraseñas no coinciden",
+  "error_title": "Error",
+  "success_title": "Éxito"
+}

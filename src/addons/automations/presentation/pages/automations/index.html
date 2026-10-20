@@ -1,0 +1,1390 @@
+{% extends "layouts/panel.html" %} {% block content %}
+{#
+  Three-region workspace: command bar, builder, execution area.
+
+  The grid is plain CSS in `automations.css`, not utilities on this file. The
+  `lg:grid-cols-[260px_1fr]` that used to live here compiled to no
+  `grid-template-columns` rule at all, so the palette stacked above the canvas
+  and nothing reported an error. Layout that can vanish silently belongs in the
+  one stylesheet this page is known to load.
+#}<div
+    x-data="automationsEditor()"
+    x-init="load()"
+    x-on:alpine:before-destroy.window="destroy()"
+    x-on:keydown.window="focusPaletteSearch($event)"
+    class="automations-workspace"
+>
+    {# Single live region: state changes are announced, interaction is not. #}
+    <p class="sr-only" role="status" aria-live="polite" x-text="announcement"></p>
+
+    {# A panel that looks merely empty is indistinguishable from one that
+       failed to load, so every failure states itself. #}
+    <div
+        class="alert alert-error"
+        x-show="notice !== ''"
+        x-cloak
+        data-testid="editor-notice"
+    >
+        <i data-lucide="triangle-alert" class="size-4"></i>
+        <span class="text-xs" x-text="notice"></span>
+    </div>
+
+    {# Live is enabled but nothing subscribes to external triggers yet (Q1). #}
+    <div
+        class="alert alert-warning"
+        x-show="selected?.is_live_enabled === true"
+        x-cloak
+        data-testid="live-incomplete"
+    >
+        <i data-lucide="radio" class="size-4"></i>
+        <span class="text-xs">
+            Live está habilitado, pero ningún disparador externo está conectado
+            al ciclo de vida todavía. Usa Probar para ejecutar este flujo.
+        </span>
+    </div>
+
+    {# ---- 1. command bar ------------------------------------------------ #}
+    <header class="af-command">
+        <div class="af-command-identity">
+            <nav aria-label="Ruta" class="text-xs text-base-content/50">
+                Automatizaciones <span aria-hidden="true">/</span>
+                <span x-text="selected?.name ?? 'Sin seleccionar'"></span>
+            </nav>
+            <div class="af-command-title">
+                {# Inline rename. The endpoint existed and nothing consumed it. #}
+                <template x-if="!editingName">
+                    <button
+                        type="button"
+                        class="af-command-name hover:underline flex items-center gap-2"
+                        x-show="selected !== null"
+                        x-cloak
+                        title="Renombrar automatización"
+                        data-testid="flow-name"
+                        @click="nameDraft = selected?.name ?? ''; editingName = true; $nextTick(() => $refs.nameInput?.focus())"
+                    >
+                        <span x-text="selected?.name ?? 'Automatizaciones'"></span>
+                        <i data-lucide="pencil" class="size-3.5 opacity-50"></i>
+                    </button>
+                </template>
+                <template x-if="editingName">
+                    <input
+                        type="text"
+                        x-ref="nameInput"
+                        x-model="nameDraft"
+                        class="input input-sm af-command-name-input"
+                        maxlength="120"
+                        aria-label="Nombre de la automatización"
+                        data-testid="flow-name-input"
+                        @keydown.enter.prevent="rename(nameDraft)"
+                        @keydown.escape.prevent="editingName = false"
+                        @blur="editingName = false"
+                    />
+                </template>
+                <span
+                    class="badge badge-sm"
+                    data-testid="save-state"
+                    :class="saveTone"
+                    x-text="saveLabel"
+                ></span>
+                <span
+                    class="badge badge-sm"
+                    :class="selected?.is_live_enabled ? 'badge-success' : 'badge-ghost'"
+                    x-text="selected?.is_live_enabled ? 'live' : 'no live'"
+                ></span>
+            </div>
+        </div>
+
+        <div class="af-command-cluster">
+            <button
+                type="button"
+                class="btn btn-sm btn-ghost"
+                :aria-expanded="versionsOpen"
+                aria-controls="af-versions-drawer"
+                data-testid="versions-toggle"
+                :disabled="selectedUid === null"
+                @click="toggleVersions()"
+            >
+                <i data-lucide="history" class="size-4"></i>
+                <span>Versiones</span>
+                <span
+                    class="badge badge-xs badge-outline"
+                    x-show="publishedRevision !== null"
+                    x-cloak
+                    x-text="publishedRevision === null ? '' : `rev ${publishedRevision}`"
+                ></span>
+            </button>
+
+            {# Emphasis is budgeted, not spread: `Probar` is the loud one,
+               `Publicar` outlines, `Guardar` stays quiet. Two identical yellow
+               buttons is how four actions ended up reading as one. #}
+            <button
+                type="button"
+                class="btn btn-sm btn-ghost"
+                :disabled="selectedUid === null || busy"
+                data-testid="save-draft"
+                @click="saveNow()"
+            >
+                <i data-lucide="save" class="size-4"></i> Guardar
+            </button>
+            <button
+                type="button"
+                class="btn btn-sm btn-outline"
+                :disabled="selectedUid === null || busy"
+                data-testid="publish"
+                @click="publish()"
+            >
+                <i data-lucide="upload" class="size-4"></i> Publicar
+            </button>
+            <button
+                type="button"
+                class="btn btn-sm btn-primary"
+                :disabled="selectedUid === null || busy"
+                data-testid="run-test"
+                @click="runTest()"
+            >
+                <i data-lucide="flask-conical" class="size-4"></i> Probar
+            </button>
+
+            {# Live sits apart: it changes how the flow runs, not what it says. #}
+            <div class="af-command-live">
+                <span
+                    class="text-xs text-base-content/60"
+                    x-text="selected?.is_live_enabled ? 'Live activo' : 'Live inactivo'"
+                ></span>
+                <button
+                    type="button"
+                    class="btn btn-sm"
+                    :class="selected?.is_live_enabled ? 'btn-outline btn-error' : 'btn-outline btn-success'"
+                    :disabled="selectedUid === null || busy || livePending"
+                    data-testid="toggle-live"
+                    @click="livePending = true"
+                >
+                    {# The label lives in a sibling span on purpose: `x-text` on
+                       the `data-lucide` element would replace the placeholder
+                       that `createIcons` looks for, and the button would render
+                       as an icon with no label at all. #}
+                    <i data-lucide="power" class="size-4"></i>
+                    <span
+                        x-text="selected?.is_live_enabled ? 'Desactivar live' : 'Activar live'"
+                    ></span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    {# Live changes the runtime, so it is confirmed rather than one click away. #}
+    <div class="modal" :class="livePending ? 'modal-open' : ''" role="dialog"
+        aria-modal="true" aria-labelledby="af-live-title" x-show="livePending" x-cloak>
+        <div class="modal-box max-w-md" data-testid="live-confirm">
+            <h3 id="af-live-title" class="text-base font-bold">
+                <span x-text="selected?.is_live_enabled ? '¿Desactivar live?' : '¿Activar live?'"></span>
+            </h3>
+            <p class="mt-2 text-xs text-base-content/70">
+                <span x-show="!selected?.is_live_enabled">
+                    La automatización empezará a ejecutarse con los disparadores
+                    reales en cuanto haya una versión publicada. Todavía no hay
+                    ningún disparador externo conectado al ciclo de vida.
+                </span>
+                <span x-show="selected?.is_live_enabled" x-cloak>
+                    La automatización dejará de ejecutarse sola. El historial y las
+                    ejecuciones ya lanzadas no se tocan.
+                </span>
+            </p>
+            <div class="modal-action">
+                <button type="button" class="btn btn-sm" @click="livePending = false">
+                    Cancelar
+                </button>
+                <button
+                    type="button"
+                    class="btn btn-sm btn-primary"
+                    data-testid="live-confirm-action"
+                    @click="livePending = false; selected?.is_live_enabled ? disableLive() : enableLive()"
+                    x-text="selected?.is_live_enabled ? 'Desactivar' : 'Activar'"
+                ></button>
+            </div>
+        </div>
+    </div>
+
+    {# ---- 2. builder ----------------------------------------------------- #}
+    <div class="af-body" :data-inspector="inspector.open ? 'open' : 'closed'">
+        {# ---- 2a. left rail: flows + palette ----------------------------- #}
+        <aside
+            id="af-rail-palette"
+            class="af-surface af-rail"
+            :class="railOpen.palette ? 'af-open' : ''"
+            aria-label="Flujos y paleta de nodos"
+            data-testid="rail"
+        >
+            <div class="af-surface-head">
+                <i data-lucide="workflow" class="size-4 opacity-60"></i>
+                <span class="af-surface-title">Flujos</span>
+                <button
+                    type="button"
+                    class="btn btn-xs btn-ghost ml-auto"
+                    data-testid="create-automation"
+                    @click="createAutomation()"
+                >
+                    <i data-lucide="plus" class="size-3.5"></i> Nuevo
+                </button>
+                <button
+                    type="button"
+                    class="btn btn-xs btn-ghost"
+                    aria-label="Cerrar paleta"
+                    x-show="railOpen.palette"
+                    x-cloak
+                    @click="railOpen.palette = false"
+                >
+                    <i data-lucide="x" class="size-3.5"></i>
+                </button>
+            </div>
+
+            <div class="af-surface-body">
+                <ul class="mb-3 space-y-0.5" data-testid="automation-list">
+                    <template x-for="automation in automations" :key="automation.uid">
+                        <li>
+                            <button
+                                type="button"
+                                class="af-flow"
+                                :aria-current="selectedUid === automation.uid"
+                                @click="select(automation.uid)"
+                            >
+                                <i
+                                    :data-lucide="automation.is_live_enabled ? 'radio' : 'file-clock'"
+                                    class="size-3.5 shrink-0 opacity-60"
+                                ></i>
+                                <span class="af-flow-name" x-text="automation.name"></span>
+                                <span
+                                    class="badge badge-xs ml-auto"
+                                    :class="automation.is_live_enabled ? 'badge-success' : 'badge-ghost'"
+                                    x-text="automation.is_live_enabled ? 'live' : 'borrador'"
+                                ></span>
+                            </button>
+                        </li>
+                    </template>
+                    {# Loading is not empty. The list starts as an empty array,
+                       so without this the panel says "there is nothing here"
+                       while the request is still in flight — which is the
+                       ambiguity this page exists not to have. Skeletons, not a
+                       spinner: the shape of what is coming is known, and three
+                       rows of the right height stop the rail from jumping. #}
+                    <li x-show="booting" x-cloak aria-hidden="true">
+                        <div class="af-skeleton-row">
+                            <span class="skeleton size-3.5 shrink-0"></span>
+                            <span class="skeleton h-3 flex-1"></span>
+                            <span class="skeleton h-3 w-10 shrink-0"></span>
+                        </div>
+                    </li>
+                    <li x-show="booting" x-cloak aria-hidden="true">
+                        <div class="af-skeleton-row">
+                            <span class="skeleton size-3.5 shrink-0"></span>
+                            <span class="skeleton h-3 flex-1"></span>
+                            <span class="skeleton h-3 w-10 shrink-0"></span>
+                        </div>
+                    </li>
+                    <li x-show="booting" x-cloak aria-hidden="true">
+                        <div class="af-skeleton-row">
+                            <span class="skeleton size-3.5 shrink-0"></span>
+                            <span class="skeleton h-3 flex-1"></span>
+                            <span class="skeleton h-3 w-10 shrink-0"></span>
+                        </div>
+                    </li>
+                    <li
+                        x-show="!booting && automations.length === 0"
+                        class="px-1 py-2 text-xs text-base-content/50"
+                    >
+                        Todavía no hay automatizaciones. Crea una para empezar.
+                    </li>
+                </ul>
+
+                <div class="af-surface-head rounded-t-lg border-x-0 border-t-0 px-0">
+                    <i data-lucide="boxes" class="size-4 opacity-60"></i>
+                    <span class="af-surface-title">Paleta</span>
+                </div>
+
+                <div class="af-palette-search" data-testid="palette-search">
+                    <label for="palette-search" class="sr-only">Buscar nodos</label>
+                    <i
+                        data-lucide="search"
+                        class="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 opacity-40"
+                    ></i>
+                    <input
+                        id="palette-search"
+                        type="search"
+                        class="input input-sm w-full pl-7"
+                        placeholder="Buscar nodos  ( / )"
+                        aria-describedby="palette-hint"
+                        x-model="paletteQuery"
+                        data-testid="palette-search-input"
+                    />
+                </div>
+
+                {# Triggers are the entry point of every flow, so they lead and
+                   they look different from everything else. #}
+                <div class="af-palette-group border-secondary/40" x-show="filteredTriggers.length > 0" x-cloak>
+                    <div class="af-palette-group-body p-1">
+                        <p class="px-2 py-1 text-[0.6875rem] font-bold uppercase tracking-wider text-secondary">
+                            Disparadores
+                        </p>
+                        <ul class="space-y-0.5">
+                            <template x-for="trigger in filteredTriggers" :key="trigger.type">
+                                <li>
+                                    <button
+                                        type="button"
+                                        class="af-palette-item"
+                                        data-category="trigger"
+                                        draggable="true"
+                                        :data-node-type="trigger.type"
+                                        :title="`Añadir ${trigger.label} al lienzo`"
+                                        @dragstart="event.dataTransfer.setData('application/x-automations-node', trigger.type)"
+                                        @click="insertNode(trigger.type)"
+                                    >
+                                        <span class="af-palette-item-icon">
+                                            <i
+                                                :data-lucide="iconName(trigger.icon, 'trigger')"
+                                                class="size-3.5"
+                                            ></i>
+                                        </span>
+                                        <span class="af-palette-item-text">
+                                            <span class="af-palette-item-label" x-text="trigger.label"></span>
+                                            <span class="af-palette-item-description">
+                                                Punto de entrada del flujo
+                                            </span>
+                                        </span>
+                                    </button>
+                                </li>
+                            </template>
+                        </ul>
+                    </div>
+                </div>
+
+                {# A button + `x-show`, not `<details>`: the native toggle would
+                   change the open state without ever writing it to storage, so
+                   "remember the fold" would be a lie. #}
+                <template x-for="group in filteredGroups" :key="group.category">
+                    <div class="af-palette-group">
+                        <button
+                            type="button"
+                            class="af-palette-group-toggle"
+                            :aria-expanded="groupOpen(group.category)"
+                            :aria-controls="`af-group-${group.category}`"
+                            data-testid="palette-group"
+                            @click="toggleGroup(group.category)"
+                        >
+                            <i
+                                data-lucide="chevron-right"
+                                class="size-3.5 transition-transform"
+                                :class="groupOpen(group.category) ? 'rotate-90' : ''"
+                            ></i>
+                            <span x-text="group.category"></span>
+                            <span class="ml-auto opacity-50" x-text="group.items.length"></span>
+                        </button>
+                        <ul
+                            class="space-y-0.5 p-1"
+                            :id="`af-group-${group.category}`"
+                            x-show="groupOpen(group.category)"
+                            x-cloak
+                        >
+                            <template x-for="item in group.items" :key="item.type">
+                                <li>
+                                    <button
+                                        type="button"
+                                        class="af-palette-item"
+                                        :data-category="item.category"
+                                        draggable="true"
+                                        :data-node-type="item.type"
+                                        :title="`Añadir ${item.label} al lienzo`"
+                                        @dragstart="event.dataTransfer.setData('application/x-automations-node', item.type)"
+                                        @click="insertNode(item.type)"
+                                    >
+                                        <span class="af-palette-item-icon">
+                                            <i
+                                                :data-lucide="iconName(item.icon, item.category)"
+                                                class="size-3.5"
+                                            ></i>
+                                        </span>
+                                        <span class="af-palette-item-text">
+                                            <span class="af-palette-item-label" x-text="item.label"></span>
+                                            <span
+                                                class="af-palette-item-description"
+                                                x-text="canvas?.describeFor(item.type) ?? ''"
+                                            ></span>
+                                        </span>
+                                        {# The editor has to explain why a flow
+                                           will not work live before publishing it,
+                                           not fail silently afterwards. #}
+                                        <span
+                                            class="badge badge-xs af-palette-item-badge"
+                                            x-show="!item.capabilities.live"
+                                            x-cloak
+                                            title="No se puede ejecutar en modo live"
+                                            >solo test</span
+                                        >
+                                    </button>
+                                </li>
+                            </template>
+                        </ul>
+                    </div>
+                </template>
+
+                {# Same rule as the flow list: the palette's empty copy means
+                   "no types are registered", which is a failure to say while
+                   the registry is still being fetched. #}
+                <div x-show="booting" x-cloak class="space-y-1 p-1" aria-hidden="true">
+                    <template x-for="row in [0, 1, 2, 3]" :key="`boot-${row}`">
+                        <div class="af-skeleton-row">
+                            <span class="skeleton size-6 shrink-0 rounded-md"></span>
+                            <span class="flex-1 space-y-1">
+                                <span class="skeleton block h-3 w-1/2"></span>
+                                <span class="skeleton block h-2.5 w-3/4"></span>
+                            </span>
+                        </div>
+                    </template>
+                </div>
+
+                <p
+                    x-show="!booting && paletteIsEmpty"
+                    x-cloak
+                    class="px-1 py-3 text-xs text-base-content/50"
+                    data-testid="palette-empty"
+                >
+                    <span x-show="paletteQuery !== ''">
+                        Ningún nodo coincide con la búsqueda.
+                    </span>
+                    <span x-show="paletteQuery === ''" x-cloak>
+                        No hay tipos de nodo registrados.
+                    </span>
+                </p>
+
+                <p id="palette-hint" class="mt-2 text-[0.6875rem] text-base-content/40">
+                    Enter añade el nodo en el centro del lienzo. Los cables entre
+                    puertos todavía no se pueden crear con teclado: revisa la
+                    pestaña Salida del nodo.
+                </p>
+            </div>
+        </aside>
+
+        {# ---- 2b. canvas -------------------------------------------------- #}
+        <section class="af-stage" aria-label="Lienzo del flujo">
+            <div
+                id="automations-canvas"
+                data-testid="logicflow-canvas"
+                tabindex="0"
+                role="application"
+                aria-label="Lienzo de la automatización"
+                {# One entry point for the canvas keyboard. `role="application"`
+                   routes every key here, and Alpine cannot bind two key
+                   modifiers at once, so `keyCanvas` reads the key itself. #}
+                @keydown="keyCanvas($event)"
+            ></div>
+
+            {# A drop target that looks armed, and a first action when empty. #}
+            {# `graphIsEmpty` is true while a draft is still being fetched, so
+               without the second condition the empty state would claim "this
+               flow is empty" for a flow that has nodes in it. #}
+            <div
+                class="af-empty"
+                x-show="graphIsEmpty && editor.type !== 'loading'"
+                x-cloak
+                data-testid="canvas-empty"
+            >
+                <i data-lucide="workflow" class="mx-auto size-8 opacity-30"></i>
+                <p class="text-sm font-semibold">Este flujo está vacío</p>
+                <p class="mx-auto max-w-sm text-xs text-base-content/60">
+                    Empieza por un disparador: define qué dispara el flujo. Luego
+                    añade las acciones y conéctalas entre sí.
+                </p>
+                <button
+                    type="button"
+                    class="btn btn-sm btn-primary mx-auto"
+                    x-show="filteredTriggers.length > 0"
+                    x-cloak
+                    data-testid="canvas-empty-cta"
+                    @click="insertNode(filteredTriggers[0].type)"
+                >
+                    <i data-lucide="zap" class="size-4"></i>
+                    Añade <span x-text="filteredTriggers[0]?.label"></span>
+                </button>
+            </div>
+
+            {# A spinner, not a skeleton: the canvas has no known shape until the
+               graph arrives, and a placeholder rectangle there would be a lie
+               about how big the flow is. #}
+            <div
+                class="af-stage-loading"
+                x-show="editor.type === 'loading'"
+                x-cloak
+                role="status"
+                data-testid="canvas-loading"
+            >
+                <span class="loading loading-spinner loading-md"></span>
+                <p class="text-xs text-base-content/60">Leyendo el flujo…</p>
+            </div>
+
+            <div
+                class="af-issues"
+                x-show="issues.length > 0"
+                x-cloak
+                data-testid="graph-issues"
+            >
+                <ul class="space-y-1 p-2 text-xs">
+                    <template x-for="(issue, index) in issues" :key="index">
+                        <li class="flex items-start gap-2">
+                            <code class="badge badge-xs badge-error shrink-0" x-text="issue.code"></code>
+                            <span class="flex-1">
+                                <span x-text="issue.message"></span>
+                                <span class="ml-1 font-mono opacity-50" x-text="issue.path"></span>
+                            </span>
+                            {# Issues carry the node id in `path`, so the problem
+                               points at itself instead of being hunted for. #}
+                            <button
+                                type="button"
+                                class="btn btn-xs btn-ghost shrink-0"
+                                x-show="/^nodes\./.test(issue.path)"
+                                @click="selectNode(issue.path.replace(/^nodes\./, '').split('.')[0])"
+                            >
+                                Ver nodo
+                            </button>
+                        </li>
+                    </template>
+                </ul>
+                <div class="px-2 pb-2">
+                    <button
+                        type="button"
+                        class="btn btn-xs"
+                        x-show="conflict !== null"
+                        x-cloak
+                        data-testid="reload-draft"
+                        @click="reloadDraft()"
+                    >
+                        <i data-lucide="refresh-cw" class="size-3.5"></i>
+                        Recargar el borrador remoto
+                    </button>
+                </div>
+            </div>
+
+            <span class="af-stage-zoom" aria-hidden="true" x-text="`${Math.round(viewport.zoom * 100)}%`"></span>
+
+            {# A resize that leaves the canvas with no size says so, instead of
+               showing an empty white region that looks like a lost graph. #}
+            <div
+                class="af-stage-broken"
+                x-show="notice !== '' && !graphIsEmpty"
+                x-cloak
+                role="alert"
+                data-testid="canvas-broken"
+            >
+                <i data-lucide="triangle-alert" class="size-4"></i>
+                <span class="text-xs" x-text="notice"></span>
+            </div>
+
+            <div class="af-stage-controls" role="group" aria-label="Controles del lienzo">
+                <button
+                    type="button"
+                    class="btn btn-xs btn-ghost"
+                    title="Acercar"
+                    aria-label="Acercar"
+                    data-testid="zoom-in"
+                    @click="canvas?.zoomIn()"
+                >
+                    <i data-lucide="plus" class="size-3.5"></i>
+                </button>
+                <button
+                    type="button"
+                    class="btn btn-xs btn-ghost"
+                    title="Alejar"
+                    aria-label="Alejar"
+                    data-testid="zoom-out"
+                    @click="canvas?.zoomOut()"
+                >
+                    <i data-lucide="minus" class="size-3.5"></i>
+                </button>
+                {# Not `maximize`: that glyph promises fullscreen and this only
+                   fits the graph to the viewport. #}
+                <button
+                    type="button"
+                    class="btn btn-xs btn-ghost"
+                    title="Encuadrar todo el flujo"
+                    aria-label="Encuadrar todo el flujo"
+                    data-testid="fit-view"
+                    @click="canvas?.fitView()"
+                >
+                    <i data-lucide="scan" class="size-3.5"></i>
+                </button>
+                <button
+                    type="button"
+                    class="btn btn-xs btn-ghost"
+                    title="Restablecer vista"
+                    aria-label="Restablecer vista"
+                    data-testid="reset-view"
+                    @click="canvas?.resetView()"
+                >
+                    <i data-lucide="rotate-ccw" class="size-3.5"></i>
+                </button>
+                <button
+                    type="button"
+                    class="btn btn-xs btn-ghost"
+                    :title="canvasExpanded ? 'Salir de pantalla completa' : 'Pantalla completa'"
+                    :aria-label="canvasExpanded ? 'Salir de pantalla completa' : 'Pantalla completa'"
+                    :aria-pressed="canvasExpanded"
+                    aria-keyshortcuts="Escape"
+                    data-testid="fullscreen"
+                    @click="toggleCanvasFullscreen()"
+                >
+                    {# Two static placeholders, not one bound one:
+                       `createIcons()` replaces the element, so a `:data-lucide`
+                       binding is left on a detached node and the glyph would
+                       never flip. Alpine only toggles `display` here. #}
+                    <i data-lucide="maximize" class="size-3.5" x-show="!canvasExpanded"></i>
+                    <i data-lucide="minimize" class="size-3.5" x-show="canvasExpanded" x-cloak></i>
+                </button>
+            </div>
+        </section>
+
+        {# ---- 2c. right inspector ----------------------------------------- #}
+        <aside
+            id="af-inspector"
+            class="af-surface af-inspector"
+            :class="[inspector.open ? 'af-open' : '', inspector.pinned ? 'af-pinned' : '']"
+            aria-label="Inspector del nodo"
+            data-testid="inspector"
+        >
+            <div class="af-inspector-header">
+                <i
+                    data-lucide="sliders-horizontal"
+                    class="size-4 shrink-0 opacity-60"
+                    x-show="selectedNode === null"
+                ></i>
+                <template x-if="selectedNode !== null">
+                    <div class="min-w-0 flex-1">
+                        <p class="truncate text-sm font-semibold" data-testid="inspector-title" x-text="selectedNode.label"></p>
+                        <p class="truncate text-[0.6875rem] text-base-content/55">
+                            <span x-text="selectedNode.type"></span>
+                            <span aria-hidden="true"> · </span>
+                            <span x-text="selectedNode.category"></span>
+                            <template x-if="selectedNode.isTrigger">
+                                <span class="badge badge-xs badge-ghost ml-1">disparador</span>
+                            </template>
+                        </p>
+                    </div>
+                </template>
+                <span
+                    class="badge badge-sm shrink-0"
+                    x-show="selectedNode?.status"
+                    x-cloak
+                    data-testid="inspector-status"
+                    :class="statusTone(selectedNode?.status ?? '')"
+                    x-text="statusLabel(selectedNode?.status ?? '')"
+                ></span>
+                <button
+                    type="button"
+                    class="btn btn-xs btn-ghost shrink-0"
+                    title="Fijar inspector"
+                    :aria-pressed="inspector.pinned"
+                    @click="inspector.pinned = !inspector.pinned"
+                >
+                    <i data-lucide="pin" class="size-3.5"></i>
+                </button>
+                <button
+                    type="button"
+                    class="btn btn-xs btn-ghost shrink-0"
+                    title="Cerrar inspector"
+                    aria-label="Cerrar inspector"
+                    data-testid="close-inspector"
+                    @click="inspector.open = false"
+                >
+                    <i data-lucide="x" class="size-3.5"></i>
+                </button>
+            </div>
+
+            <template x-if="selectedNode === null">
+                <div class="af-panel text-xs text-base-content/60">
+                    <p>
+                        Selecciona un nodo del lienzo para ver su configuración,
+                        su entrada, su salida y su traza.
+                    </p>
+                    <p class="mt-2 text-base-content/40">
+                        También puedes arrastrar un nodo desde la paleta, o
+                        escribir <code>/</code> para buscarlo.
+                    </p>
+                </div>
+            </template>
+
+            <template x-if="selectedNode !== null">
+                <div class="contents">
+                    <div
+                        role="tablist"
+                        aria-label="Vistas del nodo seleccionado"
+                        class="af-inspector-tabs"
+                        @keydown.right.prevent="moveInspectorTab(1)"
+                        @keydown.left.prevent="moveInspectorTab(-1)"
+                        @keydown.home.prevent="inspector.tab = 'config'"
+                        @keydown.end.prevent="inspector.tab = 'debug'"
+                    >
+                        <template x-for="tab in inspectorTabs" :key="tab">
+                            <button
+                                type="button"
+                                role="tab"
+                                class="af-inspector-tab"
+                                :id="`af-tab-${tab}`"
+                                :aria-selected="inspector.tab === tab"
+                                :aria-controls="`af-panel-${tab}`"
+                                :tabindex="inspector.tab === tab ? 0 : -1"
+                                :data-testid="`inspector-tab-${tab}`"
+                                @click="setInspectorTab(tab)"
+                                x-text="inspectorLabel(tab)"
+                            ></button>
+                        </template>
+                    </div>
+
+                    {# ---- Configurar: the default view. Selecting a node
+                       configures it here instead of opening a modal that
+                       interrupts the graph. #}
+                    <div
+                        role="tabpanel"
+                        class="af-panel"
+                        id="af-panel-config"
+                        aria-labelledby="af-tab-config"
+                        x-show="inspector.tab === 'config'"
+                        data-testid="panel-config"
+                    >
+                        <div
+                            class="af-panel-loading"
+                            x-show="configLoading"
+                            x-cloak
+                            role="status"
+                            data-testid="config-loading"
+                        >
+                            <span
+                                class="loading loading-spinner loading-md"
+                                aria-hidden="true"
+                            ></span>
+                            <p class="text-xs text-base-content/60">
+                                Leyendo la configuración…
+                            </p>
+                        </div>
+                        <p
+                            class="mb-2 text-xs text-error"
+                            x-show="configFieldsError !== ''"
+                            x-cloak
+                            x-text="configFieldsError"
+                        ></p>
+                        <div x-html="configFieldsHtml"></div>
+                        <p
+                            class="text-xs text-base-content/50"
+                            x-show="configFieldsHtml === '' && configFieldsError === '' && !configLoading"
+                        >
+                            Este tipo de nodo no declara esquema de configuración.
+                        </p>
+                        <div class="mt-3 flex gap-2">
+                            <button
+                                type="button"
+                                class="btn btn-sm btn-primary"
+                                :disabled="configLoading"
+                                data-testid="apply-config"
+                                @click="applyConfig()"
+                            >
+                                Aplicar
+                            </button>
+                            <button
+                                type="button"
+                                class="btn btn-sm btn-ghost"
+                                @click="clearSelection()"
+                            >
+                                Deseleccionar
+                            </button>
+                        </div>
+                    </div>
+
+                    {# ---- Entrada: follows the incoming edges. #}
+                    <div
+                        role="tabpanel"
+                        class="af-panel"
+                        id="af-panel-input"
+                        aria-labelledby="af-tab-input"
+                        x-show="inspector.tab === 'input'"
+                        data-testid="panel-input"
+                    >
+                        <div
+                            class="af-panel-loading"
+                            x-show="tracesLoading"
+                            x-cloak
+                            role="status"
+                            data-testid="input-loading"
+                        >
+                            <span
+                                class="loading loading-spinner loading-md"
+                                aria-hidden="true"
+                            ></span>
+                            <p class="text-xs text-base-content/60">
+                                Leyendo la traza…
+                            </p>
+                        </div>
+                        {# The incoming-edge facts are known already and stay put;
+                           only the run-derived half waits on `traces`. #}
+                        <p
+                            class="text-xs text-error"
+                            x-show="selectedNodeId && !hasIncoming(selectedNodeId)"
+                            data-testid="node-without-input"
+                        >
+                            Este nodo no tiene ninguna entrada conectada, así que no
+                            puede ejecutarse.
+                        </p>
+                        <dl class="af-kv">
+                            <dt>Entradas</dt>
+                            <dd x-text="selectedNode?.ports.inputs.join(', ') || 'ninguna'"></dd>
+                        </dl>
+                        <ul class="mt-2 space-y-1 text-xs">
+                            <template x-for="edge in incomingFor(selectedNodeId ?? '')" :key="edge.source + edge.port">
+                                <li>
+                                    <span x-text="nodeLabel(edge.source)"></span>
+                                    → <code x-text="edge.port"></code>
+                                </li>
+                            </template>
+                        </ul>
+                        <p
+                            class="mt-2 text-xs text-base-content/50"
+                            x-show="!tracesLoading && !nodeTrace(selectedNodeId)"
+                            data-testid="input-not-run"
+                        >
+                            Este nodo todavía no se ha ejecutado. Pulsa Probar para
+                            verlo en acción.
+                        </p>
+                        <template x-if="!tracesLoading && nodeTrace(selectedNodeId)">
+                            <pre
+                                class="mt-2 max-h-64 overflow-auto rounded bg-base-200 p-2 text-[0.6875rem]"
+                                x-text="JSON.stringify(envelope('input'), null, 2)"
+                            ></pre>
+                        </template>
+                    </div>
+
+                    {# ---- Salida: every port, not just the one that carried
+                       data. A `decision` hides the rule that did not fire
+                       otherwise. #}
+                    <div
+                        role="tabpanel"
+                        class="af-panel"
+                        id="af-panel-output"
+                        aria-labelledby="af-tab-output"
+                        x-show="inspector.tab === 'output'"
+                        data-testid="panel-output"
+                    >
+                        <div
+                            class="af-panel-loading"
+                            x-show="tracesLoading"
+                            x-cloak
+                            role="status"
+                            data-testid="output-loading"
+                        >
+                            <span
+                                class="loading loading-spinner loading-md"
+                                aria-hidden="true"
+                            ></span>
+                            <p class="text-xs text-base-content/60">
+                                Leyendo la traza…
+                            </p>
+                        </div>
+                        <div class="space-y-1">
+                            <template
+                                x-for="port in outputPortsWithEdges()"
+                                :key="port.port"
+                            >
+                                <div
+                                    class="af-port-row"
+                                    :data-error="port.port === 'error'"
+                                    :data-winner="port.winner"
+                                >
+                                    <i
+                                        :data-lucide="port.port === 'error' ? 'octagon-alert' : 'log-out'"
+                                        class="size-3.5 shrink-0 opacity-60"
+                                    ></i>
+                                    <code class="flex-1" x-text="port.port"></code>
+                                    <span class="text-base-content/50" x-text="`${port.connected} conectada(s)`"></span>
+                                </div>
+                            </template>
+                        </div>
+                        <p
+                            class="mt-2 text-xs text-base-content/50"
+                            x-show="selectedNode?.ports.outputs.length === 0"
+                        >
+                            Este nodo no tiene salidas: termina la rama.
+                        </p>
+                        <p
+                            class="mt-3 text-xs text-base-content/50"
+                            x-show="!tracesLoading && !nodeTrace(selectedNodeId)"
+                            data-testid="output-not-run"
+                        >
+                            Este nodo todavía no se ha ejecutado.
+                        </p>
+                        <template x-if="!tracesLoading && nodeTrace(selectedNodeId)">
+                            <pre
+                                class="mt-2 max-h-64 overflow-auto rounded bg-base-200 p-2 text-[0.6875rem]"
+                                x-text="JSON.stringify(envelope('output'), null, 2)"
+                            ></pre>
+                        </template>
+                        <p class="mt-3 text-xs text-base-content/50">
+                            Conectar cables entre puertos requiere ratón por ahora.
+                            Esta pestaña es el camino accesible: muestra qué está
+                            conectado a cada puerto.
+                        </p>
+                    </div>
+
+                    {# ---- Errores: the error port, visible before it is used. #}
+                    <div
+                        role="tabpanel"
+                        class="af-panel"
+                        id="af-panel-errors"
+                        aria-labelledby="af-tab-errors"
+                        x-show="inspector.tab === 'errors'"
+                        data-testid="panel-errors"
+                    >
+                        <div
+                            class="af-panel-loading"
+                            x-show="tracesLoading"
+                            x-cloak
+                            role="status"
+                            data-testid="errors-loading"
+                        >
+                            <span
+                                class="loading loading-spinner loading-md"
+                                aria-hidden="true"
+                            ></span>
+                            <p class="text-xs text-base-content/60">
+                                Leyendo la traza…
+                            </p>
+                        </div>
+                        <p
+                            class="alert alert-warning mt-2 p-2 text-xs"
+                            data-testid="error-port-unwired"
+                            x-show="errorPortUnwired()"
+                        >
+                            El puerto <code>error</code> existe pero no tiene a nadie
+                            detrás. Ante un error el flujo morirá aquí, y la
+                            ejecución terminará como <strong>fallida</strong>.
+                        </p>
+                        {# Only this table waits: the alert above and the note below
+                           are read off the graph. `lastErrorMessage()` is the row
+                           that used to answer with the *previous* run's error. #}
+                        <dl class="af-kv" x-show="!tracesLoading">
+
+                            <dt>Salida de error</dt>
+                            <dd x-text="selectedNode?.ports.outputs.includes('error') ? 'el puerto «error» existe' : 'este tipo no expone el puerto «error»'"></dd>
+                            <dt>Ruta de recuperación</dt>
+                            <dd
+                                x-text="`${outgoingFor(selectedNodeId ?? '').filter((edge) => edge.port === 'error').length} arista(s) conectada(s)`"
+                            ></dd>
+                            <dt>Reintentos</dt>
+                            <dd>Solo el tipo <code>retry</code> expone política de reintento.</dd>
+                            <dt>Último error</dt>
+                            <dd
+                                class="font-mono"
+                                data-testid="last-error"
+                                x-text="lastErrorMessage()"
+                            ></dd>
+                        </dl>
+                        <p class="mt-2 text-xs text-base-content/60">
+                            Cero aristas desde el puerto de error significa que el
+                            flujo muere ante un error no manejado. El mensaje que
+                            ve el usuario es el redactado por el backend, nunca el
+                            cuerpo original del upstream.
+                        </p>
+                    </div>
+
+                    {# ---- Depuración: this node's own last run. #}
+                    <div
+                        role="tabpanel"
+                        class="af-panel"
+                        id="af-panel-debug"
+                        aria-labelledby="af-tab-debug"
+                        x-show="inspector.tab === 'debug'"
+                        data-testid="panel-debug"
+                    >
+                        <div
+                            class="af-panel-loading"
+                            x-show="tracesLoading"
+                            x-cloak
+                            role="status"
+                            data-testid="debug-loading"
+                        >
+                            <span
+                                class="loading loading-spinner loading-md"
+                                aria-hidden="true"
+                            ></span>
+                            <p class="text-xs text-base-content/60">
+                                Leyendo la traza…
+                            </p>
+                        </div>
+                        <p
+                            class="text-xs text-base-content/50"
+                            x-show="!tracesLoading && !nodeTrace(selectedNodeId)"
+                            data-testid="node-not-run"
+                        >
+                            Este nodo todavía no se ha ejecutado.
+                        </p>
+                        <template x-if="!tracesLoading && nodeTrace(selectedNodeId)">
+                            <div>
+                                <dl class="af-kv">
+                                    <dt>Estado</dt>
+                                    <dd x-text="statusLabel(nodeTrace(selectedNodeId)?.status ?? '')"></dd>
+                                    <dt>Intento</dt>
+                                    <dd x-text="nodeTrace(selectedNodeId)?.attempt"></dd>
+                                    <dt>Duración</dt>
+                                    <dd x-text="traceDuration(nodeTrace(selectedNodeId))"></dd>
+                                    <dt>Error</dt>
+                                    <dd x-text="nodeTrace(selectedNodeId)?.error_message ?? 'ninguno'"></dd>
+                                </dl>
+                                <pre
+                                    class="mt-2 max-h-64 overflow-auto rounded bg-base-200 p-2 text-[0.6875rem]"
+                                    x-text="JSON.stringify(nodeTrace(selectedNodeId), null, 2)"
+                                ></pre>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </template>
+        </aside>
+    </div>
+
+    {# Rails as overlays: only below `lg`, and only when asked for. #}
+    <div
+        class="af-scrim"
+        :class="railOpen.palette || railOpen.inspector ? 'af-open' : ''"
+        x-show="railOpen.palette || railOpen.inspector"
+        x-cloak
+        @click="railOpen.palette = false; railOpen.inspector = false"
+    ></div>
+
+    {# Reachable only below `lg`; on desktop the rails are always in the grid.
+       Right-aligned on purpose: `layouts/panel.html` leaves the collapsed app
+       sidebar at `is-drawer-close:overflow-visible` so its tooltips can escape,
+       which overlays the left edge of the page content at tablet width. #}
+    <div class="flex justify-end gap-2 lg:hidden">
+        <button
+            type="button"
+            class="btn btn-xs"
+            aria-controls="af-rail-palette"
+            :aria-expanded="railOpen.palette"
+            data-testid="open-palette"
+            @click="railOpen.palette = true"
+        >
+            <i data-lucide="boxes" class="size-3.5"></i> Paleta
+        </button>
+        <button
+            type="button"
+            class="btn btn-xs"
+            :aria-expanded="inspector.open"
+            aria-controls="af-inspector"
+            data-testid="open-inspector"
+            @click="inspector.open = !inspector.open; railOpen.inspector = inspector.open"
+        >
+            <i data-lucide="sliders-horizontal" class="size-3.5"></i> Inspector
+        </button>
+    </div>
+
+    {# ---- 3. execution area ---------------------------------------------- #}
+    <section class="af-executions" aria-label="Ejecuciones" data-testid="execution-log">
+        <div class="af-surface-head">
+            <i data-lucide="activity" class="size-4 opacity-60"></i>
+            <span class="af-surface-title">Ejecuciones</span>
+            {# The four fields the old status bar showed as tiny technical text,
+               now as something a person can act on. #}
+            <span
+                class="text-xs text-base-content/60"
+                data-testid="run-summary"
+                x-show="currentExecution !== null"
+                x-cloak
+                x-text="`Última: ${statusLabel(currentExecution?.status ?? '')} · ${currentExecution?.mode} · ${currentExecution?.trigger_type} · ${currentExecution?.error_message ?? 'sin error'}`"
+            ></span>
+            <span
+                class="text-xs text-base-content/50"
+                x-show="selectedUid !== null && currentExecution === null"
+                x-cloak
+                x-text="`event: ${currentExecution?.event_id ?? '—'} · dedupe: ${currentExecution?.dedupe_key ?? '—'}`"
+            ></span>
+            {# Filters are server-side: the API applies them, this only chooses. #}
+            <div class="ml-auto flex flex-wrap items-center gap-1">
+                <label class="sr-only" for="filter-mode">Filtrar por modo</label>
+                <select id="filter-mode" class="select select-xs" x-model="filters.mode" @change="loadExecutions()">
+                    <option value="">todos los modos</option>
+                    <option value="test">test</option>
+                    <option value="live">live</option>
+                </select>
+                <label class="sr-only" for="filter-status">Filtrar por estado</label>
+                <select id="filter-status" class="select select-xs" x-model="filters.status" @change="loadExecutions()">
+                    <option value="">todos los estados</option>
+                    <template
+                        x-for="item in ['queued','running','completed','completed_with_errors','failed','cancelled']"
+                        :key="item"
+                    >
+                        <option :value="item" x-text="statusLabel(item)"></option>
+                    </template>
+                </select>
+                <label class="sr-only" for="filter-error">Filtrar por tipo de error</label>
+                <select id="filter-error" class="select select-xs" x-model="filters.error_type" @change="loadExecutions()">
+                    <option value="">cualquier error</option>
+                    <option value="trigger">trigger</option>
+                    <option value="node">node</option>
+                    <option value="code">code</option>
+                </select>
+                <button type="button" class="btn btn-xs btn-ghost" @click="loadExecutions()">
+                    <i data-lucide="refresh-cw" class="size-3.5"></i> Actualizar
+                </button>
+            </div>
+        </div>
+
+        <div class="af-executions-body">
+            <p x-show="selectedUid === null" class="p-3 text-xs text-base-content/50">
+                Selecciona un flujo para ver sus ejecuciones.
+            </p>
+            {# An empty table looks like a broken table. The log is a third
+               surface with its own "nothing here" copy, so it needs the same
+               branch as the rail and the palette. #}
+            <div
+                x-show="selectedUid !== null && executions.length === 0 && !executionsLoading"
+                x-cloak
+                class="grid place-content-center gap-2 p-6 text-center"
+                data-testid="executions-empty"
+            >
+                <i data-lucide="flask-conical" class="mx-auto size-6 opacity-30"></i>
+                <p class="text-sm font-semibold">Todavía no hay ejecuciones</p>
+                <p class="max-w-sm text-xs text-base-content/60">
+                    Pulsa <strong>Probar</strong> para ejecutar este flujo en modo
+                    test. La ejecución aparece aquí con su traza por nodo.
+                </p>
+                <button
+                    type="button"
+                    class="btn btn-sm btn-primary mx-auto"
+                    :disabled="busy"
+                    @click="runTest()"
+                >
+                    <i data-lucide="flask-conical" class="size-4"></i> Probar
+                </button>
+            </div>
+
+            {# Skeleton rows rather than a centred spinner: the table is about
+               to appear with its own header, and a placeholder with the same
+               shape keeps the toolbar from jumping. #}
+            <div
+                x-show="executionsLoading"
+                x-cloak
+                class="space-y-1 p-2"
+                aria-hidden="true"
+                data-testid="executions-loading"
+            >
+                <template x-for="row in [0, 1, 2]" :key="`exec-boot-${row}`">
+                    <div class="af-skeleton-row">
+                        <span class="skeleton h-3 w-12"></span>
+                        <span class="skeleton h-3 w-20"></span>
+                        <span class="skeleton h-3 w-16"></span>
+                        <span class="skeleton h-3 flex-1"></span>
+                        <span class="skeleton h-3 w-24"></span>
+                    </div>
+                </template>
+            </div>
+
+            <table class="table table-xs" x-show="executions.length > 0" x-cloak>
+                <thead>
+                    <tr>
+                        <th>Modo</th>
+                        <th>Estado</th>
+                        <th>Disparador</th>
+                        <th>Error</th>
+                        <th>Creada</th>
+                    </tr>
+                </thead>
+                <tbody data-testid="execution-rows">
+                    <template x-for="execution in executions" :key="execution.uid">
+                        <tr
+                            class="cursor-pointer hover:bg-base-200"
+                            tabindex="0"
+                            @click="openExecution(execution.uid)"
+                            @keydown.enter.prevent="openExecution(execution.uid)"
+                        >
+                            <td x-text="execution.mode"></td>
+                            <td>
+                                {# `ui-shell.md` asks for the running row to
+                                   carry a spinner, and a run in flight is the
+                                   one status that changes on its own: the
+                                   badge alone leaves the row looking stalled. #}
+                                <span
+                                    class="inline-flex items-center gap-1"
+                                    x-show="execution.status === 'running' || execution.status === 'queued'"
+                                >
+                                    <span
+                                        class="loading loading-spinner loading-xs"
+                                        aria-hidden="true"
+                                    ></span>
+                                    <span
+                                        class="badge badge-xs"
+                                        :class="statusTone(execution.status)"
+                                        x-text="statusLabel(execution.status)"
+                                    ></span>
+                                </span>
+                                <span
+                                    class="badge badge-xs"
+                                    :class="statusTone(execution.status)"
+                                    x-show="execution.status !== 'running' && execution.status !== 'queued'"
+                                    x-text="statusLabel(execution.status)"
+                                ></span>
+                            </td>
+                            <td x-text="execution.trigger_type"></td>
+                            <td x-text="execution.error_type ?? ''"></td>
+                            <td x-text="execution.created_at"></td>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+            <div class="p-2">
+                <button
+                    type="button"
+                    class="btn btn-xs btn-ghost"
+                    x-show="executionCursor !== null"
+                    x-cloak
+                    @click="loadMoreExecutions()"
+                >
+                    Cargar más
+                </button>
+            </div>
+        </div>
+    </section>
+
+    {# ---- versions panel -------------------------------------------------- #}
+    <div
+        id="af-versions-drawer"
+        class="af-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="af-versions-title"
+        x-show="versionsOpen"
+        x-cloak
+        data-testid="versions-panel"
+        @keydown.escape="closeVersions()"
+    >
+        <div class="af-surface-head">
+            <i data-lucide="history" class="size-4 opacity-60"></i>
+            <h2 id="af-versions-title" class="af-surface-title">Versiones</h2>
+            <button
+                type="button"
+                class="btn btn-xs btn-ghost ml-auto"
+                aria-label="Cerrar versiones"
+                data-testid="close-versions"
+                @click="closeVersions()"
+            >
+                <i data-lucide="x" class="size-3.5"></i>
+            </button>
+        </div>
+        <div class="af-drawer-body">
+            <p x-show="versions.length === 0" class="text-xs text-base-content/50" data-testid="versions-empty">
+                Este flujo todavía no tiene versiones. Publica para crear la
+                primera.
+            </p>
+            <ul class="space-y-2" data-testid="versions-list">
+                <template x-for="version in versions" :key="version.uid">
+                    <li
+                        class="af-version"
+                        :data-current="publishedRevision === version.revision"
+                        data-testid="version-row"
+                    >
+                        <div class="flex items-center gap-2">
+                            <code class="font-semibold" x-text="`rev ${version.revision}`"></code>
+                            <span
+                                class="badge badge-xs"
+                                :class="version.state === 'published' ? 'badge-success' : 'badge-ghost'"
+                                x-text="version.state === 'published' ? 'publicada' : version.state"
+                            ></span>
+                            <span
+                                class="badge badge-xs badge-primary"
+                                x-show="publishedRevision === version.revision"
+                                x-cloak
+                                >publicada actual</span
+                            >
+                            {# Live lives on the automation, not on the revision, so
+                               only the current published one can carry it. #}
+                            <span
+                                class="badge badge-xs badge-success"
+                                x-show="selected?.is_live_enabled === true && publishedRevision === version.revision"
+                                x-cloak
+                                >live</span
+                            >
+                        </div>
+                        <p class="mt-1 text-[0.6875rem] text-base-content/55">
+                            <span x-text="version.published_at ?? version.created_at"></span>
+                            <span aria-hidden="true"> · </span>
+                            <span x-text="`autor ${version.created_by}`"></span>
+                        </p>
+                        <p class="text-[0.6875rem] text-base-content/55" x-text="versionSummary(version)"></p>
+                        <div class="mt-2 flex flex-wrap gap-1">
+                            <button
+                                type="button"
+                                class="btn btn-xs btn-ghost"
+                                :aria-pressed="versionPreview === version.revision"
+                                data-testid="version-preview"
+                                @click="previewVersion(version.revision)"
+                                x-text="versionPreview === version.revision ? 'Volver al borrador' : 'Vista previa'"
+                            ></button>
+                            <button
+                                type="button"
+                                class="btn btn-xs btn-ghost"
+                                :disabled="versionPreview !== null"
+                                data-testid="version-restore"
+                                @click="restoreVersion(version.revision)"
+                                title="Cargar esta revisión en el lienzo como borrador, sin publicar"
+                            >
+                                Restaurar
+                            </button>
+                            {# Rollback publishes a new revision and disables live,
+                               so it lives here and never in the command bar. #}
+                            {# Any revision but the current published one is a
+                               rollback target: the backend publishes a new
+                               revision from whichever one you name. #}
+                            <button
+                                type="button"
+                                class="btn btn-xs btn-ghost text-error"
+                                :disabled="publishedRevision === version.revision || rollbackBusy"
+                                data-testid="version-rollback"
+                                @click="askRollback(version.revision)"
+                            >
+                                Revertir a esta
+                            </button>
+                        </div>
+                    </li>
+                </template>
+            </ul>
+        </div>
+    </div>
+
+    {# ---- rollback confirmation ------------------------------------------- #}
+    <div
+        class="modal"
+        :class="rollbackPending !== null ? 'modal-open' : ''"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="af-rollback-title"
+        x-show="rollbackPending !== null"
+        x-cloak
+        data-testid="rollback-confirm"
+        @keydown.escape="cancelRollback()"
+    >
+        <div class="modal-box max-w-md">
+            <h3 id="af-rollback-title" class="text-base font-bold">
+                ¿Revertir a la revisión <span x-text="rollbackPending"></span>?
+            </h3>
+            <ul class="mt-2 list-disc space-y-1 pl-5 text-xs text-base-content/70">
+                <li>Crea una <strong>nueva revisión publicada</strong> a partir de esa.</li>
+                <li><strong>Live queda deshabilitado</strong>: es parte del contrato del backend.</li>
+                <li>Tu borrador local se conserva hasta que la petición termine bien.</li>
+            </ul>
+            <div class="modal-action">
+                <button type="button" class="btn btn-sm" @click="cancelRollback()">Cancelar</button>
+                <button
+                    type="button"
+                    class="btn btn-sm btn-error"
+                    :disabled="rollbackBusy"
+                    data-testid="rollback-confirm-action"
+                    @click="confirmRollback()"
+                    x-text="rollbackBusy ? 'Revirtiendo…' : 'Revertir'"
+                ></button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

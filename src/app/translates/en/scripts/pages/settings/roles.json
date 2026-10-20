@@ -1,0 +1,10 @@
+{
+  "discard_changes_confirm": "You have unsaved changes. Discard them?",
+  "error_title": "Error",
+  "success_title": "Success",
+  "load_permissions_failed": "Failed to load role permissions.",
+  "permissions_saved": "Permissions saved successfully.",
+  "save_failed": "Failed to save",
+  "save_permissions_failed": "Failed to save permissions.",
+  "other_group": "Other"
+}

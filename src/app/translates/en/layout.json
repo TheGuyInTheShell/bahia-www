@@ -1,0 +1,13 @@
+{
+  "layout.fiat": "Fiat",
+  "layout.home": "Home",
+  "layout.members": "Members",
+  "layout.notifications": "Notifications",
+  "layout.profile": "Profile",
+  "layout.roles": "Roles",
+  "layout.search.placeholder": "Search...",
+  "layout.security": "Security",
+  "layout.settings": "Settings",
+  "layout.sign_out": "Sign out",
+  "layout.workspace": "Workspace"
+}

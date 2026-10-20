@@ -1,0 +1,62 @@
+{% extends "layouts/panel.html" %}
+
+{% block content %}
+<section id="system-personalization" class="mx-auto w-full max-w-5xl space-y-5" data-api="/api/v1/system_personalization/">
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h2 class="text-xl font-bold">{{ t('page.personalization.title', 'Personalización del sistema', area='page') }}</h2>
+      <p class="mt-1 text-sm text-base-content/60">{{ t('page.personalization.subtitle', 'La apariencia se aplica a todos los usuarios.', area='page') }}</p>
+    </div>
+    <button id="save-personalization" class="btn btn-primary">{{ t('page.personalization.save', 'Guardar cambios', area='page') }}</button>
+  </header>
+
+  <div id="personalization-status" class="alert hidden" role="status" aria-live="polite"></div>
+  <div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+    <div class="space-y-5">
+      <section class="card border border-base-300 bg-base-100 shadow-sm">
+        <div class="card-body gap-4">
+          <h3 class="card-title text-base">{{ t('page.personalization.appearance', 'Apariencia', area='page') }}</h3>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <label class="form-control">
+              <span class="label-text mb-2">{{ t('page.personalization.theme', 'Tema', area='page') }}</span>
+              <select id="theme" class="select select-bordered"><option value="light">{{ t('page.personalization.light', 'Claro', area='page') }}</option><option value="dark">{{ t('page.personalization.dark', 'Oscuro', area='page') }}</option></select>
+            </label>
+            <label class="form-control">
+              <span class="label-text mb-2">{{ t('page.personalization.palette', 'Paleta', area='page') }}</span>
+              <select id="palette" class="select select-bordered"><option value="default">{{ t('page.personalization.default_palette', 'Predeterminada', area='page') }}</option><option value="ocean">{{ t('page.personalization.ocean_palette', 'Océano', area='page') }}</option><option value="forest">{{ t('page.personalization.forest_palette', 'Bosque', area='page') }}</option></select>
+            </label>
+          </div>
+          <div class="grid gap-4 md:grid-cols-2">
+            {% for mode in ['light', 'dark'] %}
+            <fieldset class="rounded-box border border-base-300 p-4">
+              <legend class="px-1 text-sm font-semibold">{{ t('page.personalization.light', 'Claro', area='page') if mode == 'light' else t('page.personalization.dark', 'Oscuro', area='page') }}</legend>
+              <div class="grid grid-cols-2 gap-3">
+                {% for token in ['primary', 'secondary', 'accent', 'background', 'surface', 'text', 'border', 'success', 'warning', 'error', 'information'] %}
+                <label class="flex items-center justify-between gap-2 text-xs">{{ t('page.personalization.color.' ~ token, token|title, area='page') }}<input class="palette-color h-9 w-12 cursor-pointer rounded border border-base-300" type="color" data-mode="{{ mode }}" data-token="{{ token }}" value="#3366cc" aria-label="{{ mode }} {{ token }}"></label>
+                {% endfor %}
+              </div>
+            </fieldset>
+            {% endfor %}
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <input id="new-palette-name" class="input input-bordered min-w-48 flex-1" placeholder="{{ t('page.personalization.palette_name', 'Nombre de paleta', area='page') }}" aria-label="{{ t('page.personalization.palette_name', 'Nombre de paleta', area='page') }}">
+            <button id="save-palette" type="button" class="btn btn-outline">{{ t('page.personalization.save_palette', 'Guardar paleta', area='page') }}</button>
+          </div>
+          <p id="contrast-warning" class="alert alert-warning hidden" role="status"></p>
+        </div>
+      </section>
+    </div>
+
+    <aside class="card h-fit border border-base-300 bg-base-100 shadow-sm" id="personalization-preview">
+      <div class="card-body gap-4">
+        <h3 class="card-title text-base">{{ t('page.personalization.preview', 'Vista previa', area='page') }}</h3>
+        <div class="rounded-box border border-base-300 bg-base-200 p-4">
+          <p class="mb-3 text-sm">{{ t('page.personalization.preview_text', 'Texto y controles de ejemplo', area='page') }}</p>
+          <button class="btn btn-primary btn-sm">{{ t('page.personalization.preview_button', 'Acción', area='page') }}</button>
+        </div>
+        <button id="restore-personalization" class="btn btn-ghost btn-sm">{{ t('page.personalization.restore', 'Restaurar valores predeterminados', area='page') }}</button>
+      </div>
+    </aside>
+  </div>
+</section>
+{% endblock %}

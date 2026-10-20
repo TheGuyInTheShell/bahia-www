@@ -1,0 +1,125 @@
+{% extends "layouts/panel.html" %} {% block content %}
+<div x-data="banksConfig()" x-init="init()"
+     data-bank-code="{{ bank_code }}" data-bank-title="{{ bank_title }}"
+     class="p-6 max-w-2xl space-y-4">
+
+    <div class="flex items-center gap-3">
+        <a href="/banks" class="btn btn-ghost btn-sm btn-circle" aria-label="{{ t('page.banks.back', 'Volver', area='page') }}">
+            <i data-lucide="arrow-left" class="size-4"></i>
+        </a>
+        <div>
+            <h2 class="text-lg font-bold" x-text="bankTitle"></h2>
+            <p class="text-xs opacity-60 font-mono" x-text="bankCode"></p>
+        </div>
+    </div>
+
+    {# ------------------------------------------------------------ #}
+    {# Formulario de credenciales (US1)                             #}
+    {# ------------------------------------------------------------ #}
+    <div class="card bg-base-100 border border-base-300 shadow-sm">
+        <div class="card-body gap-3">
+            <h3 class="card-title text-base">{{ t('page.banks.credentials', 'Credenciales', area='page') }}</h3>
+
+            <div class="alert alert-info text-xs py-2">
+                <i data-lucide="lock" class="size-4"></i>
+                <span>{{ t('page.banks.secrets_help', 'Los secretos se guardan cifrados (Fernet) y nunca vuelven a mostrarse; solo se lista la máscara del valor guardado.', area='page') }}</span>
+            </div>
+
+            <div class="grid gap-3 sm:grid-cols-2">
+                <label class="form-control">
+                    <span class="label text-xs">{{ t('page.banks.mode', 'Modo', area='page') }}</span>
+                    <select x-model="mode" class="select select-sm select-bordered w-full" @change="secrets = {}">
+                        <option value="direct">{{ t('page.banks.mode_direct', 'Directo', area='page') }}</option>
+                        <option value="emulator">{{ t('page.banks.mode_emulator', 'Emulador', area='page') }}</option>
+                    </select>
+                </label>
+                <label class="form-control">
+                    <span class="label text-xs">{{ t('page.banks.environment', 'Ambiente', area='page') }}</span>
+                    <select x-model="environment" class="select select-sm select-bordered w-full" @change="load()">
+                        <option value="sandbox">{{ t('page.banks.environment_sandbox', 'Pruebas', area='page') }}</option>
+                        <option value="certification">{{ t('page.banks.environment_certification', 'Certificación', area='page') }}</option>
+                        <option value="production">{{ t('page.banks.environment_production', 'Producción', area='page') }}</option>
+                    </select>
+                </label>
+            </div>
+
+            <template x-for="field in requiredFields" :key="field.key">
+                <label class="form-control">
+                    <span class="label text-xs" x-text="field.label"></span>
+                    <input type="password" autocomplete="new-password"
+                           x-model="secrets[field.key]"
+                           class="input input-sm input-bordered w-full font-mono"
+                           :placeholder="field.placeholder" />
+                </label>
+            </template>
+
+            <div>
+                <span class="label text-xs">{{ t('page.banks.capabilities', 'Capacidades a habilitar (intents)', area='page') }}</span>
+                <div class="grid grid-cols-2 gap-1.5 mt-1">
+                    <template x-for="op in allOperations" :key="op">
+                        <label class="label cursor-pointer justify-start gap-2 text-xs">
+                            <input type="checkbox" class="checkbox checkbox-xs" :value="op"
+                                   x-model="operations" />
+                            <span x-text="op"></span>
+                        </label>
+                    </template>
+                </div>
+            </div>
+
+            <div x-show="bankConfig" class="rounded-box border border-base-300 p-3 text-xs space-y-1">
+                <p class="uppercase tracking-wider opacity-60">{{ t('page.banks.current_status', 'Estado actual', area='page') }}</p>
+                <div class="flex items-center gap-2">
+                    <span class="badge badge-sm badge-ghost" x-text="bankConfig?.status ?? '—'"></span>
+                    <span class="badge badge-sm badge-ghost" x-text="bankConfig?.mode ?? '—'"></span>
+                    <span class="opacity-60" x-text="fmtDate(bankConfig?.updated_at)"></span>
+                </div>
+                <p class="text-warning" x-show="bankConfig?.warning" x-text="bankConfig?.warning"></p>
+                <template x-for="(masked, key) in bankConfig?.secrets_masked || {}" :key="key">
+                    <p class="font-mono opacity-70"><span x-text="key"></span>: <span x-text="masked ?? '—'"></span></p>
+                </template>
+            </div>
+
+            <p class="text-error text-xs" x-show="missingFields.length"
+               x-text="{{ t('page.banks.missing_fields', 'Faltan campos: {fields}', area='page')|tojson }}.replace('{fields}', missingFields.join(', '))"></p>
+
+            <div class="flex items-center gap-2">
+                <button class="btn btn-primary btn-sm" :disabled="!canSave || loading" @click="save()">
+                    <span x-show="!saving">{{ t('page.banks.save_credentials', 'Guardar credenciales', area='page') }}</span>
+                    <span x-show="saving" class="loading loading-spinner loading-xs"></span>
+                </button>
+                <button class="btn btn-ghost btn-sm" @click="resetForm()">{{ t('page.banks.clear', 'Limpiar', area='page') }}</button>
+                <button class="btn btn-error btn-outline btn-sm ml-auto" :disabled="deleting" @click="destroy()">
+                    <i data-lucide="trash-2" class="size-4"></i>
+                    {{ t('page.banks.delete_credentials', 'Borrar credenciales', area='page') }}
+                </button>
+            </div>
+        </div>
+    </div>
+
+    {# ------------------------------------------------------------ #}
+    {# Auditoría propia (US6, informativa)                          #}
+    {# ------------------------------------------------------------ #}
+    <div class="card bg-base-100 border border-base-300 shadow-sm">
+        <div class="card-body gap-2 py-4">
+            <h3 class="card-title text-base">{{ t('page.banks.recent_audit', 'Auditoría reciente', area='page') }}</h3>
+            <p class="text-xs opacity-60" x-show="!audit.length && !loadingAudit">
+                {{ t('page.banks.no_audit_events', 'Sin eventos registrados todavía.', area='page') }}
+            </p>
+            <div class="space-y-1.5">
+                <template x-for="ev in audit" :key="ev.id">
+                    <div class="flex items-center justify-between text-xs border-b border-base-200 pb-1.5">
+                        <span class="font-mono" x-text="ev.event_type"></span>
+                        <span class="opacity-60 font-mono" x-text="ev.safe_reason_code"></span>
+                        <span class="opacity-60" x-text="fmtDate(ev.created_at)"></span>
+                    </div>
+                </template>
+            </div>
+        </div>
+    </div>
+
+    <div class="alert alert-warning text-xs py-2">
+        <i data-lucide="alert-triangle" class="size-4"></i>
+        <span>{{ t('page.banks.emulator_notice', 'Modo emulator: la configuración se guarda pero queda bloqueada hasta registrar la autorización (los pagos se rechazan con emulator_not_authorized).', area='page') }}</span>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,12 @@
+{
+  "components.dashboard.sales.amount": "Monto",
+  "components.dashboard.sales.date": "Fecha",
+  "components.dashboard.sales.email": "Correo",
+  "components.dashboard.sales.status": "Estado",
+  "components.dashboard.sales.title": "Ventas recientes",
+  "components.dashboard.sales.view_all": "Ver todas",
+  "components.dashboard.stats.conversions": "Conversiones",
+  "components.dashboard.stats.customers": "Clientes",
+  "components.dashboard.stats.orders": "Pedidos",
+  "components.dashboard.stats.revenue": "Ingresos"
+}

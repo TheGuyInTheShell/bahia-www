@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="{{ current_language }}" {{ _injectable.html.attrs }} data-theme="{{ personalization.theme | default('light') }}">
+
+<head {{ _injectable.head.attrs }}>
+  <title>Saturn liq</title>
+  {% set active_colors = personalization.palette_colors.get(personalization.theme, {}) %}
+  {% if active_colors %}<style>
+    :root[data-theme="{{ personalization.theme }}"] {
+      {% for token, value in active_colors.items() %}
+      {% if token == 'background' %}--color-base-100: {{ value }};{% elif token == 'surface' %}--color-base-200: {{ value }};{% elif token == 'text' %}--color-base-content: {{ value }};{% elif token == 'border' %}--color-base-300: {{ value }};{% elif token == 'information' %}--color-info: {{ value }};{% else %}--color-{{ token }}: {{ value }};{% endif %}
+      {% endfor %}
+    }
+  </style>{% endif %}
+  <script type="application/json" id="script-translations">{{ script_translations | tojson }}</script>
+  {{ _injectable.head.styles | safe }} {{ _injectable.head.metas | safe }} {{
+  _injectable.head.scripts | safe }} {{ _injectable.head.links | safe }}
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="/site-assets/favicon.svg">
+  <link rel="icon" type="image/png" sizes="96x96" href="/site-assets/favicon-96x96.png">
+  <link rel="apple-touch-icon" href="/site-assets/apple-touch-icon.png">
+  <link rel="manifest" href="/site-assets/site.webmanifest">
+</head>
+
+<body {{ _injectable.body.attrs }} x-data>
+  {{ _injectable.body.scripts_before | safe }}
+  {% block page %}{% endblock %}
+  {{ _injectable.body.scripts_after | safe }}
+  <script type="module" src="/app-static/ts/lib/session-heartbeat.js"></script>
+</body>
+
+</html>

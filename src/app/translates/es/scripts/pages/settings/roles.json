@@ -1,0 +1,10 @@
+{
+  "discard_changes_confirm": "Tienes cambios sin guardar. ¿Descartarlos?",
+  "error_title": "Error",
+  "success_title": "Éxito",
+  "load_permissions_failed": "No se pudieron cargar los permisos del rol.",
+  "permissions_saved": "Permisos guardados correctamente.",
+  "save_failed": "No se pudo guardar",
+  "save_permissions_failed": "No se pudieron guardar los permisos.",
+  "other_group": "Otros"
+}

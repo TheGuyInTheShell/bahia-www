@@ -1,0 +1,349 @@
+"""Tests del núcleo Shield Socket (spec 013) y del resolver de app."""
+
+from unittest.mock import AsyncMock
+
+import pytest
+
+from core.security.shield import Shield
+from core.security.shield.errors import ShieldRegistryError
+from core.security.shield.registry import PermissionNode, permission_registry
+from core.security.shield.socket import (
+    SocketContext,
+    SocketResolverProvider,
+    SocketSpec,
+    bind_session,
+    cleanup_session,
+    get_session,
+    make_undocumented_guard,
+    socket_sessions,
+    unbind_session,
+    wrap_socket_handler,
+)
+
+
+@pytest.fixture(autouse=True)
+def _clean_sessions():
+    socket_sessions.clear()
+    yield
+    socket_sessions.clear()
+from src.modules.auth.shields import AuthSocketShield
+
+
+NS = "/t"
+SID = "sid-1"
+
+
+def sio_mock():
+    return AsyncMock()
+
+
+def conn_spec() -> SocketSpec:
+    return SocketSpec(
+        name="s.conn", action="connection", type="socket",
+        description="", context_holder=["TC"],
+    )
+
+
+def evt_spec() -> SocketSpec:
+    return SocketSpec(
+        name="s.subscribe", action="subscribe", type="socket",
+        description="", context_holder=["TC"],
+    )
+
+
+class FakeResolver(SocketResolverProvider):
+    def __init__(self, allowed: bool = True):
+        self.allowed = allowed
+        self.calls: list[SocketContext] = []
+
+    async def resolve_socket(self, ctx: SocketContext) -> bool:
+        self.calls.append(ctx)
+        if self.allowed:
+            ctx.claims = {"sub": "fake", "role": 1}
+        return self.allowed
+
+
+@pytest.fixture()
+def token_factory():
+    from src.modules.auth.services import AuthService
+
+    auth = AuthService()
+
+    def make(sub: str = "u1", role: int = 1) -> str:
+        tok, err = auth.create_token(data={
+            "sub": sub, "email": f"{sub}@x.com", "role": role,
+            "full_name": "T", "id": 9,
+        })
+        assert err is None
+        assert tok is not None
+        return tok
+
+    return make
+
+
+# ---------------------------------------------------------------------------
+# Decorador + registry
+# ---------------------------------------------------------------------------
+
+
+class TestShieldSocketDecorator:
+    def test_tags_handler_and_registers_permission(self):
+        @Shield.socket(name="s.evt", action="subscribe", type="socket",
+                       description="d", context="CtxTest1")
+        async def h(sid, data=None): ...
+
+        cls = Shield.register(context="CtxTest1")(
+            type("Cls", (), {"h": staticmethod(h)})
+        )
+
+        spec = cls.h.__shield_socket_specs__[0]
+        assert spec.name == "s.evt" and spec.action == "subscribe"
+        assert spec.context_holder[0] == "CtxTest1"
+        node = permission_registry.get_node("CtxTest1")
+        assert node is not None
+        assert any(p.name == "s.evt" and p.type == "socket" for p in node.permissions)
+
+    def test_explicit_context_is_not_overwritten_by_class_context(self):
+        @Shield.socket(
+            name="s.explicit",
+            action="subscribe",
+            type="socket",
+            description="d",
+            context="ExplicitCtx",
+        )
+        async def handler(sid):
+            ...
+
+        cls = Shield.register(context="ClassCtx")(
+            type("Cls", (), {"handler": staticmethod(handler)})
+        )
+
+        spec = cls.handler.__shield_socket_specs__[0]
+        assert spec.context_holder[0] == "ExplicitCtx"
+        assert permission_registry.get_node("ExplicitCtx") is not None
+        assert permission_registry.get_node("ClassCtx") is None
+
+    def test_duplicate_raises(self):
+        @Shield.socket(name="s.dup", action="x", type="socket",
+                       description="", context="CtxDup")
+        async def a(sid): ...
+
+        Shield.register(context="CtxDup")(
+            type("ClsA", (), {"a": staticmethod(a)})
+        )
+
+        with pytest.raises(ShieldRegistryError):
+
+            @Shield.socket(name="s.dup", action="x", type="socket",
+                           description="", context="CtxDup")
+            async def b(sid): ...
+
+            Shield.register(context="CtxDup")(
+                type("ClsB", (), {"b": staticmethod(b)})
+            )
+
+
+# ---------------------------------------------------------------------------
+# Guard: connection
+# ---------------------------------------------------------------------------
+
+
+class TestConnectionGuard:
+    @pytest.mark.asyncio
+    async def test_valid_token_binds_claims_and_runs(self, token_factory):
+        resolver = FakeResolver(allowed=True)
+        bound = AsyncMock(return_value="ok")
+        handler = wrap_socket_handler(bound, conn_spec(), resolver,
+                                      sio_mock(), NS, True)
+        tok = token_factory()
+
+        res = await handler(SID, {"HTTP_COOKIE": f"access_token={tok}"})
+
+        assert res == "ok"
+        session = get_session(NS, SID)
+        assert session is not None and session["sub"] == "fake"
+
+    @pytest.mark.asyncio
+    async def test_resolver_false_rejects_handshake(self, token_factory):
+        resolver = FakeResolver(allowed=False)
+        bound = AsyncMock()
+        handler = wrap_socket_handler(bound, conn_spec(), resolver,
+                                      sio_mock(), NS, True)
+
+        with pytest.raises(ConnectionRefusedError):
+            await handler(SID, {})
+
+        assert get_session(NS, SID) is None
+        bound.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_failed_connect_handler_does_not_leave_session(self):
+        resolver = FakeResolver(allowed=True)
+        bound = AsyncMock(side_effect=RuntimeError("handler failed"))
+        handler = wrap_socket_handler(bound, conn_spec(), resolver,
+                                      sio_mock(), NS, True)
+
+        with pytest.raises(RuntimeError):
+            await handler(SID, {})
+
+        assert get_session(NS, SID) is None
+
+
+# ---------------------------------------------------------------------------
+# Guard: eventos
+# ---------------------------------------------------------------------------
+
+
+def make_event_handler(resolver: FakeResolver, sio):
+    bound = AsyncMock(return_value="ran")
+    handler = wrap_socket_handler(bound, evt_spec(), resolver, sio, NS, True)
+    return handler, bound
+
+
+@pytest.fixture()
+def live_session():
+    bind_session(NS, SID, {"role": 1})
+    yield
+    cleanup_session(NS, SID)
+
+
+class TestEventGuard:
+    @pytest.mark.asyncio
+    async def test_no_session_denied(self):
+        resolver = FakeResolver(True)
+        sio = sio_mock()
+        handler, bound = make_event_handler(resolver, sio)
+
+        result = await handler("ghost", {})
+
+        assert result is None and not bound.called
+        args = sio.emit.await_args.args
+        assert args[0] == "socket_error" and args[1]["code"] == "no_session"
+
+    @pytest.mark.asyncio
+    async def test_forbidden_when_resolver_denies(self, live_session):
+        resolver = FakeResolver(False)
+        sio = sio_mock()
+        handler, bound = make_event_handler(resolver, sio)
+
+        await handler(SID, {"x": 1})
+
+        assert not bound.called
+        last = sio.emit.await_args_list[-1].args[1]
+        assert last["code"] == "forbidden" and last["name"] == "s.subscribe"
+
+    @pytest.mark.asyncio
+    async def test_allowed_executes_with_context(self, live_session):
+        resolver = FakeResolver(True)
+        sio = sio_mock()
+        handler, bound = make_event_handler(resolver, sio)
+
+        await handler(SID, {"x": 1})
+
+        assert bound.called
+        ctx = resolver.calls[-1]
+        assert ctx.claims is not None
+        assert ctx.claims["role"] == 1 and ctx.data == {"x": 1}
+
+
+class TestUndocumentedGuard:
+    @pytest.mark.asyncio
+    async def test_emits_undocumented_event(self):
+        sio = sio_mock()
+        guard = make_undocumented_guard(sio, NS, "mystery", "TC")
+
+        await guard("sid-9", {"a": 1})
+
+        args = sio.emit.await_args.args
+        assert args[0] == "socket_error" and args[1]["code"] == "undocumented_event"
+
+
+class TestSessionCleanup:
+    def test_unbind_missing_is_safe(self):
+        unbind_session("/nope", "nobody")  # no crash
+
+
+# ---------------------------------------------------------------------------
+# AuthSocketShield (app resolver)
+# ---------------------------------------------------------------------------
+
+
+class PermissionResultShim:
+    """Sustituto mínimo del schema PermissionResult."""
+
+    def __init__(self, id: int = 51):
+        self.id = id
+
+
+@pytest.fixture()
+def shield():
+    AuthSocketShield._cache.clear()
+    return AuthSocketShield()
+
+
+class TestAuthSocketShield:
+    @pytest.mark.asyncio
+    async def test_connection_valid_token_returns_claims(self, shield, token_factory):
+        tok = token_factory(sub="u9", role=3)
+        ctx = SocketContext(name="s.p2p", action="connection", type_str="socket",
+                            context="P2pSockets", scopes=None, sid=SID,
+                            namespace="/p2p",
+                            environ={"HTTP_COOKIE": f"access_token={tok}"})
+
+        assert await shield.resolve_socket(ctx) is True
+        assert ctx.claims is not None
+        assert ctx.claims["sub"] == "u9" and ctx.claims["role"] == 3
+
+    @pytest.mark.asyncio
+    async def test_connection_invalid_token_false(self, shield):
+        ctx = SocketContext(name="s.p2p", action="connection", type_str="socket",
+                            context="P2pSockets", scopes=None, sid=SID,
+                            namespace="/p2p",
+                            environ={"HTTP_COOKIE": "access_token=nope"})
+
+        assert await shield.resolve_socket(ctx) is False
+
+    @pytest.mark.asyncio
+    async def test_event_forbidden_without_permission_link(self, shield):
+        perms = AsyncMock()
+        perms.get_permission.return_value = PermissionResultShim(id=51)
+        perms.check_role_has_permission.return_value = False
+        setattr(shield, "PermissionsService", perms)
+
+        ctx = SocketContext(name="s.x", action="subscribe", type_str="socket",
+                            context="P2pSockets", scopes=None, sid=SID,
+                            namespace="/p2p", data=None,
+                            claims={"role": 999})
+
+        assert await shield.resolve_socket(ctx) is False
+
+    @pytest.mark.asyncio
+    async def test_event_allowed_with_link_and_cached(self, shield):
+        perms = AsyncMock()
+        perms.get_permission.return_value = PermissionResultShim(id=51)
+        perms.check_role_has_permission.return_value = True
+        setattr(shield, "PermissionsService", perms)
+
+        ctx = SocketContext(name="s.x", action="subscribe", type_str="socket",
+                            context="P2pSockets", scopes=None, sid=SID,
+                            namespace="/p2p", data=None,
+                            claims={"role": 1})
+
+        assert await shield.resolve_socket(ctx) is True
+        assert await shield.resolve_socket(ctx) is True
+
+        # caché: get_permission 1 vez y link check 1 vez (segunda desde cache)
+        assert perms.get_permission.await_count == 1
+        assert perms.check_role_has_permission.await_count == 1
+
+    @pytest.mark.asyncio
+    async def test_exception_fails_closed(self, shield):
+        perms = AsyncMock()
+        perms.get_permission.side_effect = RuntimeError("db down")
+        setattr(shield, "PermissionsService", perms)
+
+        ctx = SocketContext(name="s.x", action="subscribe", type_str="socket",
+                            context="P2pSockets", scopes=None, sid=SID,
+                            namespace="/p2p", data=None, claims={"role": 1})
+
+        assert await shield.resolve_socket(ctx) is False

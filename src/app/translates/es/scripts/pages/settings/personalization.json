@@ -1,0 +1,11 @@
+{
+  "contrast_warning": "Algunos colores de texto y fondo tienen un contraste inferior a 3:1.",
+  "load_failed": "No se pudo cargar la configuración del sistema.",
+  "palette_name_required": "Escribe un nombre para la paleta.",
+  "duplicate_palette": "Ya existe una paleta con ese nombre.",
+  "palette_added": "Paleta añadida. Guarda los cambios para conservarla.",
+  "save_failed": "No se pudo guardar la configuración del sistema.",
+  "saved": "Configuración guardada.",
+  "restore_failed": "No se pudieron restaurar los valores predeterminados.",
+  "restored": "Valores predeterminados restaurados."
+}

@@ -1,0 +1,8 @@
+{
+  "load_failed": "Could not load Finance",
+  "value_created": "Value created",
+  "title": "Finance",
+  "create_failed": "Could not create the value",
+  "value_deleted": "Value deleted",
+  "delete_failed": "Could not delete the value"
+}

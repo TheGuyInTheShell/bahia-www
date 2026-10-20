@@ -1,0 +1,1048 @@
+/**
+ * Automations workspace styles.
+ *
+ * Extracted from the JS bundle by the PostCSS plugin and enqueued explicitly by
+ * the template controller.
+ *
+ * The layout lives here in plain CSS, not in Tailwind utilities on the template.
+ * That is not a style preference: the `lg:grid-cols-[260px_1fr]` that used to
+ * carry this layout produced no `grid-template-columns` rule at all in the built
+ * `app.css` — the class name appears once, inside an unrelated selector list —
+ * so the palette silently stacked above the canvas and nothing reported an
+ * error. Whether that is a Tailwind candidate-extraction edge case or a stale
+ * bundle was not pinned down; it does not need to be, because a layout that can
+ * vanish without an error belongs in the one stylesheet this page loads.
+ *
+ * Colours come from the app's DaisyUI theme through `var(--color-*)`, so the
+ * workspace follows light and dark without a second palette.
+ */
+
+.automations-workspace {
+  /* The panel layout gives the page a 4rem navbar plus its own padding. */
+  --af-navbar: 4rem;
+  --af-page-pad: 1.5rem;
+  --af-rail-w: 17rem;
+  --af-inspector-w: 22rem;
+  --af-gap: 0.75rem;
+  --af-radius: 0.75rem;
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--af-gap);
+  height: calc(100dvh - var(--af-navbar) - 2 * var(--af-page-pad));
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (min-width: 1024px) {
+  .automations-workspace {
+    --af-page-pad: 2rem;
+    --af-gap: 1rem;
+  }
+}
+
+/* ---- 1. command bar ----------------------------------------------------- */
+
+.af-command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--af-gap);
+  flex: none;
+}
+
+.af-command-identity {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.af-command-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.af-command-name {
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.af-command-name-input {
+  width: min(24rem, 60vw);
+  max-width: 100%;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.af-command-cluster {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.af-command-live {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-left: var(--af-gap);
+  border-left: 1px solid var(--color-base-300);
+}
+
+/* ---- 2. body: rail | canvas | inspector --------------------------------- */
+
+.af-body {
+  display: grid;
+  grid-template-columns: var(--af-rail-w) minmax(0, 1fr) var(--af-inspector-w);
+  gap: var(--af-gap);
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.af-body[data-inspector='closed'] {
+  grid-template-columns: var(--af-rail-w) minmax(0, 1fr);
+}
+
+.af-surface {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--af-radius);
+  background: var(--color-base-100);
+}
+
+.af-surface-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border-bottom: 1px solid var(--color-base-300);
+  background: color-mix(in oklab, var(--color-base-200) 60%, transparent);
+}
+
+.af-surface-title {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
+}
+
+.af-surface-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  /* The palette must not eat the page: the rail scrolls, the canvas does not. */
+  overflow-y: auto;
+  padding: 0.625rem;
+}
+
+/* ---- flow list ---------------------------------------------------------- */
+
+.af-flow {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.5rem;
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+  text-align: left;
+}
+
+.af-flow:hover {
+  background: var(--color-base-200);
+}
+
+.af-flow[aria-current='true'] {
+  background: color-mix(in oklab, var(--color-primary) 14%, transparent);
+  color: var(--color-base-content);
+  font-weight: 600;
+}
+
+.af-flow-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- palette ------------------------------------------------------------ */
+
+.af-palette-search {
+  position: relative;
+  margin-bottom: 0.5rem;
+}
+
+.af-palette-group {
+  margin-bottom: 0.5rem;
+  border: 1px solid var(--color-base-300);
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+
+.af-palette-group > summary,
+.af-palette-group-toggle {
+  display: flex;
+  width: 100%;
+  cursor: pointer;
+  list-style: none;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.375rem 0.5rem;
+  background: color-mix(in oklab, var(--color-base-200) 50%, transparent);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
+}
+
+.af-palette-group-toggle:hover {
+  background: var(--color-base-200);
+}
+
+.af-palette-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.af-palette-group > summary:focus-visible,
+.af-palette-group-toggle:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.af-palette-item {
+  display: flex;
+  width: 100%;
+  cursor: grab;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.4375rem 0.5rem;
+  border-radius: 0.5rem;
+  text-align: left;
+}
+
+.af-palette-item:hover {
+  background: var(--color-base-200);
+}
+
+.af-palette-item:active {
+  cursor: grabbing;
+}
+
+.af-palette-item:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.af-palette-item-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 0.375rem;
+  background: var(--color-base-200);
+  color: color-mix(in oklab, var(--color-base-content) 75%, transparent);
+}
+
+.af-palette-item[data-category='trigger'] .af-palette-item-icon {
+  background: color-mix(in oklab, var(--color-secondary) 18%, transparent);
+  color: var(--color-secondary);
+}
+
+.af-palette-item-text {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.af-palette-item-label {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.af-palette-item-description {
+  display: block;
+  font-size: 0.6875rem;
+  line-height: 1.35;
+  color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+}
+
+.af-palette-item-badge {
+  flex: none;
+  align-self: center;
+  font-size: 0.625rem;
+}
+
+/* ---- loading states ----------------------------------------------------- */
+
+/* The placeholder row shape: a flow row, a palette row and a log row are the
+   same flex line, so one class holds all three. The blocks are DaisyUI's
+   `skeleton`; only the geometry is ours. */
+.af-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.375rem 0.5rem;
+}
+
+/* A tabpanel waiting for its own data. Same spinner as the canvas, sized for a
+   panel and stacked over the content rather than replacing it: the rows a panel
+   derives from the graph are already true, and blanking them to say "loading"
+   would trade one wrong thing for another.
+
+   `role="status"` and a real sentence come from the markup, not from here — a
+   bare spinner announces nothing. The `x-show` on each block keeps the four
+   hidden ones out of the accessibility tree, so only the visible panel speaks. */
+.af-panel-loading {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.5rem;
+  padding: 1.5rem;
+}
+
+/* The canvas has no known shape until the graph arrives, so it says it is
+   reading instead of drawing a placeholder that would lie about the flow's
+   size. `grid`, not the `af-empty` overlay: this is a status, not a call to
+   action. */
+.af-stage-loading {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.5rem;
+  pointer-events: none;
+}
+
+/* Reduced motion is handled once, by the blanket rule at the end of this file:
+   it already disables animation on everything inside `.automations-workspace`,
+   which is where the loading skeletons live. A skeleton that never pulses is
+   still a grey block, and still says "not here yet" — so the rule did not need
+   a second clause, and adding one would have been a duplicate that rots. */
+
+/* ---- canvas ------------------------------------------------------------- */
+
+/* A container with no height produces an invisible canvas, not an error. */
+#automations-canvas {
+  position: relative;
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 22rem;
+  overflow: hidden;
+  background: var(--color-base-200);
+  transition: outline-color 120ms ease;
+}
+
+/* The drop target has to look armed: the canvas accepts a drop silently. */
+#automations-canvas.af-drop-armed {
+  outline: 2px dashed var(--color-primary);
+  outline-offset: -6px;
+}
+
+.af-stage {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--af-radius);
+  background: var(--color-base-100);
+}
+
+.af-stage-controls {
+  position: absolute;
+  z-index: 5;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid var(--color-base-300);
+  border-radius: 0.5rem;
+  background: color-mix(in oklab, var(--color-base-100) 92%, transparent);
+  backdrop-filter: blur(4px);
+}
+
+.af-stage-zoom {
+  position: absolute;
+  z-index: 5;
+  left: 0.75rem;
+  bottom: 0.75rem;
+  padding: 0.1875rem 0.5rem;
+  border: 1px solid var(--color-base-300);
+  border-radius: 9999px;
+  background: color-mix(in oklab, var(--color-base-100) 92%, transparent);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
+}
+
+/* A canvas with no size renders an empty white region and reports nothing,
+   which reads as a lost graph. The graph is fine; the layout is not, and this
+   says so instead of showing a blank rectangle. */
+.af-stage-broken {
+  position: absolute;
+  z-index: 7;
+  inset: auto 0.75rem 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-error);
+  border-radius: 0.5rem;
+  background: color-mix(in oklab, var(--color-error) 12%, var(--color-base-100));
+  color: var(--color-error);
+}
+
+/* ---- expanded workspace -------------------------------------------------
+   The real Fullscreen API is the primary route; this is the fallback for a
+   browser that refuses it, and it has to feel like the same workspace rather
+   than a smaller copy of the panel. Both states are the same rule because the
+   user cannot tell from the button which one they got. */
+
+.af-stage:fullscreen,
+.af-stage.af-focus-mode {
+  border: 0;
+  border-radius: 0;
+  background: var(--color-base-100);
+}
+
+.af-stage:fullscreen #automations-canvas,
+.af-stage.af-focus-mode #automations-canvas {
+  /* The grid, the empty state and the toolbar all scale off the box itself, so
+     the only thing fullscreen has to change is how much box there is. */
+  min-height: 0;
+}
+
+.af-empty {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 0.5rem;
+  padding: 1.5rem;
+  text-align: center;
+  pointer-events: none;
+}
+
+.af-empty > * {
+  pointer-events: auto;
+}
+
+.af-issues {
+  position: absolute;
+  z-index: 6;
+  top: 0;
+  right: 0;
+  left: 0;
+  max-height: 8rem;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--color-base-300);
+  background: color-mix(in oklab, var(--color-error) 10%, transparent);
+}
+
+/* ---- inspector ---------------------------------------------------------- */
+
+.af-inspector-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border-bottom: 1px solid var(--color-base-300);
+}
+
+.af-inspector-tabs {
+  display: flex;
+  flex: none;
+  gap: 0.125rem;
+  padding: 0.25rem;
+  border-bottom: 1px solid var(--color-base-300);
+  overflow-x: auto;
+}
+
+.af-inspector-tab {
+  cursor: pointer;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.375rem;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  color: color-mix(in oklab, var(--color-base-content) 65%, transparent);
+}
+
+.af-inspector-tab[aria-selected='true'] {
+  background: color-mix(in oklab, var(--color-primary) 14%, transparent);
+  color: var(--color-base-content);
+  font-weight: 600;
+}
+
+.af-inspector-tab:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.af-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.75rem;
+}
+
+.af-kv {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 0.75rem;
+  font-size: 0.75rem;
+}
+
+.af-kv dt {
+  color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+}
+
+.af-kv dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.af-port-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3125rem 0.375rem;
+  border-radius: 0.375rem;
+  font-size: 0.75rem;
+}
+
+.af-port-row[data-error='true'] {
+  background: color-mix(in oklab, var(--color-error) 12%, transparent);
+  color: var(--color-error);
+}
+
+.af-port-row[data-winner='true'] {
+  background: color-mix(in oklab, var(--color-success) 14%, transparent);
+}
+
+/* ---- execution area ----------------------------------------------------- */
+
+.af-executions {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 34vh;
+  overflow: hidden;
+  border: 1px solid var(--color-base-300);
+  border-radius: var(--af-radius);
+  background: var(--color-base-100);
+}
+
+.af-executions-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* ---- versions drawer ---------------------------------------------------- */
+
+/* Above the app shell: `layouts/panel.html` puts its sidebar drawer at z-50, so
+   a rail at z-45 would slide out from underneath it and the scrim would be
+   unclickable. Still below DaisyUI's `.modal` (z-999) so confirmations win. */
+.af-drawer {
+  position: fixed;
+  z-index: 62;
+  top: 0;
+  right: 0;
+  display: flex;
+  width: min(26rem, 100vw);
+  height: 100dvh;
+  flex-direction: column;
+  border-left: 1px solid var(--color-base-300);
+  background: var(--color-base-100);
+  box-shadow: -1rem 0 2rem oklch(0% 0% 0% / 0.25);
+}
+
+.af-drawer-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.75rem;
+}
+
+/* Only the small breakpoints turn a rail into an overlay; on desktop there is
+   nothing to scrim. */
+.af-scrim {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  .af-scrim.af-open {
+    display: block;
+  }
+}
+
+.af-version {
+  border: 1px solid var(--color-base-300);
+  border-radius: 0.5rem;
+  padding: 0.625rem;
+}
+
+.af-version[data-current='true'] {
+  border-color: color-mix(in oklab, var(--color-primary) 60%, transparent);
+  background: color-mix(in oklab, var(--color-primary) 7%, transparent);
+}
+
+/* ---- tablet: rails become overlays -------------------------------------- */
+
+@media (min-width: 1024px) {
+  /* A closed inspector gives its column back to the canvas rather than leaving
+     an empty rail the user has to look past. */
+  .af-body[data-inspector='closed'] .af-inspector {
+    display: none;
+  }
+}
+
+@media (max-width: 1023px) {
+  .af-body,
+  .af-body[data-inspector='closed'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .af-rail,
+  .af-inspector {
+    position: fixed;
+    z-index: 61;
+    top: 0;
+    bottom: 0;
+    width: min(20rem, 86vw);
+    border-radius: 0;
+    box-shadow: 0 0 2rem oklch(0% 0% 0% / 0.35);
+  }
+
+  .af-rail {
+    left: 0;
+    border-right: 1px solid var(--color-base-300);
+  }
+
+  .af-inspector {
+    right: 0;
+    width: min(24rem, 92vw);
+    border-left: 1px solid var(--color-base-300);
+  }
+
+  /* Off-canvas by default: an overlay the user did not ask for is an ambush. */
+  .af-rail,
+  .af-inspector {
+    display: none;
+  }
+
+  .af-rail.af-open,
+  .af-inspector.af-open {
+    display: flex;
+  }
+
+  .af-scrim {
+    position: fixed;
+    z-index: 60;
+    inset: 0;
+    background: oklch(0% 0% 0% / 0.45);
+  }
+}
+
+/* ---- mobile: rails become bottom sheets --------------------------------- */
+
+@media (max-width: 639px) {
+  .automations-workspace {
+    --af-page-pad: 1rem;
+    /* The fixed-viewport workspace exists so the desktop rails scroll on their
+       own. On a phone the honest answer is a page that scrolls and a canvas
+       with a real height: pinning the workspace to the viewport squeezed the
+       canvas to ~175px, and a canvas you cannot see into is not a canvas. */
+    height: auto;
+    min-height: calc(100dvh - var(--af-navbar) - 2 * var(--af-page-pad));
+    overflow: visible;
+  }
+
+  .af-body {
+    min-height: 0;
+  }
+
+  .af-stage {
+    height: 58dvh;
+  }
+
+  #automations-canvas {
+    min-height: 0;
+  }
+
+  .af-rail,
+  .af-inspector {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    max-height: 78dvh;
+    border-top: 1px solid var(--color-base-300);
+    border-radius: var(--af-radius) var(--af-radius) 0 0;
+  }
+
+  .af-executions {
+    max-height: none;
+  }
+
+  .af-command-cluster {
+    margin-left: 0;
+  }
+}
+
+/* ========================================================================
+   Canvas internals
+   ===================================================================== */
+
+/* The hues the canvas strokes in, each pulled toward the theme's own text
+   colour. A raw DaisyUI accent cannot be used for a stroke here: measured
+   against the corporate palette, `--color-warning` is 1.6:1 on a card,
+   `--color-secondary` 3.3:1, `--color-info` 3.7:1 — and the last two carry
+   "this node ran". Mixing with `--color-base-content` keeps the hue and takes
+   the contrast from the theme, so a stroke stays legible in light and in dark
+   without a second palette.
+
+   One value per hue, at the weight that hue needs — a category border has to
+   separate, a run ring has to be read. Every ratio is asserted, not assumed:
+   `test_the_canvas_colours_are_measured_not_assumed`. */
+#automations-canvas {
+  --af-ink-secondary: color-mix(in oklab, var(--color-secondary) 65%, var(--color-base-content));
+  --af-ink-info: color-mix(in oklab, var(--color-info) 65%, var(--color-base-content));
+  --af-ink-accent: color-mix(in oklab, var(--color-accent) 50%, var(--color-base-content));
+  --af-ink-done: color-mix(in oklab, var(--color-success) 65%, var(--color-base-content));
+  --af-ink-warn: color-mix(in oklab, var(--color-warning) 45%, var(--color-base-content));
+  --af-ink-fail: color-mix(in oklab, var(--color-error) 65%, var(--color-base-content));
+}
+
+/* The library paints its own root element opaque white — `.lf-graph{background:#fff}`
+   in `@logicflow/core/dist/index.css` — and nothing overrode it. Every
+   translucent node wash therefore composited over *white* rather than over the
+   app's surface, which in dark mode put a near-white label
+   (`--color-base-content`) on a light card, and in every theme hid the
+   `--color-base-200` the whole design assumes.
+
+   It is a stylesheet rule, so a more specific one wins: no `!important`, the
+   same reason `.lf-background-area` is switched off with `background: false`
+   rather than fought. `test_the_library_paints_no_colour_we_do_not_own` keeps
+   this list closed — a CSS-maths test cannot see another stylesheet's
+   hard-coded colour, only a browser can, and this is what it saw. */
+#automations-canvas .lf-graph {
+  background: var(--color-base-200);
+}
+
+/* The inline text editor, for the same reason: a `#fff` box with a `#edefed`
+   border, in a themed panel. */
+#automations-canvas .lf-text-input {
+  background: var(--color-base-100);
+  border-color: var(--color-base-300);
+  color: var(--color-base-content);
+}
+
+/* The multi-select decoration: the library's own dashed box, in its own blue,
+   over cards that are themed. */
+#automations-canvas .lf-node-select-decorate {
+  border-color: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+}
+
+#automations-canvas .lf-multiple-select {
+  border-color: var(--color-primary);
+  box-shadow: none;
+}
+
+#automations-canvas .lf-canvas-overlay,
+#automations-canvas .lf-canvas-container,
+#automations-canvas .lf-canvas {
+  width: 100%;
+  height: 100%;
+}
+
+/* The library draws its own grid as a `<pattern>` whose colour is a presentation
+   attribute, and a presentation attribute loses to a stylesheet — so this is
+   the supported way to keep the grid on the app's palette instead of the
+   theme's hardcoded `#D7DEEB`. */
+#automations-canvas .lf-grid circle {
+  fill: color-mix(in oklab, var(--color-base-content) 16%, transparent);
+  stroke: none;
+}
+
+#automations-canvas .lf-grid path {
+  fill: none;
+  stroke: color-mix(in oklab, var(--color-base-content) 14%, transparent);
+}
+
+/* The library's default focus ring does not follow the app's. Never remove it:
+   the canvas is the most keyboard-reachable surface in the panel. */
+#automations-canvas:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+/* The body of a node comes first, and `:where()` gives it the *lowest*
+   specificity of the block on purpose: as `.af-node rect` it was (1,1,1) and
+   outranked the card's own parts, which are (1,1,0) — the trigger's ring chip
+   was painted `--color-base-100`, a white solid square on a light card, and any
+   glyph built from a `<rect>` would have been white-filled. Zeroed here, every
+   `.af-*` rule below wins on its own merit, and source order alone decides
+   between two rules of equal weight: a base rule after them would flatten every
+   category and every state to one grey box. */
+#automations-canvas :where(.af-node) rect {
+  fill: var(--color-base-100);
+  stroke: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+  stroke-width: 1.5;
+}
+
+/* Category accents. Colour is never the only signal: the node also carries its
+   registry label as text, an icon, and a dashed border when it is a trigger.
+   The fills stay a 14-16% wash — the label sits on them at 12:1 — and the hue
+   is carried by the border, which is where it is readable. */
+#automations-canvas .af-cat-trigger rect {
+  fill: color-mix(in oklab, var(--color-secondary) 16%, transparent);
+  stroke: var(--af-ink-secondary);
+  stroke-dasharray: 6 3;
+}
+
+#automations-canvas .af-cat-code rect,
+#automations-canvas .af-cat-integration rect {
+  fill: color-mix(in oklab, var(--color-info) 14%, transparent);
+  stroke: var(--af-ink-info);
+}
+
+#automations-canvas .af-cat-data rect {
+  fill: color-mix(in oklab, var(--color-accent) 14%, transparent);
+  stroke: var(--af-ink-accent);
+}
+
+#automations-canvas .af-cat-control rect {
+  fill: var(--color-base-200);
+  stroke: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+}
+
+/* The card's own type. `pointer-events: none` on all three keeps a click on the
+   text reaching the node, so the card is draggable by its label and not only by
+   its border. */
+#automations-canvas .af-node-icon {
+  color: color-mix(in oklab, var(--color-base-content) 70%, transparent);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+#automations-canvas .af-node-label {
+  fill: var(--color-base-content);
+  font-size: 13px;
+  font-weight: 600;
+  text-anchor: start;
+  dominant-baseline: central;
+  pointer-events: none;
+}
+
+/* The type slug, in the app's mono face: a hint about what the node is, not part
+   of its name, and it must not compete with the label. 70%, not 48%: at 10px the
+   older value measured 2.9:1 on the card it sits on, which is a hint nobody can
+   read. */
+#automations-canvas .af-node-sub {
+  fill: color-mix(in oklab, var(--color-base-content) 70%, transparent);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 10px;
+  letter-spacing: 0.01em;
+  text-anchor: start;
+  dominant-baseline: central;
+  pointer-events: none;
+}
+
+/* A trigger is ringed and tinted, and it is the only kind that is. The dashed
+   card border alone does not tell an entry point from an action in a greyscale
+   screenshot, which is exactly where the difference matters. */
+#automations-canvas .af-cat-trigger .af-node-icon {
+  color: var(--af-ink-secondary);
+}
+
+#automations-canvas .af-node-chip {
+  color: var(--af-ink-secondary);
+  fill: color-mix(in oklab, var(--color-secondary) 12%, transparent);
+  stroke: currentColor;
+  stroke-width: 1.2;
+  stroke-dasharray: 3 2;
+  pointer-events: none;
+}
+
+/* The library's own node label, for a node drawn before `CardNode` was
+   registered, and for the editing text. It is targeted by the class the library
+   actually emits: `BaseText` renders `lf-element-text` plus one of
+   `lf-text-disabled` / `lf-text-draggable` (`@logicflow/core/es/view/text/
+   BaseText.js:113`). The rule that named `.lf-node-text` matched a class the
+   package never puts in the DOM, so it guarded nothing — and the label fell
+   back to the theme's `nodeText.color`, which `themeMode: 'dark'` sets to
+   `#EAEAEA`: white, on a light card. */
+#automations-canvas .lf-element-text,
+#automations-canvas .lf-text-disabled,
+#automations-canvas .lf-text-draggable {
+  fill: var(--color-base-content);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* Selection: a real ring, not the library's dashed box. */
+#automations-canvas .lf-node-selected rect {
+  stroke: var(--color-primary);
+  stroke-width: 2.5;
+}
+
+/* Hover moves nothing; it only says the card is live. */
+#automations-canvas .af-node:hover rect {
+  stroke: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+}
+
+/* Run states, painted from the trace. The ring says what happened to this node
+   and nothing else says it, so it carries a 4.5:1 ink rather than the raw
+   accent: `--color-success` is 3.3:1 on a card and `--color-warning` 1.6:1. */
+#automations-canvas .af-state-running rect {
+  stroke: var(--af-ink-info);
+  stroke-width: 2.5;
+}
+
+#automations-canvas .af-state-completed rect {
+  stroke: var(--af-ink-done);
+  stroke-width: 2;
+}
+
+#automations-canvas .af-state-completed_with_errors rect {
+  stroke: var(--af-ink-warn);
+  stroke-width: 2;
+}
+
+#automations-canvas .af-state-failed rect {
+  fill: color-mix(in oklab, var(--color-error) 16%, transparent);
+  stroke: var(--af-ink-fail);
+  stroke-width: 2.5;
+}
+
+#automations-canvas .af-state-retrying rect,
+#automations-canvas .af-state-waiting rect {
+  stroke: var(--af-ink-warn);
+  stroke-dasharray: 4 3;
+}
+
+#automations-canvas .af-state-pending rect,
+#automations-canvas .af-state-skipped rect {
+  opacity: 0.55;
+}
+
+#automations-canvas .af-invalid rect {
+  stroke: var(--af-ink-fail);
+  stroke-width: 3;
+}
+
+#automations-canvas .af-highlighted rect {
+  filter: drop-shadow(0 0 6px color-mix(in oklab, var(--color-error) 55%, transparent));
+}
+
+/* Ports. The library renders every anchor as `<g class="lf-anchor">` with no
+   id, so `Canvas` tags each one by position; `error` is the one that must not
+   be mistaken for a normal output.
+
+   Idle is a quiet dot, because a card covered in dots reads as a control panel
+   rather than a flow. Hover, focus and selection grow it: the affordance is
+   never removed, only made louder. */
+#automations-canvas .af-port circle {
+  fill: var(--color-base-100);
+  stroke: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+  stroke-width: 2;
+  r: 3.5;
+}
+
+#automations-canvas .af-port-in circle {
+  stroke: var(--color-primary);
+}
+
+#automations-canvas .af-port-error circle {
+  fill: var(--color-error);
+  stroke: var(--af-ink-fail);
+  r: 4.5;
+}
+
+#automations-canvas .af-node:hover .af-port circle,
+#automations-canvas .lf-node-selected .af-port circle,
+#automations-canvas .af-port:hover circle {
+  r: 6;
+  stroke-width: 2.5;
+}
+
+#automations-canvas .af-node:hover .af-port-main circle,
+#automations-canvas .lf-node-selected .af-port-main circle {
+  fill: var(--color-primary);
+  stroke: var(--color-primary);
+}
+
+/* The library already draws the arrowhead: `BaseEdge.getArrow()` emits
+   `<marker id="marker-end-{edgeId}">` and hands the polyline a matching
+   `arrowConfig`. There is deliberately no `marker-end` here.
+
+   The version that had one pointed the wrong way: CSS beats the marker
+   attribute the library sets, and `orient="auto-start-reverse"` rotated the
+   replacement head to face away from the target. Two rules here would have
+   looked like emphasis and were actually the bug. */
+#automations-canvas .af-edge .lf-edge-path {
+  fill: none;
+  stroke: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* An error branch is a dashed line in the error colour: distinct in hue, in
+   dash and in weight, so it survives both themes and a greyscale print. */
+#automations-canvas .af-edge-error .lf-edge-path {
+  stroke: var(--af-ink-fail);
+  stroke-dasharray: 6 4;
+  stroke-width: 2;
+}
+
+#automations-canvas .lf-edge:hover .lf-edge-path,
+#automations-canvas .lf-edge-selected .lf-edge-path {
+  stroke: var(--color-primary);
+  stroke-width: 2.5;
+}
+
+/* Reduced motion: no node fade-in, no drawer slide, no pulsing skeleton. The
+   last one is covered by `.automations-workspace *` rather than by its own
+   clause, because that is where the loading placeholders live. */
+@media (prefers-reduced-motion: reduce) {
+  #automations-canvas *,
+  #automations-canvas,
+  .af-drawer,
+  .automations-workspace * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+[x-cloak] {
+  display: none !important;
+}

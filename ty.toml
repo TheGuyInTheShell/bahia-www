@@ -1,0 +1,6 @@
+[environment]
+python = ".venv"
+
+[src]
+include = ["src", "tests"]
+exclude = ["src/generated"]

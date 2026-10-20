@@ -1,0 +1,17 @@
+{
+  "default_language": "en",
+  "supported_languages": ["es", "en"],
+  "format": "json",
+  "translations_dir": "src/app/translates",
+  "detection": {
+    "strategy": "default",
+    "redirect": false,
+    "geoip_database": null,
+    "country_languages": {},
+    "trusted_proxies": []
+  },
+  "cookie": {
+    "name": "language",
+    "max_age_seconds": 31536000
+  }
+}

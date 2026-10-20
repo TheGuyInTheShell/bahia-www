@@ -1,0 +1,90 @@
+---
+type: Decision
+title: Decisiones confirmadas
+description: Criterios de arquitectura y de documentación que rigen el estado actual de bah-ia, incluidas las correcciones aplicadas.
+tags: [decisions, scope, database, automation, documentation]
+status: stable
+generated: { by: cline/cline, at: 2026-10-20T00:00:00Z }
+sources:
+  - id: code
+    resource: src/
+    title: Código de bah-ia
+    author: human:elies
+---
+
+# Decisiones confirmadas
+
+## Base de datos
+
+El destino es una base de datos limpia: se eliminaron las migraciones heredadas
+y se conservó **una sola** migración versionada,
+`1ed9077763bc_initial_schema.py`, generada desde el metadata actual.
+
+El motor activo es **Turso** (SQLite embebido en `data/local.db`), no
+PostgreSQL. El driver de PostgreSQL sigue en `core/database/drivers/postgres/`,
+pero `DB_DRIVER = "turso"` en `core/config/settings.py`.
+
+## Identidad y seguridad
+
+`roles`, `users` y `auth` se reutilizaron de la implementación de
+`finance-frontiers-app`, incluidos session, CSRF y Shield. No se reescribieron.
+
+La sincronización del catálogo de permisos se dispara **una sola vez** al final
+de todos los scans, en lugar de en el callback de cada scan: los callbacks
+concurrentes compiten por los mismos row-locks de `permissions` y `asyncpg`
+lanza `TimeoutError`. El comentario en `main.py` documenta el porqué.
+
+## Binance y Banks
+
+Binance standalone queda fuera de la aplicación. Las referencias Binance que
+quedaron en `banks` del baseline representaban la relación P2P bancaria y no un
+módulo Binance independiente. En `bah-ia` no queda ninguna: el módulo `banks`
+tampoco fue portado.
+
+## Automations
+
+El addon `automations` es parte del destino y se conserva con su runtime
+completo: 10 nodos, 4 triggers, 25 rutas de API y 19 ficheros de test. Su
+manifiesto es el **catálogo canónico** de componentes: la tupla `node_modules`
+es la lista que el loader importa, y un módulo roto deja el resto en pie.
+
+## Corrección aplicada: import de JWT
+
+`src/modules/auth/services.py` importaba `from src.context.consts.jwt import (...)`.
+El paquete `src.context` no existe en el repositorio; las constantes están en
+`src/consts/jwt.py`.
+
+El import se corrigió a `from src.consts.jwt import (...)`. Esta era la causa
+raíz que impedía el arranque completo de la aplicación, y la que abortaba la
+recolección de la suite de tests. Es la única modificación de código de este
+trabajo.
+
+## Documentación
+
+Este directorio contiene el bundle OKF interoperable del backend. El bundle
+documenta el estado **verificado** del código, no el estado esperado: cada
+catálogo distingue entre lo implementado, lo ausente y lo bloqueado.
+
+### Correcciones aplicadas al bundle heredado
+
+| Corrección | Motivo |
+|---|---|
+| `okf_version` de `0.1` a `0.2` | Las reglas cargadas son v0.2; `timestamp` se sustituye por `generated`. |
+| `modules/roles.md` recreado | Contenía el literal `probe`: no era un concepto válido ni cumplía §11. |
+| `modules/images.md` eliminado | El módulo `images` no existe en `bah-ia` ni en el baseline. |
+| `modules/role-permissions.md` creado | El bundle lo enlazaba, pero el fichero no existía. |
+| Enlaces rotos corregidos | 34 enlaces internos apuntaban a ficheros inexistentes. |
+| Cifras heredadas sustituidas | 22 módulos, 49 tablas, 608 tests y 9 controllers no correspondían al código. |
+
+### Validador propio
+
+El validador oficial `okf_validate.py` no está disponible: la skill `validate`
+no está instalada junto a la skill `okf` en `.agents/skills/`. La conformidad §11
+se verificó con un comprobador propio, escrito para este bundle y
+reproducible, que valida:
+
+1. Todo `.md` no reservado tiene un bloque de frontmatter YAML parseable.
+2. Todo frontmatter tiene un campo `type` no vacío.
+3. `index.md` y `log.md` cumplen la estructura de §8 y §9.
+4. Los enlaces internos apuntan a ficheros existentes.
+

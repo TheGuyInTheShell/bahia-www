@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block page %}
+
+<div x-data="spinner" id="spinner" class="min-h-screen flex flex-col items-center justify-center bg-base-200">
+  
+  <!-- The visual spinner -->
+  <div :class="{ 'hidden!': !loading }" class="hidden flex justify-center items-center min-h-[40px] mb-4 w-96">
+    <span class="loading loading-spinner loading-lg text-primary"></span>
+  </div>
+
+  <!-- The notification container for HTMX -->
+  <div id="notification" :class="{ 'hidden!': loading }" role="alert"
+    class="flex justify-center items-center mb-4 w-96 transition-all duration-300 empty:hidden">
+  </div>
+
+  <div class="card w-96 shadow-xl p-6 bg-base-100">
+    <div class="text-center mb-6">
+      <div class="mb-3 flex items-center justify-center gap-2">
+        <img src="/site-assets/logo.png" alt="" class="size-8 object-contain" />
+        <p class="text-sm font-semibold text-base-content/70">Saturn liq</p>
+      </div>
+      <h1 class="text-3xl font-bold font-sans text-primary">{{ t('page.sign_in.title', 'Welcome Back', area='page') }}</h1>
+      <p class="text-sm opacity-70 mt-2 font-medium">{{ t('page.sign_in.subtitle', 'Sign in to your account', area='page') }}</p>
+    </div>
+
+    <form id="sign-in" hx-post="/partials/sign/in" hx-swap="innerHTML" hx-target="#notification">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="form-control mb-4">
+        <label class="label">
+          <span class="label-text font-semibold">{{ t('page.sign_in.username', 'Username', area='page') }}</span>
+          <span id="label-username" class="label-text-alt text-error font-semibold"></span>
+        </label>
+        <label
+          class="input input-bordered flex items-center gap-2 focus-within:border-primary focus-within:ring-1 focus-within:ring-primary transition-all">
+          <i data-lucide="user" class="w-4 h-4 opacity-70"></i>
+          <input id="input-username" name="username" type="text" class="grow" placeholder="{{ t('page.sign_in.username', 'Username', area='page') }}" required />
+        </label>
+      </div>
+
+      <div class="form-control mb-6">
+        <label class="label">
+          <span class="label-text font-semibold">{{ t('page.sign_in.password', 'Password', area='page') }}</span>
+          <span id="label-password" class="label-text-alt text-error font-semibold"></span>
+        </label>
+        <label
+          class="input input-bordered flex items-center gap-2 focus-within:border-primary focus-within:ring-1 focus-within:ring-primary transition-all">
+          <i data-lucide="lock" class="w-4 h-4 opacity-70"></i>
+          <input id="input-password" name="password" type="password" class="grow" placeholder="{{ t('page.sign_in.password', 'Password', area='page') }}" required />
+        </label>
+      </div>
+
+      <button id="submit-btn" type="submit"
+        :class="'btn w-full text-white font-bold hover:scale-[1.02] active:scale-95 transition-transform btn-primary ' + (loading ? ' btn-disabled cursor-not-allowed' : ' cursor-pointer')">
+        <span
+          x-text="loading ? {{ t('page.sign_in.loading', 'Signing in...', area='page') | tojson | forceescape }} : {{ t('page.sign_in.submit', 'Sign in', area='page') | tojson | forceescape }}"></span>
+      </button>
+    </form>
+  </div>
+</div>
+
+{% endblock %}

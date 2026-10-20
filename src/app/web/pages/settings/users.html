@@ -1,0 +1,82 @@
+{% extends "layouts/settings.html" %}
+
+{% block settings_content %}
+<div x-data="usersAdminData()" x-init="loadUsers()">
+    <h2 class="text-xl font-bold mb-4">{{ t('page.settings.users.title', 'Gestión de usuarios', area='page') }}</h2>
+
+    <div class="flex gap-2 mb-4">
+        <input type="text" class="input input-bordered w-64" placeholder="{{ t('page.settings.users.search', 'Buscar usuarios...', area='page') }}"
+               x-model="search" @input="page=1; loadUsers()">
+        <button class="btn btn-primary" @click="showCreate=true">{{ t('page.settings.users.create', 'Crear usuario', area='page') }}</button>
+    </div>
+
+    <div class="overflow-x-auto">
+        <table class="table table-zebra">
+            <thead>
+                <tr><th>{{ t('page.common.username', 'Usuario', area='page') }}</th><th>Email</th><th>{{ t('page.common.name', 'Nombre', area='page') }}</th><th>{{ t('page.common.role', 'Rol', area='page') }}</th><th>{{ t('page.common.status', 'Estado', area='page') }}</th><th>{{ t('page.common.actions', 'Acciones', area='page') }}</th></tr>
+            </thead>
+            <tbody>
+                <template x-for="u in users" :key="u.id">
+                    <tr>
+                        <td x-text="u.username"></td>
+                        <td x-text="u.email"></td>
+                        <td x-text="u.full_name"></td>
+                        <td x-text="u.role"></td>
+                        <td>
+                            <span class="badge"
+                                  :class="u.deleted_at ? 'badge-error' : 'badge-success'"
+                                  x-text="u.deleted_at ? {{ t('page.common.inactive', 'Inactivo', area='page')|tojson }} : {{ t('page.common.active', 'Activo', area='page')|tojson }}"></span>
+                        </td>
+                        <td class="flex gap-1">
+                            <button class="btn btn-xs btn-ghost" @click="openEdit(u)">{{ t('page.common.edit', 'Editar', area='page') }}</button>
+                            <button class="btn btn-xs"
+                                    :class="u.deleted_at ? 'btn-success' : 'btn-warning'"
+                                    @click="toggleDeactivate(u)"
+                                    x-text="u.deleted_at ? {{ t('page.settings.users.reactivate', 'Reactivar', area='page')|tojson }} : {{ t('page.settings.users.deactivate', 'Desactivar', area='page')|tojson }}"></button>
+                            <button class="btn btn-xs btn-ghost" @click="resetPassword(u)">{{ t('page.settings.users.reset_password', 'Restablecer contraseña', area='page') }}</button>
+                        </td>
+                    </tr>
+                </template>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="flex gap-2 mt-4">
+        <button class="btn btn-sm" @click="page--; loadUsers()" :disabled="page <= 1">{{ t('page.common.previous', 'Anterior', area='page') }}</button>
+        <span class="btn btn-sm" x-text="page"></span>
+        <button class="btn btn-sm" @click="page++; loadUsers()">{{ t('page.common.next', 'Siguiente', area='page') }}</button>
+    </div>
+
+    <dialog :open="showCreate" class="modal">
+        <div class="modal-box">
+            <h3 class="font-bold text-lg">{{ t('page.settings.users.create', 'Crear usuario', area='page') }}</h3>
+            <form id="create-user-form" @submit.prevent="createUser()">
+                <fieldset class="fieldset mt-2"><input type="text" name="username" class="input w-full" placeholder="{{ t('page.common.username', 'Usuario', area='page') }}" required></fieldset>
+                <fieldset class="fieldset mt-2"><input type="email" name="email" class="input w-full" placeholder="Email" required></fieldset>
+                <fieldset class="fieldset mt-2"><input type="text" name="full_name" class="input w-full" placeholder="{{ t('page.common.full_name', 'Nombre completo', area='page') }}" required></fieldset>
+                <fieldset class="fieldset mt-2"><input type="password" name="password" class="input w-full" placeholder="{{ t('page.common.password', 'Contraseña', area='page') }}" required minlength="8"></fieldset>
+                <fieldset class="fieldset mt-2"><input type="number" name="role" class="input w-full" placeholder="{{ t('page.settings.users.role_id', 'ID del rol', area='page') }}" required></fieldset>
+                <div class="modal-action">
+                    <button type="submit" class="btn btn-primary">{{ t('page.common.create', 'Crear', area='page') }}</button>
+                    <button type="button" class="btn" @click="showCreate=false">{{ t('page.common.cancel', 'Cancelar', area='page') }}</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+
+    <dialog :open="showEdit" class="modal">
+        <div class="modal-box">
+            <h3 class="font-bold text-lg">{{ t('page.settings.users.edit', 'Editar usuario', area='page') }}</h3>
+            <form id="edit-user-form" @submit.prevent="updateUser()">
+                <fieldset class="fieldset mt-2"><input type="text" name="full_name" class="input w-full" x-model="editUser.full_name"></fieldset>
+                <fieldset class="fieldset mt-2"><input type="email" name="email" class="input w-full" x-model="editUser.email"></fieldset>
+                <fieldset class="fieldset mt-2"><input type="number" name="role" class="input w-full" x-model="editUser.role"></fieldset>
+                <div class="modal-action">
+                    <button type="submit" class="btn btn-primary">{{ t('page.common.save', 'Guardar', area='page') }}</button>
+                    <button type="button" class="btn" @click="showEdit=false">{{ t('page.common.cancel', 'Cancelar', area='page') }}</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+</div>
+{% endblock %}
