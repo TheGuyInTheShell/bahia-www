@@ -1,7 +1,7 @@
 ---
 type: Frontend
 title: Frontend server-rendered
-description: UI server-rendered de bah-ia con 6 templates, 4 partials, 9 páginas HTML y assets TypeScript por página.
+description: UI server-rendered de bah-ia con 11 templates, 4 partials, 14 páginas HTML y assets TypeScript por página.
 resource: src/app/
 tags: [frontend, jinja, htmx, tailwind, typescript]
 status: stable
@@ -31,9 +31,55 @@ que los contiene.
 | `/settings` | `SettingsTemplate` | 4 | OK |
 | `/sign` | `SignTemplate` | 1 (`/in`) | OK |
 | `/sys` | `SysTemplate` | 1 (`/init`) | OK |
+| `/bahia` | `BahiaTemplate` | 1 | OK |
+| `/bahia/workspaces` | `BahiaWorkspacesTemplate` | 1 | OK |
+| `/bahia/commands` | `BahiaCommandsTemplate` | 1 | OK |
+| `/bahia/users` | `BahiaUsersTemplate` | 1 | OK |
+| `/bahia/files` | `BahiaFilesTemplate` | 1 | OK |
 
-**Total: 6 templates, 9 rutas.** El addon `automations` añade un template más
+**Total: 11 templates, 15 rutas.** El addon `automations` añade un template más
 bajo `/automations`.
+
+## La app bahía
+
+`bahia` es **una app más** de la aplicación, como `settings` u `options`. No
+es un apartado de administración: el acceso lo resuelve el RBAC y un rol con
+el permiso `bahia.read` ve la app entera. No hay una vista por rol.
+
+Sus cinco vistas son de **solo lectura**: ninguna crea workspaces, no edita
+documentos y no toca permisos.
+
+| Vista | Qué muestra |
+|---|---|
+| `/bahia` | Cifras de la plataforma, workspaces, últimos comandos y sesiones abiertas. |
+| `/bahia/workspaces` | Workspaces con su número de miembros y de sesiones abiertas. |
+| `/bahia/commands` | Log de los comandos entrantes, filtrable por comando, estado, origen y ventana temporal. |
+| `/bahia/users` | Una fila por sesión abierta, con su usuario, su workspace y el Actor seleccionado. |
+| `/bahia/files` | Explorador del corpus: listado, vista previa, historial de revisiones y diff. |
+
+### El Actor en la vista de usuarios
+
+El Actor es **contextual**: el que se muestra es el seleccionado en esa
+sesión, no el último definido ni el primero del workspace. Una sesión sin
+Actor seleccionado aparece sin Actor, y no se inventa uno.
+
+### El log de comandos
+
+El log describe **qué** se pidió y **cómo** terminó: acción, origen, usuario,
+workspace, sesión, idioma, estado y motivos. No guarda el cuerpo del mensaje
+ni el razonamiento del modelo.
+
+El origen de la acción es explícito: `explicit` cuando la petición traía un
+comando `$[...]` del contrato, `classified` cuando el runtime resolvió la
+intención y `pending_classification` cuando la entrada todavía no ha pasado
+por el runtime.
+
+### El explorador de archivos
+
+El alcance es el corpus de un workspace o el corpus global de Knowledge. Las
+lecturas pasan por el servicio de Git y su comprobación de rutas: una ruta
+absoluta, con `..` o con symlink externo se rechaza antes de tocar el
+filesystem.
 
 ## Partials
 
@@ -51,8 +97,7 @@ edición, modal de borrado, editor de permisos y asignación de usuarios.
 
 ## Páginas HTML
 
-`src/app/web/pages/` contiene **9 páginas HTML**, todas servidas por un
-controller registrado:
+`src/app/web/pages/` contiene las páginas que sirven los templates:
 
 | Grupo | Páginas |
 |---|---|
@@ -60,12 +105,16 @@ controller registrado:
 | home | `home/index.html` |
 | settings | `index`, `personalization`, `profile`, `roles`, `users` |
 | sign / sys | `sign/in`, `sys/init` |
+| bahia | `overview`, `workspaces`, `commands`, `users`, `files` |
 
 ## Layouts
 
-- `src/app/web/base.html`: layout raíz; lee `personalization.theme` y
+- `src/app/web/base.html`: shell raíz. Lee `personalization.theme` y
   `personalization.palette_colors`.
-- `src/app/web/layouts/`: `home.html`, `panel.html`, `settings.html`.
+- `src/app/web/layouts/`: `home.html`, `panel.html`, `settings.html`,
+  `bahia.html`.
+- `src/app/web/layouts/bahia.html` es autónomo: no hereda de `base.html` y por
+  tanto no depende de la personalización del sistema.
 
 ## Assets
 

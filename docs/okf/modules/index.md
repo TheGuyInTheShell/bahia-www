@@ -35,6 +35,8 @@ con sus `models.py`, `schemas.py`, `repository.py` y `services.py`.
 - [Knowledge](./knowledge.md) - áreas, corpus global, procedencia y promoción. **Implementado.**
 - [Documents](./documents.md) - corpus canónico en Git: lectura, propuesta, edición, fusión e índice. **Implementado.**
 - [AI](./ai.md) - runtime de operaciones: clasificación, herramientas, síntesis y embeddings. **Implementado.**
+- [CommandLog](./command-log.md) - registro de los comandos entrantes, con origen y estado. **Implementado.**
+- [Bahía](./bahia.md) - app de observabilidad: resumen, workspaces, comandos, usuarios y corpus. **Implementado.**
 
 ## Frontera de persistencia por módulo
 
@@ -69,7 +71,7 @@ concepto, con su propio `models.py`, `schemas.py`, `repository.py` y
 
 | Módulo | Submódulos |
 |---|---|
-| `workspaces` | `workspace`, `membership`, `actor`, `invitation`, `session`, `message`, `operation`, `audit`, `document`, `embedding`, `search`, `recovery`, `authorization` |
+| `workspaces` | `workspace`, `membership`, `actor`, `invitation`, `session`, `message`, `operation`, `audit`, `document`, `embedding`, `command`, `search`, `recovery`, `authorization` |
 | `knowledge` | `area`, `document`, `relation`, `embedding`, `promotion` |
 | `documents` | `git`, `search`, `proposal`, `edit`, `index` |
 | `ai` | `providers`, `commands`, `classifier`, `synthesis`, `embedding`, `tools`, `graph` |

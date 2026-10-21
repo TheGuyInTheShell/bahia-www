@@ -53,7 +53,7 @@ El proceso termina con `Server initialized for asgi.` y **no** emite
 ## Recolección y ejecución de la suite
 
 ```text
-49 failed, 776 passed, 2 skipped, 12 warnings
+49 failed, 820 passed, 2 skipped, 19 warnings
 ```
 
 Los 49 fallos son preexistentes y ajenos al núcleo de la aplicación. Los 2
@@ -99,6 +99,21 @@ alembic check                 → No new upgrade operations detected.
 alembic -n workspaces check    → No new upgrade operations detected.
 alembic -n knowledge check     → No new upgrade operations detected.
 ```
+
+## App bahía
+
+La superficie nueva se comprobó por partida doble: con el cliente de pruebas
+—sin sesión devuelve 401 en las cinco vistas y en los ocho endpoints, y con
+el permiso `bahia.read` todos responden 200— y con datos reales sobre las
+bases.
+
+| Comprobación | Resultado |
+|---|---|
+| El workspace aparece con su número de miembros | 2 |
+| El workspace cuenta las sesiones abiertas | 3 (2 explícitas y la implícita del envío) |
+| Cada sesión muestra el Actor que tiene seleccionado | 3 de 3 |
+| El log registra el comando explícito | `search`, origen `explicit` |
+| El log no guarda el cuerpo del mensaje | OK |
 
 ## Recorrido de aceptación
 
