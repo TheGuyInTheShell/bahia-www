@@ -35,7 +35,7 @@ load_lifespan_modules()
 docs_url, redoc_url, openapi_url = get_wrapper_openapi(is_open=False)
 version = "v1.1.1"
 app: FastAPI = FastAPI(
-    title="Saturn liq",
+    title="bah-ia",
     version=version,
     docs_url=docs_url,
     redoc_url=redoc_url,

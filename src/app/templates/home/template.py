@@ -1,7 +1,7 @@
 """
 Template controller para el selector de apps (/home).
 
-Estilo Odoo: landing autenticada con tiles por app (settings, banks...).
+Estilo Odoo: landing autenticada con tiles por app (settings, options...).
 Una app es cualquier raíz del menú con children en MenuShields,
 así que el selector es extensible sin tocar este controller.
 """

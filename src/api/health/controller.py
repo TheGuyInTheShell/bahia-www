@@ -46,7 +46,7 @@ class HealthController(Controller):
         """
         return {
             "status": "healthy",
-            "service": "finance-frontiers-app",
+            "service": "bah-ia",
             "message": "Server is running correctly",
         }
 

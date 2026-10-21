@@ -7,7 +7,7 @@ def test_health_check_returns_healthy(client: TestClient):
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "healthy"
-    assert data["service"] == "finance-frontiers-app"
+    assert data["service"] == "bah-ia"
 
 
 def test_ping_returns_pong(client: TestClient):
