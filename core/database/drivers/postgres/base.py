@@ -232,10 +232,12 @@ class RelationBaseAsync(VanillaBaseAsync):
         return None
 
 
-class BasicBaseAsync(VanillaBaseAsync):
-    """Base for main entity tables: id, uid, soft-delete columns + RLS helpers."""
+class EntityCRUDMixin:
+    """Column set and CRUD helpers shared by every entity registry.
 
-    __abstract__ = True
+    A mixin (not a declarative base) so the same semantics can back the
+    Workspace registry and the Knowledge registry without duplicating them.
+    """
     uid: Mapped[str] = mapped_column(
         String,
         unique=True,
@@ -259,66 +261,6 @@ class BasicBaseAsync(VanillaBaseAsync):
     deleted_at: Mapped[datetime] = mapped_column(nullable=True)
 
     is_deleted: Mapped[bool] = mapped_column(default=False)
-
-    @classmethod
-    def apply_rls_and_indexes(cls) -> None:
-        if settings.DB_DRIVER.strip().casefold() != "postgres":
-            return
-
-        def create(model_cls: type[Self]):
-            try:
-                table_name = getattr(model_cls, "__tablename__", None)
-                if not table_name:
-                    return
-
-                sync_conn = SessionSync()
-
-                # Enable Row Level Security (RLS)
-                sync_conn.execute(
-                    text(f"ALTER TABLE {table_name} ENABLE ROW LEVEL SECURITY;")
-                )
-
-                # Drop policy if exists to recreate
-                sync_conn.execute(
-                    text(
-                        f"DROP POLICY IF EXISTS {table_name}_active_policy ON {table_name};"
-                    )
-                )
-
-                # Create Policy for SELECT ensuring deleted_at IS NULL
-                sync_conn.execute(
-                    text(
-                        f"""
-                    CREATE POLICY {table_name}_active_policy ON {table_name}
-                    FOR SELECT
-                    USING (deleted_at IS NULL);
-                """
-                    )
-                )
-
-                # Create Partial Index (Crucial for performance optimization)
-                sync_conn.execute(
-                    text(
-                        f"""
-                    CREATE INDEX IF NOT EXISTS idx_{table_name}_active
-                    ON {table_name} (id) 
-                    WHERE deleted_at IS NULL;
-                """
-                    )
-                )
-
-                sync_conn.commit()
-                sync_conn.close()
-            except Exception as e:
-                pass  # Suppress warning spam when running alembic auto-generator
-
-        import threading
-
-        threading.Thread(target=create, args=(cls,), daemon=True).start()
-
-    def __init_subclass__(cls) -> None:
-        cls.apply_rls_and_indexes()
-        super().__init_subclass__()
 
     @classmethod
     async def count(
@@ -538,6 +480,106 @@ class BasicBaseAsync(VanillaBaseAsync):
             return result
         except SQLAlchemyError as e:
             raise DatabaseQueryError(str(e))
+
+
+class BasicBaseAsync(EntityCRUDMixin, VanillaBaseAsync):
+    """Base for main entity tables: id, uid, soft-delete columns + RLS helpers."""
+
+    __abstract__ = True
+
+    @classmethod
+    def apply_rls_and_indexes(cls) -> None:
+        if settings.DB_DRIVER.strip().casefold() != "postgres":
+            return
+
+        def create(model_cls: type[Self]):
+            try:
+                table_name = getattr(model_cls, "__tablename__", None)
+                if not table_name:
+                    return
+
+                sync_conn = SessionSync()
+
+                # Enable Row Level Security (RLS)
+                sync_conn.execute(
+                    text(f"ALTER TABLE {table_name} ENABLE ROW LEVEL SECURITY;")
+                )
+
+                # Drop policy if exists to recreate
+                sync_conn.execute(
+                    text(
+                        f"DROP POLICY IF EXISTS {table_name}_active_policy ON {table_name};"
+                    )
+                )
+
+                # Create Policy for SELECT ensuring deleted_at IS NULL
+                sync_conn.execute(
+                    text(
+                        f"""
+                    CREATE POLICY {table_name}_active_policy ON {table_name}
+                    FOR SELECT
+                    USING (deleted_at IS NULL);
+                """
+                    )
+                )
+
+                # Create Partial Index (Crucial for performance optimization)
+                sync_conn.execute(
+                    text(
+                        f"""
+                    CREATE INDEX IF NOT EXISTS idx_{table_name}_active
+                    ON {table_name} (id) 
+                    WHERE deleted_at IS NULL;
+                """
+                    )
+                )
+
+                sync_conn.commit()
+                sync_conn.close()
+            except Exception as e:
+                pass  # Suppress warning spam when running alembic auto-generator
+
+        import threading
+
+        threading.Thread(target=create, args=(cls,), daemon=True).start()
+
+    def __init_subclass__(cls) -> None:
+        cls.apply_rls_and_indexes()
+        super().__init_subclass__()
+
+
+class WorkspacesBaseAsync(DeclarativeBase):
+    """Second declarative registry: the Workspace database.
+
+    Separate from ``VanillaBaseAsync`` (identity) and from
+    ``KnowledgeBaseAsync``: the Workspace store owns memberships, actors,
+    sessions, messages, audit trail and the workspace-scoped index, and
+    never shares tables, credentials or sessions with the other two.
+    """
+
+    pass
+
+
+class WorkspacesBasicBaseAsync(EntityCRUDMixin, WorkspacesBaseAsync):
+    """Base for entity tables stored in the Workspace database."""
+
+    __abstract__ = True
+
+
+class KnowledgeBaseAsync(DeclarativeBase):
+    """Second declarative registry: the Knowledge database.
+
+    Separate from ``VanillaBaseAsync`` on purpose: the Workspace and the
+    Knowledge stores must not share tables, credentials or sessions.
+    """
+
+    pass
+
+
+class KnowledgeBasicBaseAsync(EntityCRUDMixin, KnowledgeBaseAsync):
+    """Base for entity tables stored in the Knowledge database."""
+
+    __abstract__ = True
 
 
 class BaseAsync(DeclarativeBase):

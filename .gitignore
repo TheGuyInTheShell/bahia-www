@@ -34,3 +34,5 @@ scheduler.jobs.sqlite3
 /data/*.db-shm
 /data/*.db-wal
 /data/*.db-journal
+# Repositorios Git del corpus canonico
+/data/repos/
