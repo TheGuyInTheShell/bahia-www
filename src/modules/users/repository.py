@@ -1,6 +1,9 @@
 from fastapi import Depends
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from datetime import datetime, timezone
+from typing import Sequence
+
 from core.lib.decorators.injectable import injectable
 
 from core.database import get_async_db
@@ -111,6 +114,22 @@ class UsersRepository(Repository):
         return self._to_schema(new_user)
 
     @injectable
+    async def get_by_ids(
+        self,
+        user_ids: Sequence[int],
+        db: AsyncSession = Depends(get_async_db),
+    ) -> list[UserSchema]:
+        """Usuarios por su identificador, en una sola consulta."""
+        if not user_ids:
+            return []
+        query = select(UserModel).where(
+            UserModel.id.in_(list(user_ids)),
+            UserModel.deleted_at.is_(None),
+        )
+        rows = (await db.execute(query)).scalars().all()
+        return [self._to_schema(row) for row in rows]
+
+    @injectable
     async def list_users(
         self,
         page: int = 1,
@@ -118,7 +137,8 @@ class UsersRepository(Repository):
         search: str | None = None,
         db: AsyncSession = Depends(get_async_db),
     ) -> tuple[list[UserSchema], int]:
-        from sqlalchemy import select, func, or_
+        from sqlalchemy import func, or_
+
         query = select(UserModel).where(UserModel.deleted_at.is_(None))
         count_query = select(func.count(UserModel.id)).where(UserModel.deleted_at.is_(None))
 
