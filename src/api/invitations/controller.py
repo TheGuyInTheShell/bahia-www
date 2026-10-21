@@ -1,0 +1,49 @@
+"""Controller API: canje de invitaciones.
+
+Superficie separada porque el canje no ocurre dentro de un workspace: es
+el paso que da acceso a él. El token viaja en el cuerpo y no se persiste
+en claro.
+"""
+
+from fastapi import Depends, Request
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from core.database import get_async_db
+from core.lib.decorators import Post
+from core.lib.decorators.services import Services
+from core.lib.register import Controller
+from core.security.shield import Shield
+
+from src.api.utils.auth import correlation_id, current_user_id
+from src.api.utils.errors import api_error
+from src.modules.users.services import UsersService
+from src.modules.workspaces.invitation.schemas import InvitationRedeem
+from src.modules.workspaces.invitation.services import InvitationService
+
+
+@Shield.register(context="Invitations API")
+@Services(UsersService, InvitationService)
+class InvitationsController(Controller):
+    UsersService: UsersService
+    InvitationService: InvitationService
+
+    @Post("/redeem")
+    @Shield.need(
+        name="invitations.redeem",
+        action="create",
+        type="endpoint",
+        description="Canjea una invitación privada y crea la membresía.",
+    )
+    async def redeem_invitation(
+        self,
+        request: Request,
+        payload: InvitationRedeem,
+        db: AsyncSession = Depends(get_async_db),
+    ):
+        user_id = await current_user_id(request, self.UsersService, db)
+        result, error = await self.InvitationService.redeem_invitation(
+            payload.token, user_id, db=db
+        )
+        if error:
+            return api_error(error, correlation_id(request))
+        return result
