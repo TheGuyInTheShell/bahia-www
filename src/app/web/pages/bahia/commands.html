@@ -1,0 +1,120 @@
+{% extends "layouts/bahia.html" %}
+
+{% block content %}
+<div class="mb-4">
+  <h1 class="text-xl font-black tracking-tight">
+    {{ t('bahia.title.commands', 'Comandos', area='page') }}
+  </h1>
+  <p class="text-sm text-base-content/60">
+    {{ t('bahia.subtitle.commands', 'Qué ha entrado al sistema y cómo ha terminado', area='page') }}
+  </p>
+</div>
+
+<form method="get" action="/bahia/commands"
+  class="card bg-base-100 border border-base-300 shadow-sm mb-4">
+  <div class="card-body p-4 flex flex-wrap items-end gap-3">
+    <label class="form-control w-44">
+      <span class="label-text text-xs mb-1">{{ t('bahia.filter.command', 'Comando', area='page') }}</span>
+      <select name="command" class="select select-bordered select-sm">
+        <option value="">{{ t('bahia.filter.any', 'Todos', area='page') }}</option>
+        {% for name in command_names %}
+        <option value="{{ name }}" {% if selected_command == name %}selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <label class="form-control w-40">
+      <span class="label-text text-xs mb-1">{{ t('bahia.filter.status', 'Estado', area='page') }}</span>
+      <select name="status" class="select select-bordered select-sm">
+        <option value="">{{ t('bahia.filter.any', 'Todos', area='page') }}</option>
+        {% for value in ['accepted', 'pending_classification', 'completed', 'rejected', 'failed'] %}
+        <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ value }}</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <label class="form-control w-40">
+      <span class="label-text text-xs mb-1">{{ t('bahia.filter.source', 'Origen', area='page') }}</span>
+      <select name="source" class="select select-bordered select-sm">
+        <option value="">{{ t('bahia.filter.any', 'Todos', area='page') }}</option>
+        {% for value in ['explicit', 'classified', 'pending_classification'] %}
+        <option value="{{ value }}" {% if selected_source == value %}selected{% endif %}>{{ value }}</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <label class="form-control w-32">
+      <span class="label-text text-xs mb-1">{{ t('bahia.filter.window', 'Ventana', area='page') }}</span>
+      <select name="window" class="select select-bordered select-sm">
+        {% for value, label in [('1h', '1 h'), ('24h', '24 h'), ('7d', '7 d'), ('30d', '30 d'), ('all', t('bahia.filter.all_time', 'Todo', area='page'))] %}
+        <option value="{{ value }}" {% if selected_window == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+
+    <button type="submit" class="btn btn-primary btn-sm">
+      <i data-lucide="filter" class="size-4"></i>
+      {{ t('bahia.action.filter', 'Filtrar', area='page') }}
+    </button>
+  </div>
+</form>
+
+<section class="card bg-base-100 border border-base-300 shadow-sm">
+  <div class="card-body p-0">
+    {% if commands %}
+    <div class="overflow-x-auto">
+      <table class="table table-sm">
+        <thead>
+          <tr>
+            <th class="text-xs">{{ t('bahia.column.command', 'Comando', area='page') }}</th>
+            <th class="text-xs">{{ t('bahia.column.source', 'Origen', area='page') }}</th>
+            <th class="text-xs">{{ t('bahia.column.status', 'Estado', area='page') }}</th>
+            <th class="text-xs">{{ t('bahia.column.user', 'Usuario', area='page') }}</th>
+            <th class="text-xs">{{ t('bahia.column.workspace', 'Workspace', area='page') }}</th>
+            <th class="text-xs">{{ t('bahia.column.language', 'Idioma', area='page') }}</th>
+            <th class="text-xs text-right">{{ t('bahia.column.when', 'Cuándo', area='page') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for command in commands %}
+          <tr class="hover:bg-base-200/40 transition-colors">
+            <td>
+              <span class="font-mono font-semibold">{{ command.command or '—' }}</span>
+              {% if command.argument %}
+              <span class="block text-xs text-base-content/50">{{ command.argument }}</span>
+              {% endif %}
+            </td>
+            <td>
+              <span class="badge badge-xs badge-ghost">{{ command.source }}</span>
+            </td>
+            <td>
+              <span class="badge badge-xs
+                {% if command.status == 'accepted' %}badge-success
+                {% elif command.status == 'pending_classification' %}badge-warning
+                {% else %}badge-error{% endif %}">
+                {{ command.status }}
+              </span>
+            </td>
+            <td class="font-mono text-xs">{{ command.user_id }}</td>
+            <td class="font-mono text-xs">{{ command.workspace_id or '—' }}</td>
+            <td class="text-xs text-base-content/60">{{ command.language or '—' }}</td>
+            <td class="text-right text-xs text-base-content/60">
+              {{ command.created_at.strftime('%Y-%m-%d %H:%M') if command.created_at else '—' }}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="text-sm text-base-content/50 py-12 text-center">
+      {{ t('bahia.empty.commands', 'No hay comandos en esta ventana', area='page') }}
+    </p>
+    {% endif %}
+  </div>
+</section>
+
+<p class="mt-3 text-xs text-base-content/50">
+  {{ t('bahia.note.total', 'Total', area='page') }}: {{ total }}
+</p>
+{% endblock %}
