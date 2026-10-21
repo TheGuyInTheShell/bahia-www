@@ -1,11 +1,11 @@
 ---
 type: API
 title: API HTTP
-description: Los 8 controllers registrados bajo /api/v1 con sus 39 rutas, y las rutas bloqueadas por imports ausentes.
+description: Los 8 controllers registrados bajo /api/v1 con sus 37 rutas, más las 25 rutas del addon automations.
 resource: src/api/
 tags: [api, http, fastapi, routes, controllers]
 status: stable
-generated: { by: cline/cline, at: 2026-10-20T00:00:00Z }
+generated: { by: cline/cline, at: 2026-10-21T00:00:00Z }
 sources:
   - id: api-tree
     resource: src/api/
@@ -26,13 +26,79 @@ método, `Shield.need`, schemas de entrada/salida y services inyectados.
 | `/auth` | `AuthController` | 2 | OK |
 | `/health` | `HealthController` | 4 | OK |
 | `/openapi` | `DocController` | 3 | OK |
-| `/options` | `OptionsController` | 5 | **Parcialmente bloqueado** |
+| `/options` | `OptionsController` | 3 | OK |
 | `/roles` | `RolesController` | 6 | OK |
 | `/system_personalization` | `SystemPersonalizationController` | 3 | OK |
 | `/users` | `UsersController` | 15 | OK |
+| `/workspaces` | `WorkspacesController` | 26 | OK |
+| `/invitations` | `InvitationsController` | 1 | OK |
+| `/operations` | `OperationsController` | 1 | OK |
+| `/knowledge` | `KnowledgeController` | 4 | OK |
 
-**Total: 8 controllers, 39 rutas.** El baseline `c4d47a2` tenía 9 controllers;
-se perdieron `banks` y `bank_payments`.
+**Total: 12 controllers, 69 rutas.** El addon `automations` añade 25 rutas más
+bajo `/api/v1/automations`.
+
+## Superficies de Workspaces
+
+`/api/v1/workspaces` expone el ciclo de vida y todo lo que ocurre dentro del
+workspace:
+
+| Ruta | Operación |
+|---|---|
+| `GET /` | Lista los workspaces visibles para el usuario autenticado. |
+| `POST /` | Crea un workspace; quien lo crea queda como owner. |
+| `GET /{workspace_id}` | Detalle del workspace. |
+| `PATCH /{workspace_id}` | Actualiza el workspace. Solo el owner. |
+| `POST /{workspace_id}/archive` | Archiva el workspace: solo lectura, sin borrar. |
+| `POST /{workspace_id}/restore` | Restaura un workspace archivado. |
+| `POST /{workspace_id}/join` | Entra a un workspace público. |
+| `GET /{workspace_id}/members` | Membresías del workspace. |
+| `PUT /{workspace_id}/members/{id}/capabilities` | Ajusta capacidades de un miembro. Solo el owner. |
+| `GET /{workspace_id}/membership` | Capacidades actuales y estado del onboarding. |
+| `PUT /{workspace_id}/actor-profile` | Crea o actualiza el perfil contextual del Actor. |
+| `GET /{workspace_id}/actor-profile` | Perfil contextual del Actor. |
+| `GET /{workspace_id}/actors` | Actors visibles para dirigir mensajes. |
+| `POST /{workspace_id}/invitations` | Crea una invitación de un solo canje. Solo el owner. |
+| `GET /{workspace_id}/invitations` | Lista las invitaciones. Solo el owner. |
+| `DELETE /{workspace_id}/invitations/{id}` | Revoca una invitación. Borrado lógico. |
+| `GET /{workspace_id}/sessions` | Sesiones del usuario. |
+| `POST /{workspace_id}/sessions` | Crea una sesión independiente. |
+| `POST /{workspace_id}/messages` | Envía un mensaje dirigido. Exige `Idempotency-Key`. |
+| `GET /{workspace_id}/messages` | Historial por cursor. |
+| `GET /{workspace_id}/documents` | Referencias documentales. |
+| `GET /{workspace_id}/documents/{id}` | Referencia con su procedencia. |
+| `POST /{workspace_id}/documents/{id}/reindex` | Reindexación explícita. |
+| `POST /{workspace_id}/search` | Búsqueda en el alcance autorizado. |
+| `GET /{workspace_id}/operations` | Operaciones con su estado auditable. |
+| `POST /{workspace_id}/operations/{id}/reject` | Descarta una propuesta pendiente. |
+
+`POST /api/v1/invitations/redeem` canjea una invitación y
+`GET /api/v1/operations/{id}` devuelve el estado auditable de una operación.
+
+## Sobre de error
+
+Los errores de dominio viajan con el sobre del contrato:
+
+```json
+{
+  "error": {
+    "code": "CAPABILITY_DENIED",
+    "message": "...",
+    "correlation_id": "...",
+    "details": {}
+  }
+}
+```
+
+El estado HTTP se deriva del código: `403` permiso, `404` no visible, `409`
+conflicto, `413` cuerpo demasiado grande, `422` validación, `429` límite de
+tasa, `503` proveedor no disponible, `504` timeout.
+
+## Rate limiting
+
+Búsqueda, mensajes y operaciones de IA tienen límite de tasa configurable por
+el servidor.
+
 
 ## Contratos por controller
 
@@ -84,8 +150,6 @@ se perdieron `banks` y `bank_payments`.
 - `GET /options/` — lista de opciones.
 - `POST /options/` — crea una opción.
 - `PUT /options/id/{id}` — actualiza una opción.
-- `GET /options/fiat/main` — **bloqueada**: requiere `src.domain.services.fiat`.
-- `GET /options/fiat/customs` — **bloqueada**: requiere `src.domain.schemas.fiat`.
 - `GET /system_personalization/` — configuración de personalización vigente.
 - `PUT /system_personalization/` — actualiza la personalización.
 - `POST /system_personalization/restore` — restaura los valores por defecto.
@@ -98,16 +162,4 @@ status HTTP. La API no devuelve modelos ORM.
 
 ## Rutas bloqueadas
 
-Dos rutas del controller `options` dependen de módulos que **no existen** en este
-repositorio:
-
-| Ruta | Import ausente | Consecuencia |
-|---|---|---|
-| `GET /options/fiat/main` | `src.domain.services.fiat` | El controller no puede importarse. |
-| `GET /options/fiat/customs` | `src.domain.schemas.fiat` | El controller no puede importarse. |
-
-Este import ausente es además el **bloqueo de arranque** de la aplicación: el
-auto-registro de partials carga `src/app/partials/options/fiat/partial.py`, que
-importa `src.domain.services.fiat`, y aborta `import main`. Ver
-[Validación](../validation.md).
-
+Ninguna. Todos los controllers registrados se importan y exponen sus rutas.

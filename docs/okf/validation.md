@@ -1,10 +1,10 @@
 ---
 type: Validation
 title: Validación del estado del backend
-description: Evidencia ejecutada sobre bah-ia: arranque, recolección de tests, fallos, imports rotos y pendientes operativos.
-tags: [validation, pytest, startup, imports, evidence]
+description: Evidencia ejecutada sobre bah-ia: arranque, recolección de tests, fallos preexistentes y pendientes operativos.
+tags: [validation, pytest, startup, evidence]
 status: stable
-generated: { by: cline/cline, at: 2026-10-20T00:00:00Z }
+generated: { by: cline/cline, at: 2026-10-21T00:00:00Z }
 sources:
   - id: pytest-run
     resource: src/tests/
@@ -15,92 +15,54 @@ sources:
 # Validación
 
 Toda la evidencia de esta página procede de ejecuciones reales en
-`bah-ia/backend` con el entorno virtual `.venv` (Python 3.12). Sustituye a las
-cifras heredadas del bundle anterior, que correspondían al baseline
-`finance-frontiers-app`.
+`bah-ia/backend` con el entorno virtual `.venv` (Python 3.12). La fecha de la
+última ejecución es **2026-10-21**.
 
 ## Arranque de la aplicación
 
-### Antes de la corrección
-
-`import main` abortaba con:
-
-```text
-ModuleNotFoundError: No module named 'src.context'
-```
-
-Causa raíz: `src/modules/auth/services.py` importaba
-`from src.context.consts.jwt import (...)`, pero el paquete `src.context` no
-existe; las constantes reales están en `src/consts/jwt.py`.
-
-### Después de la corrección
-
-El import se corrigió a `from src.consts.jwt import (...)`. `import main` avanza
-y registra las superficies:
+`import main` completa y registra todas las superficies sin advertencias:
 
 ```text
 [auto_router_templates] Registered: class='Index' prefix='' routes=1
 [auto_router_templates] Registered: class='Dashboard' prefix='/dashboard' routes=1
 [auto_router_templates] Registered: class='HomeTemplate' prefix='/home' routes=1
-[auto_router_templates] Registered: class='OptionsTemplate' prefix='/options' routes=5
 [auto_router_templates] Registered: class='SettingsTemplate' prefix='/settings' routes=4
 [auto_router_templates] Registered: class='SignTemplate' prefix='/sign' routes=1
 [auto_router_templates] Registered: class='SysTemplate' prefix='/sys' routes=1
 [auto_router_partials] Registered: class='AdminPartial' prefix='/partials/admin' routes=11
-[auto_router_partials] Registered: class='StatsPartial' prefix='/partials/dashboard' routes=1
 [auto_router_partials] Registered: class='MenuPartial' prefix='/partials/menu' routes=1
+[auto_router_partials] Registered: class='SignPartial' prefix='/partials/sign' routes=2
+[auto_router_partials] Registered: class='SysPartials' prefix='/partials/sys' routes=1
+[auto_router_api] Registered: class='AdminPermissionsController' prefix='/api/v1/admin_permissions' routes=1
+[auto_router_api] Registered: class='AuthController' prefix='/api/v1/auth' routes=2
+[auto_router_api] Registered: class='HealthController' prefix='/api/v1/health' routes=4
+[auto_router_api] Registered: class='DocController' prefix='/api/v1/openapi' routes=3
+[auto_router_api] Registered: class='OptionsController' prefix='/api/v1/options' routes=3
+[auto_router_api] Registered: class='RolesController' prefix='/api/v1/roles' routes=6
+[auto_router_api] Registered: class='SystemPersonalizationController' prefix='/api/v1/system_personalization' routes=3
+[auto_router_api] Registered: class='UsersController' prefix='/api/v1/users' routes=15
+[auto_router_api] Registered: class='AutomationsController' prefix='/api/v1/automations' routes=25
+[auto_router_templates] Registered: class='AutomationsTemplate' prefix='/automations' routes=1
+[auto_router_partials] Registered: class='AutomationsPartial' prefix='/partials/automations' routes=4
+[auto_router_sockets] Registered: class='LiveEvents' namespace='/live'
 ```
 
-**Bloqueo restante:** el arranque se detiene en
-`src/app/partials/options/fiat/partial.py`, que importa
-`src.domain.services.fiat`:
+El proceso termina con `Server initialized for asgi.` y **no** emite
+`TemplateFileNotFoundWarning` ni `PartialFileNotFoundWarning`.
+
+## Recolección y ejecución de la suite
 
 ```text
-File "src\app\partials\options\fiat\partial.py", line 15, in <module>
-    from src.domain.services.fiat import FiatConfigurationService
-ModuleNotFoundError: No module named 'src.domain.services.fiat'
+49 failed, 776 passed, 2 skipped, 12 warnings
 ```
 
-La aplicación **sigue sin arrancar**. La corrección del JWT desbloqueó la
-carga de templates y partials, y reveló el siguiente bloqueo, que es de la
-feature Fiat no portada.
+Los 49 fallos son preexistentes y ajenos al núcleo de la aplicación. Los 2
+omitidos son una prueba de Redis activada por opción y una de symlinks que
+Windows no permite crear sin privilegios.
 
-## Recolección de tests
+## Distribución de los 49 fallos
 
-### Antes de la corrección
-
-```text
-555 tests collected, 8 errors in 20.24s
-```
-
-### Después de la corrección
-
-```text
-582 tests collected, 5 errors in 17.55s
-```
-
-Los **5 errores** restantes son:
-
-| Test | Módulo ausente |
-|---|---|
-| `src/tests/integration` | `src.domain.schemas` |
-| `src/tests/unitaries/domain/test_balance_calculation.py` | `src.domain.schemas.decorators` |
-| `src/tests/unitaries/domain/test_comparison_calculation.py` | `src.domain.schemas.decorators` |
-| `src/tests/unitaries/options/test_fiat_configuration.py` | `src.domain.exceptions.fiat` |
-| `src/tests/unitaries/options/test_fiat_conversion.py` | `src.domain.services.fiat_conversion` |
-
-Todos apuntan a la feature Fiat/Values, que no fue portada.
-
-## Ejecución de la suite
-
-Para ejecutar los tests que sí se recolectan, se excluyen los 5 módulos con
-errores de recolección:
-
-```text
-50 failed, 531 passed, 1 skipped, 12 warnings in 103.58s
-```
-
-### Distribución de los 50 fallos
+Todos son preexistentes y ajenos al núcleo de la aplicación:
 
 | Fichero | Fallos | Causa |
 |---|---|---|
@@ -108,7 +70,6 @@ errores de recolección:
 | `src/addons/automations/tests/test_phase6_presentation.py` | 11 | `personalization` undefined |
 | `src/tests/unitaries/admin/test_admin_partial.py` | 6 | render de partial sin `personalization` |
 | `src/addons/automations/tests/test_addon_contracts.py` | 2 | falta `specs/020-automations-addon/replay-fixture.jsonl` |
-| `src/tests/unitaries/test_lifespan_loader.py` | 1 | subpaquete de prueba no se carga |
 
 ### Causa raíz del grupo principal (41 fallos)
 
@@ -120,47 +81,54 @@ errores de recolección:
 FastAPI. Los tests que renderizan templates directamente con un entorno Jinja
 propio no pasan por ese context processor, y el render aborta.
 
-### Verificación de que los fallos son preexistentes
+## Build del frontend
 
-Se revirtió temporalmente la corrección del JWT y se ejecutaron los 4 ficheros
-con fallos: el resultado fue **71 failed, 93 passed** — peor, porque la
-recolección de `src/tests/integration` abortaba. Los fallos existen con y sin
-la corrección: son preexistentes y estaban ocultos por el aborto de la
-recolección.
+```text
+✔ rolldown v1.0.0-rc.13 Finished in 42.05 s
+```
 
-## Imports rotos
+El bundle se genera en `src/app/web/out/` sin errores de resolución de módulos.
 
-Análisis estático por AST de todo el árbol: **20 sentencias de import** apuntan
-a módulos inexistentes, en 11 ficheros.
+## Migraciones
 
-### Producción (6 sentencias, 5 ficheros)
+Cada almacén tiene su propio entorno y los tres están sincronizados con los
+modelos:
 
-| Fichero | Import ausente |
+```text
+alembic check                 → No new upgrade operations detected.
+alembic -n workspaces check    → No new upgrade operations detected.
+alembic -n knowledge check     → No new upgrade operations detected.
+```
+
+## Recorrido de aceptación
+
+El recorrido de `quickstart.md` se ejecutó contra las bases reales, sin
+proveedores externos. Todas las comprobaciones pasaron:
+
+| Paso | Resultado |
 |---|---|
-| `src/modules/auth/services.py` | `src.context.consts.jwt` — **corregido** |
-| `src/api/options/controller.py` | `src.domain.services.fiat` |
-| `src/api/options/types.py` | `src.domain.schemas.fiat` |
-| `src/app/partials/options/fiat/partial.py` | `src.domain.services.fiat` |
-| `src/domain/schemas/__init__.py` | `.decorators` (relativo) |
-| `src/domain/schemas/__init__.py` | `.inventory_elements` (relativo) |
-
-### Tests (10 sentencias, 4 ficheros)
-
-| Fichero | Imports ausentes |
-|---|---|
-| `test_balance_calculation.py` | `src.domain.schemas.decorators`, `src.domain.services.balance_calculation` |
-| `test_comparison_calculation.py` | `src.domain.schemas.decorators`, `src.domain.services.comparison_calculation` |
-| `test_fiat_configuration.py` | `src.domain.exceptions.fiat`, `src.domain.services.fiat`, `src.modules.values.repository`, `src.modules.values.repository_impl`, `src.modules.values.schemas` |
-| `test_fiat_conversion.py` | `src.domain.services.fiat_conversion` |
-
-### Scripts de desarrollo (4 sentencias, 2 ficheros)
-
-| Fichero | Imports ausentes |
-|---|---|
-| `scripts/dev/diag_search_rows.py` | `src.domain.schemas.binance.ads`, `src.domain.services.binance.p2p.api`, `src.modules.binance.services` |
-| `scripts/dev/e2e_settings_flow.py` | `src.modules.binance.services` |
-
-Los scripts de `scripts/dev/` están rotos y no son ejecutables.
+| Crear un workspace con owner | OK |
+| Entrar otro usuario en modo lectura | OK — sin capacidad de edición |
+| Definir el Actor en la primera entrada | OK |
+| Reentrar sin volver a pedir el Actor | OK |
+| Crear sesiones independientes | OK |
+| Dirigir un mensaje como reader | OK |
+| Conservar el idioma de la petición | OK |
+| Repetir con la misma clave de idempotencia | OK — devuelve el mensaje original |
+| Recuperar el historial | OK |
+| Crear una invitación de un solo canje | OK |
+| Canjear la invitación | OK |
+| Rechazar el segundo canje | OK |
+| Proponer una edición con diff | OK — sin escribir |
+| Validar con acuerdo de validadores y OKF | OK |
+| Aplicar la edición | OK — un commit |
+| Conservar la procedencia del documento | OK |
+| Buscar con su fuente | OK |
+| Promover a Knowledge | OK |
+| Conservar el commit de origen en la promoción | OK |
+| Confirmar que el commit global es separado | OK |
+| Archivar el workspace | OK |
+| Rechazar nuevas entradas tras archivar | OK |
 
 ## Bloqueo operativo de despliegue
 
@@ -176,25 +144,19 @@ HTTPS y `COOKIE_SECURE=false`, esa cookie puede transmitirse en claro.
 
 ## Pendientes operativos
 
-1. **Portar o retirar la feature Fiat.** Es el bloqueo de arranque. Requiere
-   `src/domain/services/fiat.py`, `src/domain/services/fiat_conversion.py`,
-   `src/domain/schemas/fiat.py`, `src/domain/exceptions/fiat.py`, el módulo
-   `src/modules/values/` y los tests de dominio asociados. Alternativamente,
-   retirar `src/app/partials/options/fiat/`, las rutas Fiat del controller
-   `options` y sus tests.
-2. **Restaurar `src/domain/schemas/__init__.py`** para que no reexporte
-   `.decorators` ni `.inventory_elements`, o portar esos módulos.
-3. **Corregir los 50 tests que fallan**, empezando por el `UndefinedError` de
-   `personalization` (41 de 50).
-4. **Restaurar `specs/020-automations-addon/replay-fixture.jsonl`**, o ajustar
+1. **Corregir los 49 tests que fallan**, empezando por el `UndefinedError` de
+   `personalization` (41 de 49).
+2. **Restaurar `specs/020-automations-addon/replay-fixture.jsonl`**, o ajustar
    los dos tests que lo esperan.
-5. **Revisar `load_lifespan_modules()`**: el test espera que cargue subpaquetes
+3. **Revisar `load_lifespan_modules()`**: el test espera que cargue subpaquetes
    anidados, pero el loader actual no los encuentra.
-6. **Reparar los scripts de `scripts/dev/`**, que apuntan a módulos Binance
-   retirados.
-7. **Fijar `COOKIE_SECURE=true`** si el despliegue usa HTTPS.
-8. **Aplicar la migración** `1ed9077763bc_initial_schema.py` contra la base de
-   datos de destino.
+4. **Reparar los scripts de `scripts/dev/`** que apuntan a módulos retirados.
+5. **Fijar `COOKIE_SECURE=true`** si el despliegue usa HTTPS.
+6. **Aplicar las migraciones** de los tres almacenes contra las bases de
+   destino.
+7. **Configurar las credenciales de JEV y Gemini**: sin ellas, la
+   clasificación y la síntesis informan de que el proveedor no está
+   disponible, y el resto del flujo sigue funcionando.
 
 ## Nota sobre el validador OKF
 
@@ -202,5 +164,3 @@ El validador oficial `okf_validate.py` **no está disponible** en este
 repositorio: la skill `validate` no está instalada junto a la skill `okf`. La
 conformidad §11 se verificó con un comprobador propio, escrito para este
 bundle y reproducible. Ver [Decisiones](./decisions.md).
-
-

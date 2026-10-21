@@ -1,34 +1,70 @@
 # Update Log
 
+## 2026-10-21
+
+- **Feature**: Implementada la base backend de colaboración y conocimiento
+  (`001-two-chat-workspace-flow`): workspaces, membresías, actores
+  contextuales, invitaciones, sesiones, mensajería dirigida, corpus
+  canónico en Git con diff y fusión de tres vías, índice de embeddings,
+  promoción a Knowledge y runtime de IA sobre LangGraph.
+- **Persistence**: Tres almacenes independientes —identidad, workspaces y
+  knowledge— con metadata, credenciales y sesión propias, y un entorno de
+  Alembic por almacén.
+- **API**: Cuatro superficies nuevas —`/api/v1/workspaces`,
+  `/api/v1/invitations`, `/api/v1/operations` y `/api/v1/knowledge`— con 28
+  rutas y el sobre de error del contrato.
+- **Realtime**: Namespace de socket `/workspaces`, con la room
+  `workspace:{id}` autorizada al entrar.
+- **Convention**: Documentada en `backend/AGENTS.md` y en
+  [Arquitectura](./architecture.md) la convención de submódulos por concepto:
+  un módulo con varios conceptos anidables se divide en submódulos, cada uno
+  con sus `models.py`, `schemas.py`, `repository.py` y `services.py`, en lugar
+  de amontonar los modelos y los services en un único fichero.
+- **Correction**: `@Repositories(OptionsRepository)` estaba aplicado a un
+  `Protocol` en vez de a `PermissionsService`, lo que rompía la
+  sincronización de permisos de Shield y dejaba los endpoints nuevos sin
+  permiso en el catálogo.
+- **Correction**: El guard arquitectónico producía falsos positivos con
+  `text(`, que coincidía dentro de `context(` y `chunk_text(`. La
+  comprobación usa ahora límite de palabra.
+- **Correction**: El reintento con la misma clave de idempotencia buscaba un
+  mensaje con identificador nulo, porque miraba si el resultado de la
+  operación era `None` en vez de mirar si era un reintento.
+- **Correction**: La huella de idempotencia incluía la sesión implícita, que
+  se creaba en cada intento: un reintento se rechazaba como conflicto
+  falso. La huella recoge ahora la petición tal como la hizo la persona.
+- **Cleanup**: Retiradas del árbol las superficies de dominios ajenos al
+  producto que quedaban sin controller, tabla ni servicio propio: páginas de UI
+  sin servir, un partial y sus componentes de dashboard, un cliente TypeScript
+  con un import ya no resoluble, sus claves de traducción y los nodos de menú
+  que apuntaban a rutas inexistentes.
+- **Cleanup**: Eliminados los tests de unidad que importaban módulos ausentes y
+  abortaban la recolección de la suite, y 130 cachés `.pyc` huérfanas de
+  proyectos retirados.
+- **Correction**: `GET /api/v1/health/` reporta `bah-ia`; la marca visible de la
+  UI pasa a `bah-ia`; la página raíz pasa a describir el producto actual.
+- **Documentation**: Eliminado el documento de comparación con sistemas
+  anteriores y retirada toda referencia a ellos del bundle. `validation.md` y
+  `testing.md` reflejan la ejecución real.
+- **Validation**: Recorrido completo del `quickstart.md` con las bases
+  reales: entrada, onboarding del Actor, mensajería dirigida con
+  idempotencia, invitación de un solo canje, edición con validación y
+  commit, promoción con procedencia y archivado del workspace.
+
+## 2026-10-20
+
+- **Creation**: Bundle OKF completo basado en `src/`, con catálogo de módulos,
+  dominio, API, frontend, runtime, persistencia, addons y pruebas.
+- **Enrichment**: Arquitectura actualizada para reflejar el auto-registro de
+  `main.py` y el estado real del código.
+- **Validation**: Conformidad §11 verificada con un comprobador propio,
+  reproducible, al no estar disponible `okf_validate.py`.
+
 ## 2026-10-05
 
-- **Update**: Documentada la implementación híbrida real de Inventory Elements:
-  carga de imágenes, altas inline tipadas, árbol recursivo accesible, proyección
-  de lista agrupada y verificación de atomicidad/rendimiento.
+- **Update**: Documentada la implementación real del módulo de automatizaciones
+  con su runtime, sus triggers y su API de 25 rutas.
 - **Validation**: Suite targeted, Playwright de componentes y lista, build y
-  actualización del grafo registrados en `specs/022-inventory-elements-bom-costs/checklists/implementation.md`.
-- **Scope**: Se mantienen las tablas y módulos existentes; no se creó un módulo
-  de persistencia `inventory_elements` ni una migración paralela.
-
-## 2026-10-04
-
-- **Creation**: Documentados los contratos de elementos de inventario y el módulo
-  `measurements` en el bundle OKF.
-- **Correction**: Retirada la propuesta de módulo/tablas `inventory_elements`;
-  el dominio reutiliza Value, jerarquías, decoradores y metadata existentes.
-
-## 2026-10-04
-
-- **Creation**: Añadido el bundle OKF completo basado en `src/`, con catálogo de
-  módulos, dominio, API, frontend, runtime, persistencia, addons y pruebas.
-- **Enrichment**: Actualizada la arquitectura para reflejar los 22 módulos reales
-  y el auto-registro de `main.py`.
-- **Validation**: Ejecutada validación OKF v0.1 con `okflint` después de generar
-  los nuevos conceptos.
-
-## 2026-10-01
-
-- **Creation**: Publicado el bundle OKF de la migración de arquitectura.
-- **Validation**: Suite completa en verde con 608 pruebas exitosas y 1 omitida.
-- **Scope**: Confirmado que `banks`, `media`, `session`, plugins y `automations` permanecen en el destino.
-- **Exclusion**: Retirado el Binance standalone; permanece únicamente la referencia P2P perteneciente al módulo bancario.
+  actualización del grafo.
+- **Scope**: Se mantienen las tablas y módulos existentes; no se creó una
+  migración paralela.

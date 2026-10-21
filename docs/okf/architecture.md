@@ -61,6 +61,38 @@ El flujo previsto es:
 - `src/domain` contiene las operaciones que cruzan módulos.
 - `core/database` aporta modelos base, sesiones, excepciones de DB y utilidades.
 
+## Submódulos por concepto
+
+Un módulo que representa un modelo de datos con varios conceptos anidables se
+divide en submódulos, uno por concepto, en lugar de amontonar modelos y
+services en un único fichero:
+
+```
+src/modules/<name>/
+├── capabilities.py     # capacidades y reglas compartidas del dominio
+├── constants.py       # constantes compartidas del dominio
+├── exceptions.py      # errores base compartidos
+├── <concepto>/
+│   ├── models.py
+│   ├── schemas.py
+│   ├── repository.py
+│   ├── services.py
+│   ├── exceptions.py
+│   └── constants.py   # estados propios del concepto
+└── <cross_cutting>/   # servicio transversal (p. ej. authorization)
+    ├── schemas.py
+    └── services.py
+```
+
+`core/database/models_registry.py` descubre `models.py` de forma recursiva
+bajo `src/modules/`, así que cada submódulo registra sus modelos en su
+metadata sin intervencion manual. Las reglas de capas no cambian dentro del
+submódulo: el acceso a la base de datos sigue viviendo solo en su
+`repository.py`.
+
+La convención completa está en `backend/AGENTS.md`, sección *Submódulos por
+concepto*.
+
 ## Áreas del repositorio
 
 | Área | Responsabilidad | Estado |
@@ -69,7 +101,7 @@ El flujo previsto es:
 | `src/modules/` | capacidades y entidades | 7 módulos: auth, media, options, permissions, role_permissions, roles, users |
 | `src/domain/` | coordinación transversal | 2 services: `menu`, `system_personalization` |
 | `src/api/` | API JSON | 8 controllers bajo `/api/v1` |
-| `src/app/` | UI server-rendered | 7 templates, 5 partials, menú, assets TypeScript |
+| `src/app/` | UI server-rendered | 6 templates, 4 partials, menú, assets TypeScript |
 | `src/addons/` | capacidades extensibles | `automations`, `session` |
 | `plugins/` | integración de infraestructura | admin_core, media, redis, memcached, appscheduler_cron |
 | `src/sockets/` | WebSocket | `live/` |

@@ -1,11 +1,11 @@
 ---
 type: Engineering Practice
 title: Pruebas y validación
-description: Organización de la suite de bah-ia, su estado real de ejecución y las invariantes que ya no se cumplen.
+description: Organización de la suite de bah-ia, su estado real de ejecución y las invariantes declaradas.
 resource: src/tests/
 tags: [testing, pytest, architecture, validation, e2e]
 status: stable
-generated: { by: cline/cline, at: 2026-10-20T00:00:00Z }
+generated: { by: cline/cline, at: 2026-10-21T00:00:00Z }
 sources:
   - id: tests-tree
     resource: src/tests/
@@ -29,8 +29,6 @@ sources:
 | `src/tests/e2e/` | specs Playwright: `auth.spec.ts`, `system-personalization.spec.ts` |
 | `core/tests/` | decoradores, auto-router, lifecycle de DB, excepciones, Shield, Turso |
 | `src/addons/automations/tests/` | 19 ficheros de test del addon `automations` |
-
-Hay **29** ficheros `test_*.py` en `src/tests` y `core/tests`, más 19 en el addon.
 
 ## Configuración
 
@@ -58,19 +56,37 @@ existiendo y pasa, pero cubre un contrato que el código ya no respeta.
 - ningún controller o service contiene SQL directo — **parcialmente falsa**;
 - repositories no exponen ORM — se cumple donde existe repository;
 - permisos declarados se sincronizan con Shield — se cumple;
-- taxonomías y slugs respetan sus validadores — **sin objeto**: no hay
-  taxonomías en el código;
-- OTP y secretos bancarios no se persisten en claro — **sin objeto**: no hay
-  módulo bancario;
-- la suite bancaria no repite débitos durante conciliación — **sin objeto**;
-- los widgets se filtran por usuario y alcance — **sin objeto**: no hay
-  widgets de inventario.
-
-Estas invariantes provenían del bundle heredado, escrito para el baseline con
-los módulos financieros y bancarios.
+- las contraseñas de los usuarios nunca se persisten en claro — se cumple;
+- las extensiones y la CLI configuran su propio destino — fuera del backend.
 
 ## Estado real de ejecución
 
-Ver [Validación](./validation.md) para la evidencia completa, los 5 errores de
-recolección y los 50 tests que fallan.
+```text
+49 failed, 776 passed, 2 skipped, 12 warnings
+```
 
+El desglose de los 49 fallos preexistentes y su causa raíz están en
+[Validación](./validation.md).
+
+## Cobertura de la feature de colaboración
+
+| Área | Ficheros |
+|---|---|
+| Aislamiento de las tres bases | `unitaries/workspaces/test_database_isolation.py` |
+| Autorización por User | `unitaries/workspaces/test_authorization.py` |
+| Invitaciones de un solo canje | `unitaries/workspaces/test_invitations.py` |
+| Onboarding del Actor | `unitaries/workspaces/test_actor_onboarding.py` |
+| Mensajería e idempotencia | `unitaries/workspaces/test_messaging.py` |
+| Auditoría redactada | `unitaries/workspaces/test_audit_redaction.py` |
+| Reconciliación Git/DB | `unitaries/workspaces/test_reconciliation.py` |
+| Repositorio Git y fusión | `unitaries/documents/test_git_service.py` |
+| Propuesta, validación y edición | `unitaries/documents/test_document_services.py` |
+| Índice de embeddings | `unitaries/documents/test_index_sync.py` |
+| Promoción a Knowledge | `unitaries/knowledge/test_promotion.py` |
+| Intención y precedencia de comandos | `unitaries/ai/test_intent_resolution.py` |
+| Herramientas allowlisted | `unitaries/ai/test_tools.py` |
+| Proveedores y reintentos | `unitaries/ai/test_providers.py` |
+| Runtime del grafo | `unitaries/ai/test_graph_runtime.py` |
+| Prompts e idioma | `unitaries/ai/test_prompts_and_language.py` |
+| Alcance negativo del MVP | `unitaries/test_mvp_scope.py` |
+| Contrato HTTP | `integration/workspaces/test_workspaces_api.py`, `integration/workspaces/test_contract.py` |
