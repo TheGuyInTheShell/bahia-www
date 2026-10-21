@@ -12,7 +12,7 @@ import asyncio
 import re
 import sys
 
-sys.path.insert(0, r"C:\Users\elies\OneDrive\Documents\Projects\finance-frontiers-app")
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import asyncpg
 import bcrypt

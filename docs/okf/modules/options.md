@@ -36,11 +36,9 @@ eliminación; el service expone la fachada de aplicación.
   guardar esa configuración.
 - Expone `/api/v1/options` — ver [API](../api/).
 
-## Nota sobre Fiat
+## Alcance
 
-Las rutas `/api/v1/options/fiat/main` y `/api/v1/options/fiat/customs` existen
-en el controller, pero dependen de `src.domain.services.fiat` y
-`src.domain.schemas.fiat`, **que no existen en este repositorio**. Esas rutas
-y la UI asociada a Fiat están **bloqueadas** — ver
-[Validación](../validation.md).
+`Options` es una tabla genérica clave-valor por contexto. El módulo no impone
+un dominio concreto: los valores que consume hoy son los de la personalización del
+sistema.
 

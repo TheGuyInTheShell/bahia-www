@@ -30,6 +30,7 @@ scratch
 test.txt
 conda.txt
 environment.yml
+data/
 .git/
 node_modules/
 .venv/

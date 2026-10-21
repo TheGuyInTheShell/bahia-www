@@ -9,8 +9,9 @@ Contratos cubiertos:
 """
 
 import sys
+from pathlib import Path
 
-sys.path.insert(0, r"C:\Users\elies\OneDrive\Documents\Projects\finance-frontiers-app")
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import pytest
 from sqlalchemy import text

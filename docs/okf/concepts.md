@@ -4,7 +4,7 @@ title: Conceptos del sistema
 description: "Vocabulario real de bah-ia: identidad, RBAC, opciones, personalización y automatizaciones, con los límites de lo implementado."
 tags: [domain, vocabulary, rbac, identity, automation]
 status: stable
-generated: { by: cline/cline, at: 2026-10-20T00:00:00Z }
+generated: { by: cline/cline, at: 2026-10-21T00:00:00Z }
 sources:
   - id: modules-tree
     resource: src/modules/
@@ -16,10 +16,7 @@ sources:
 
 Este documento describe **el vocabulario que el código implementa hoy**. El
 sistema `bah-ia` es, en su estado actual, una plataforma de identidad,
-administración, personalización y automatizaciones. No incluye un dominio
-financiero: los conceptos de valores, balances, facturas y pagos **no existen**
-como código y se documentan solo como delta en
-[Migración y delta](./migration.md).
+administración, personalización y automatizaciones.
 
 ## User, Role y Permission
 
@@ -100,9 +97,8 @@ Permission + RolePermission + menu tree ── Menu
 
 ## Límites del conocimiento
 
-Este documento cubre lo verificable en el código. Los conceptos financieros
-(`Value`, `ComparisonValue`, `Balance`, `BusinessEntity`, `Invoice`,
-`Transaction`, `Taxonomy`, `BankPayment`) **no tienen implementación** en este
-repositorio: sus módulos, tablas, endpoints y tests no existen. La
-[API](./api/) y el [Frontend](./frontend/) no exponen ninguna de sus rutas.
-
+Este documento cubre lo verificable en el código. La base de colaboración y
+conocimiento —workspaces, actores contextuales, sesiones, mensajes dirigidos,
+documentos Markdown y promoción a Knowledge— todavía no existe en el árbol y
+se documentará aquí cuando su implementación en `bah-ia/backend` esté
+verificada.

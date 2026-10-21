@@ -1,4 +1,4 @@
-"""Single initial schema for a clean finance-frontiers-app database."""
+"""Single initial schema for a clean bah-ia database."""
 
 from alembic import op
 import sqlalchemy as sa

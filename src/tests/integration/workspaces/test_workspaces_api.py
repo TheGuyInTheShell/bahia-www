@@ -1,0 +1,223 @@
+"""Contrato HTTP de Workspaces.
+
+Las rutas exigen sesión, el servidor deriva el usuario del JWT y los
+errores viajan en el sobre que define el contrato.
+"""
+
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from fastapi.testclient import TestClient
+
+from main import app
+from src.modules.workspaces.workspace.schemas import WorkspaceRead
+
+SHIELD_CONTEXTS = (
+    "Workspaces API",
+    "Invitations API",
+    "Operations API",
+    "Knowledge API",
+)
+
+
+@pytest.fixture(scope="module")
+def client():
+    with TestClient(app, client=("127.0.0.1", 50001)) as c:
+        yield c
+
+
+@pytest.fixture(autouse=True)
+def mock_shield():
+    """El resolver de Shield se acorta: aquí se prueba el contrato HTTP."""
+    from core.security.shield.provider import ResolverProvider
+    from core.security.shield.shield import Shield
+
+    class AllowAllResolver(ResolverProvider):
+        def resolve(self, *args, **kwargs):
+            return True
+
+    originals = {context: Shield._resolvers.get(context) for context in SHIELD_CONTEXTS}
+    for context in SHIELD_CONTEXTS:
+        Shield._resolvers[context] = AllowAllResolver()
+    yield
+    for context, original in originals.items():
+        if original:
+            Shield._resolvers[context] = original
+        else:
+            Shield._resolvers.pop(context, None)
+
+
+@pytest.fixture
+def authenticated_user():
+    """El servidor deriva el usuario del JWT: aquí se fija uno conocido."""
+    targets = (
+        "src.api.workspaces.controller.current_user_id",
+        "src.api.invitations.controller.current_user_id",
+        "src.api.operations.controller.current_user_id",
+        "src.api.knowledge.controller.current_user_id",
+    )
+    with patch(targets[0], new_callable=AsyncMock) as first:
+        first.return_value = 1
+        with patch(targets[1], new_callable=AsyncMock) as second:
+            second.return_value = 1
+            with patch(targets[2], new_callable=AsyncMock) as third:
+                third.return_value = 1
+                with patch(targets[3], new_callable=AsyncMock) as fourth:
+                    fourth.return_value = 1
+                    yield first
+
+
+WORKSPACE = WorkspaceRead(
+    id=7,
+    uid="ws-uid",
+    slug="espacio",
+    title="Espacio",
+    description="",
+    goals="",
+    visibility="public",
+    access_mode="read",
+    owner_user_id=1,
+    status="active",
+    repo_ref="workspace/espacio",
+)
+
+
+def route_paths() -> set[str]:
+    """Rutas publicadas, sin barra final para comparar sin ruido.
+
+    El esquema OpenAPI es la fuente canónica: ``app.routes`` contiene
+    routers incluidos, no las rutas finales.
+    """
+    return {
+        path.rstrip("/") or "/"
+        for path in app.openapi().get("paths", {})
+    }
+
+
+class TestRoutesExist:
+    def test_the_workspaces_surface_is_registered(self, client):
+        paths = route_paths()
+        assert "/api/v1/workspaces" in paths
+        assert "/api/v1/workspaces/{workspace_id}" in paths
+        assert "/api/v1/workspaces/{workspace_id}/messages" in paths
+        assert "/api/v1/workspaces/{workspace_id}/actor-profile" in paths
+        assert "/api/v1/workspaces/{workspace_id}/invitations" in paths
+        assert "/api/v1/invitations/redeem" in paths
+        assert "/api/v1/operations/{operation_id}" in paths
+        assert "/api/v1/knowledge/areas" in paths
+
+
+class TestAuthentication:
+    def test_without_a_token_the_surface_is_unauthorized(self, client):
+        with patch("src.api.utils.auth.extract_token", return_value=None):
+            response = client.get("/api/v1/workspaces")
+
+        assert response.status_code == 401
+
+
+class TestWorkspaceLifecycle:
+    def test_list_workspaces(self, client, authenticated_user):
+        with patch(
+            "src.modules.workspaces.workspace.services.WorkspaceService.list_workspaces",
+            new_callable=AsyncMock,
+        ) as list_workspaces:
+            list_workspaces.return_value = ([], None)
+            response = client.get("/api/v1/workspaces")
+
+        assert response.status_code == 200
+        assert response.json() == []
+
+    def test_create_workspace(self, client, authenticated_user):
+        with patch(
+            "src.modules.workspaces.workspace.services.WorkspaceService.create_workspace",
+            new_callable=AsyncMock,
+        ) as create_workspace:
+            create_workspace.return_value = (WORKSPACE, None)
+            response = client.post(
+                "/api/v1/workspaces",
+                json={"title": "Espacio", "visibility": "public", "access_mode": "read"},
+            )
+
+        assert response.status_code == 200
+        assert response.json()["id"] == 7
+
+    def test_archive_workspace(self, client, authenticated_user):
+        with patch(
+            "src.modules.workspaces.workspace.services.WorkspaceService.archive_workspace",
+            new_callable=AsyncMock,
+        ) as archive:
+            archive.return_value = (WORKSPACE, None)
+            response = client.post("/api/v1/workspaces/7/archive")
+
+        assert response.status_code == 200
+        archive.assert_awaited_once()
+
+
+class TestErrorEnvelope:
+    def test_domain_errors_use_the_contract_envelope(self, client, authenticated_user):
+        from src.modules.workspaces.exceptions import CapabilityDeniedError
+
+        with patch(
+            "src.modules.workspaces.workspace.services.WorkspaceService.list_workspaces",
+            new_callable=AsyncMock,
+        ) as list_workspaces:
+            list_workspaces.return_value = (None, CapabilityDeniedError())
+            response = client.get("/api/v1/workspaces")
+
+        assert response.status_code == 403
+        body = response.json()
+        assert "error" in body
+        assert body["error"]["code"] == "CAPABILITY_DENIED"
+        assert body["error"]["message"]
+        assert "correlation_id" in body["error"]
+        assert body["error"]["details"] == {}
+
+    def test_the_correlation_id_of_the_request_is_preserved(
+        self, client, authenticated_user
+    ):
+        from src.modules.workspaces.exceptions import CapabilityDeniedError
+
+        with patch(
+            "src.modules.workspaces.workspace.services.WorkspaceService.list_workspaces",
+            new_callable=AsyncMock,
+        ) as list_workspaces:
+            list_workspaces.return_value = (None, CapabilityDeniedError())
+            response = client.get(
+                "/api/v1/workspaces", headers={"X-Correlation-Id": "abc-123"}
+            )
+
+        assert response.json()["error"]["correlation_id"] == "abc-123"
+
+
+class TestIdempotencyHeader:
+    def test_the_idempotency_key_reaches_the_service(self, client, authenticated_user):
+        from src.modules.workspaces.message.schemas import MessageRead
+
+        message = MessageRead(
+            id=500,
+            workspace_id=7,
+            session_id=100,
+            sender_user_id=1,
+            sender_actor_id=10,
+            recipient_session_id=200,
+            recipient_actor_id=20,
+            correlation_id=None,
+            operation_id=None,
+            body="hola",
+            kind="request",
+            status="persisted",
+        )
+
+        with patch(
+            "src.modules.workspaces.message.services.MessageService.send_message",
+            new_callable=AsyncMock,
+        ) as send_message:
+            send_message.return_value = (message, None)
+            response = client.post(
+                "/api/v1/workspaces/7/messages",
+                json={"recipient_actor_id": 20, "text": "hola"},
+                headers={"Idempotency-Key": "clave-1"},
+            )
+
+        assert response.status_code == 200
+        assert send_message.await_args.kwargs["idempotency_key"] == "clave-1"

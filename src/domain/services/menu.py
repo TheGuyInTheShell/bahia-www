@@ -121,8 +121,8 @@ class MenuService(Service):
         """
         Devuelve la lista de apps disponibles para el usuario autenticado.
 
-        Una app es cualquier raíz del menú con `children` (ej. finance,
-        settings, banks). Las raíces hoja (ej. home) no son apps.
+        Una app es cualquier raíz del menú con `children` (ej. settings,
+        options). Las raíces hoja (ej. home) no son apps.
         Extensible: una raíz nueva con children aparece sola en el selector.
         """
         user, error = await self.UsersService.get_current_user_app(request)

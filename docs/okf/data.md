@@ -1,11 +1,11 @@
 ---
 type: Data Architecture
 title: Persistencia y modelo de datos
-description: Persistencia asíncrona con SQLAlchemy sobre SQLite/Turso, 16 tablas registradas, soft-delete y una migración inicial.
+description: Persistencia asíncrona con SQLAlchemy sobre SQLite/Turso, tres almacenes independientes, soft-delete y migraciones por almacén.
 resource: core/database/
 tags: [data, sqlite, turso, sqlalchemy, async, migrations, soft-delete]
 status: stable
-generated: { by: cline/cline, at: 2026-10-20T00:00:00Z }
+generated: { by: cline/cline, at: 2026-10-21T00:00:00Z }
 sources:
   - id: db-tree
     resource: core/database/
@@ -14,6 +14,24 @@ sources:
 ---
 
 # Persistencia
+
+## Tres almacenes
+
+El backend mantiene **tres bases de datos** con credenciales, sesiones y
+metadata propias. Ninguna comparte tablas con otra.
+
+| Almacén | Motor local | Contenido |
+|---|---|---|
+| Identidad | `data/local.db` | Usuarios, roles, permisos, opciones, media y automatizaciones. |
+| Workspaces | `data/workspaces.db` | Workspaces, membresías, actores, invitaciones, sesiones, mensajes, operaciones, auditoría y el índice del workspace. |
+| Knowledge | `data/knowledge.db` | Catálogo de áreas, referencias globales, relaciones de procedencia y el índice global. |
+
+En local son tres archivos bajo `backend/data/`, ignorados por Git. En
+producción son recursos Turso separados, con credenciales propias.
+
+El Markdown canónico **no** está en la base: vive en repositorios Git, uno
+por workspace y otro para Knowledge. La base guarda referencias, metadatos,
+auditoría e índices derivados.
 
 ## Sesiones y drivers
 
@@ -26,25 +44,42 @@ sources:
 
 El driver activo se elige por `core/config/settings.py`, donde
 `DB_DRIVER = "turso"` y `TURSO_DB_PATH = BASE_DIR / "data" / "local.db"`.
-El bundle heredado describía PostgreSQL; **el backend actual corre sobre
-Turso/SQLite embebido**.
+**El backend corre sobre Turso/SQLite embebido.**
 
-`get_async_db` provee la sesión y el repository la recibe por inyección. Existe
-metadata declarativa compartida y un registro de modelos importado por
-`main.py` mediante `core/database/models_registry.py`, que descubre
-`models.py` de forma recursiva bajo `src/modules/` y registra los modelos de
-los addons.
+Cada almacén tiene su sesión y su engine:
+
+| Dependencia | Almacén |
+|---|---|
+| `get_async_db` | Identidad |
+| `get_async_workspaces_db` | Workspaces |
+| `get_async_knowledge_db` | Knowledge |
 
 ## Modelos base
 
-`BasicBaseAsync` aporta a las entidades principales `id`, `uid`, timestamps,
-`deleted_at` e `is_deleted`, además de operaciones comunes y helpers de RLS.
-`RelationBaseAsync` se usa para pivotes y tablas de metadata sin los campos de
-entidad principal.
+`core/database/drivers/postgres/base.py` define tres registries declarativos
+independientes y una mezcla de CRUD compartida:
+
+| Clase | Registry | Uso |
+|---|---|---|
+| `VanillaBaseAsync` | `VanillaBaseAsync.metadata` | Identidad. |
+| `WorkspacesBasicBaseAsync` | `WorkspacesBaseAsync.metadata` | Workspaces. |
+| `KnowledgeBasicBaseAsync` | `KnowledgeBaseAsync.metadata` | Knowledge. |
+
+`EntityCRUDMixin` aporta a las tres las columnas `id`, `uid`, timestamps,
+`deleted_at` e `is_deleted`, y las operaciones de lectura y escritura. La
+semántica es la misma en los tres almacenes: el borrado es lógico y se marca
+`is_deleted`.
+
+## Registro de modelos
+
+`core/database/models_registry.py` descubre `models.py` de forma recursiva
+bajo `src/modules/`, de modo que los modelos de un submódulo anidado se
+registran sin intervención manual. Cada modelo pertenece a un registry: la
+pertenencia la decide la clase base de la que hereda.
 
 ## Tablas registradas
 
-El codebase define **15 tablas**:
+**Identidad — 15 tablas**, cubiertas por una única migración versionada:
 
 | Tabla | Modelo | Base |
 |---|---|---|
@@ -64,8 +99,12 @@ El codebase define **15 tablas**:
 | `automation_event_claims` | addon | claims de eventos |
 | `automation_node_executions` | addon | ejecución por nodo |
 
-El bundle heredado declaraba **49 tablas**; esa cifra no correspondía ni al
-baseline (23 tablas) ni a `bah-ia` (15).
+**Workspaces — 10 tablas**: `workspaces`, `workspace_memberships`,
+`actor_profiles`, `invitations`, `chat_sessions`, `messages`, `operations`,
+`audit_events`, `document_refs` y `embeddings`.
+
+**Knowledge — 4 tablas**: `knowledge_areas`, `knowledge_document_refs`,
+`knowledge_relations` y `knowledge_embeddings`.
 
 ## Convenciones de retorno
 
@@ -75,12 +114,17 @@ cuando corresponde; los controllers convierten esos errores a HTTP/HTML.
 
 ## Migraciones
 
-Alembic vive en `core/migrations/`. Existe **una sola** migración versionada:
+Cada almacén tiene su propio entorno de Alembic porque una cadena de
+revisiones se aplica a una sola base:
 
-- `versions/1ed9077763bc_initial_schema.py`
+| Entorno | Comando | Cadena |
+|---|---|---|
+| `core/migrations/` | `alembic upgrade head` | Identidad. |
+| `core/migrations_workspaces/` | `alembic -n workspaces upgrade head` | Workspaces. |
+| `core/migrations_knowledge/` | `alembic -n knowledge upgrade head` | Knowledge. |
 
-No hay migración de taxonomías ni de los módulos financieros que mencionaba el
-bundle heredado.
+`core/database/migration_env.py` comparte la resolución de URL, el registro de
+modelos y la configuración del contexto entre los tres entornos.
 
 ## Nota sobre la regla de arquitectura
 
@@ -88,5 +132,4 @@ bundle heredado.
 directo a la base de datos desde services. **Esa invariante ya no se cumple**:
 los servicios de `permissions`, `role_permissions` y `roles` reciben la sesión
 y consultan el modelo directamente, sin repository. Ver
-[Módulos](../modules/) y [Validación](../validation.md).
-
+[Módulos](./modules/) y [Validación](./validation.md).

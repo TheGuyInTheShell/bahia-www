@@ -21,7 +21,7 @@ class OptionsController(Controller):
         name="read.option",
         action="read",
         type="endpoint",
-        description="Fetch options by context, commonly used to get main_fiat_currency.",
+        description="Fetch options by context, commonly used to read a platform-wide setting.",
     )
     async def get_options(self, context: Optional[str] = None) -> list[Option]:
         return await self.OptionsService.list_options(context)
@@ -31,7 +31,7 @@ class OptionsController(Controller):
         name="create.option",
         action="create",
         type="endpoint",
-        description="Store a new platform option (e.g., main_fiat_currency)",
+        description="Store a new platform option (e.g., a default workspace visibility)",
     )
     async def create_option(
         self, payload: CreateOption

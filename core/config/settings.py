@@ -29,6 +29,20 @@ class Settings(BaseSettings):
     DB_DRIVER: str = "turso"
     TURSO_DB_PATH: Path = BASE_DIR / "data" / "local.db"
 
+    # Knowledge Database Configuration
+    # Second, independent store: catálogo de áreas, referencias globales,
+    # relaciones y embeddings del corpus global. En local son dos archivos
+    # separados bajo backend/data (ignorados por Git); en producción son dos
+    # recursos Turso con credenciales propias.
+    KNOWLEDGE_DB_NAME: str = "knowledge"
+    KNOWLEDGE_DB_PATH: Path = BASE_DIR / "data" / "knowledge.db"
+
+    # Workspace Database Configuration
+    # Workspaces, membresías, actores contextuales, invitaciones, sesiones,
+    # mensajes, auditoría, referencias documentales e índice del workspace.
+    WORKSPACES_DB_NAME: str = "workspaces"
+    WORKSPACES_DB_PATH: Path = BASE_DIR / "data" / "workspaces.db"
+
     # Application Mode
     MODE: str = "PROD"
 
@@ -64,6 +78,52 @@ class Settings(BaseSettings):
 
     # Sync DSN for SQLAlchemyJobStore (psycopg2) — NOT postgresql+asyncpg://
     DATABASE_URL: str = "postgresql://postgres:example@localhost:5432/postgres"
+
+    # Límites de laMessaging. El tamaño máximo de mensaje se mide en
+    # caracteres Unicode y es configurable: el valor inicial se alinea al
+    # menor modelo conversacional configurado. El backend rechaza el exceso
+    # sin truncar ni fraccionar.
+    MESSAGE_MAX_CHARS: int = 4000
+
+    # ── Runtime de IA ──────────────────────────────────────────────────────
+    # El runtime es síncrono por petición: sin cola, sin workers y sin
+    # checkpoint durable. Todo proveedor comparte el mismo límite de
+    # intentos y de tiempo.
+    LLM_MAX_ATTEMPTS: int = 3
+    LLM_TIMEOUT_SECONDS: float = 60.0
+    OPERATION_TIMEOUT_SECONDS: float = 120.0
+
+    # Clasificación de intención (JEV).
+    JEV_API_KEY: str = ""
+    JEV_MODEL: str = ""
+    CLASSIFIER_MIN_CONFIDENCE: float = 0.6
+
+    # Síntesis de respuestas (Gemini).
+    GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-2.5-flash"
+    SYNTHESIS_MAX_TOKENS: int = 2048
+
+    # Embeddings locales multilingües.
+    EMBEDDING_MODEL_ID: str = "intfloat/multilingual-e5-small"
+    EMBEDDING_MODEL_VERSION: str = "1"
+    EMBEDDING_DIMENSIONS: int = 384
+    EMBEDDING_MAX_CHARS: int = 800
+
+    # Aprobación adicional del owner para promociones globales. Desactivada
+    # por defecto; la administra el backend.
+    KNOWLEDGE_ADMIN_APPROVAL_REQUIRED: bool = False
+    # Capacidad administrativa global de edición del corpus de Knowledge.
+    # Desactivada por defecto.
+    KNOWLEDGE_EDITOR_ENABLED: bool = False
+
+    # Rate limiting configurable. Los accesos públicos a búsqueda, mensajes
+    # y operaciones de IA se limitan por ventana.
+    RATE_LIMIT_SEARCH_REQUESTS: int = 60
+    RATE_LIMIT_SEARCH_WINDOW: int = 60
+    RATE_LIMIT_MESSAGES_REQUESTS: int = 120
+    RATE_LIMIT_MESSAGES_WINDOW: int = 60
+    RATE_LIMIT_LLM_REQUESTS: int = 30
+    RATE_LIMIT_LLM_WINDOW: int = 60
 
     # Jobstore del scheduler en SQLite local: evita pausar el event loop con
     # roundtrips síncronos al Postgres remoto en cada ciclo de APScheduler.
