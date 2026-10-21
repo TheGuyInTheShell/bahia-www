@@ -28,7 +28,9 @@ DB_TOKENS = re.compile(
     r"db\.scalar\(|db\.scalars\(|db\.get\(|db\.delete\(|db\.refresh\(|"
     r"find_one\(|find_by_colunm\(|"
     r"\.save\(db|\.update\(db|\.delete\(db|"
-    r"select\(|text\("
+    # `\b` evita que un sufijo de nombre (`context(`, `chunk_text(`) cuente
+    # como la llamada SQLAlchemy `text(`.
+    r"\bselect\(|\btext\("
 )
 
 # Shrinking allowlist of files that still violate the layering rules
