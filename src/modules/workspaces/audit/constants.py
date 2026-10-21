@@ -1,0 +1,26 @@
+"""Constantes del concepto AuditEvent."""
+
+# Tipos de evento de auditoría.
+AUDIT_WORKSPACE_CREATED = "workspace.created"
+AUDIT_WORKSPACE_UPDATED = "workspace.updated"
+AUDIT_WORKSPACE_ARCHIVED = "workspace.archived"
+AUDIT_WORKSPACE_RESTORED = "workspace.restored"
+AUDIT_MEMBERSHIP_JOINED = "membership.joined"
+AUDIT_MEMBERSHIP_UPDATED = "membership.updated"
+AUDIT_ACTOR_DEFINED = "actor.defined"
+AUDIT_ACTOR_UPDATED = "actor.updated"
+AUDIT_INVITATION_CREATED = "invitation.created"
+AUDIT_INVITATION_REDEEMED = "invitation.redeemed"
+AUDIT_INVITATION_REVOKED = "invitation.revoked"
+AUDIT_MESSAGE_SENT = "message.sent"
+AUDIT_OPERATION_STARTED = "operation.started"
+AUDIT_OPERATION_FINISHED = "operation.finished"
+AUDIT_DOCUMENT_COMMITTED = "document.committed"
+AUDIT_DOCUMENT_REJECTED = "document.rejected"
+AUDIT_KNOWLEDGE_PROMOTED = "knowledge.promoted"
+
+# Decisiones registradas.
+AUDIT_DECISION_ALLOWED = "allowed"
+AUDIT_DECISION_DENIED = "denied"
+AUDIT_DECISION_REJECTED = "rejected"
+AUDIT_DECISION_CONFLICT = "conflict"
