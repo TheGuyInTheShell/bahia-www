@@ -137,12 +137,12 @@ def _insert_statement(model):
     return insert_for_driver(model)
 
 
-@Repositories(OptionsRepository)
 class _RoleAccessSummary(Protocol):
     id: int
     name: str
 
 
+@Repositories(OptionsRepository)
 class PermissionsService(Service):
     OptionsRepository: OptionsRepository
     # ── Coalescing de Shield sync ────────────────────────────────────────────
