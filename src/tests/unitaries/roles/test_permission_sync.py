@@ -158,7 +158,7 @@ async def test_get_permission_query_excludes_deleted_permissions():
     db = SimpleNamespace(execute=execute)
 
     permission = await PermissionsService().get_permission(
-        "inventory.dashboard.write",
+        "workspace.document.write",
         "InventoryWidgetsPartial",
         "write",
         "partial",
