@@ -1,11 +1,11 @@
 ---
 type: Catalog
 title: Módulos de aplicación
-description: Catálogo de los 7 módulos que existen en src/modules/ de bah-ia, con su frontera de persistencia y su estado de ejecución.
+description: Catálogo de los módulos que existen en src/modules/ de bah-ia, con su frontera de persistencia y su estado de ejecución.
 resource: src/modules/
 tags: [modules, catalog, backend]
 status: stable
-generated: { by: cline/cline, at: 2026-10-20T00:00:00Z }
+generated: { by: cline/cline, at: 2026-10-21T00:00:00Z }
 sources:
   - id: modules-tree
     resource: src/modules/
@@ -15,9 +15,9 @@ sources:
 
 # Módulos de aplicación
 
-`src/modules/` contiene **7 módulos**. El baseline `finance-frontiers-app@c4d47a2`
-tenía 8; la diferencia es `banks`, que no fue portado. El detalle del delta está
-en [Migración y delta](../migration.md).
+`src/modules/` contiene módulos de identidad y de producto. Cada módulo
+con varios conceptos anidables se divide en submódulos, uno por concepto,
+con sus `models.py`, `schemas.py`, `repository.py` y `services.py`.
 
 ## Identidad y administración
 
@@ -29,20 +29,12 @@ en [Migración y delta](../migration.md).
 - [Options](./options.md) - opciones key-value de plataforma. **Implementado.**
 - [Media](./media.md) - recursos multimedia y almacenamiento. **Implementado.**
 
-## Módulos ausentes
+## Producto
 
-El baseline `finance-frontiers-app@c4d47a2` tenía **8** módulos en
-`src/modules/`. En `bah-ia` hay **7**. El único módulo del baseline que no fue
-portado es `banks`:
-
-| Módulo | Baseline `c4d47a2` | Estado en `bah-ia` |
-|---|---|---|
-| `banks` | presente | **Ausente** — sin módulo, sin API, sin dominio bancario |
-
-Ningún otro módulo se perdió. El baseline **no** tenía módulos `images`,
-`binance`, `values` ni `persons`: esas carpetas del bundle documentado
-originalmente no existían ni en el baseline ni en `bah-ia`, por lo que sus
-fichas se retiraron en lugar de marcarse como ausentes.
+- [Workspaces](./workspaces.md) - workspaces, membresías, actores contextuales, invitaciones, sesiones, mensajes, operaciones, auditoría y documentos. **Implementado.**
+- [Knowledge](./knowledge.md) - áreas, corpus global, procedencia y promoción. **Implementado.**
+- [Documents](./documents.md) - corpus canónico en Git: lectura, propuesta, edición, fusión e índice. **Implementado.**
+- [AI](./ai.md) - runtime de operaciones: clasificación, herramientas, síntesis y embeddings. **Implementado.**
 
 ## Frontera de persistencia por módulo
 
@@ -71,10 +63,17 @@ Las operaciones que cruzan módulos viven en [`src/domain`](../domain/).
 
 ## Submódulos
 
-Dos módulos tienen subcarpetas especializadas:
+Cada módulo de producto con varios conceptos se divide en submódulos, uno por
+concepto, con su propio `models.py`, `schemas.py`, `repository.py` y
+`services.py`:
 
-- `users/meta/`: `models.py`, `schemas.py`, `repository.py`, `services.py` — metadata
-  configurable por usuario (`meta_users`).
-- `permissions/meta/`: `models.py`, `schemas.py`, `services.py` — metadata EAV de
-  permisos (`meta_permissions`).
+| Módulo | Submódulos |
+|---|---|
+| `workspaces` | `workspace`, `membership`, `actor`, `invitation`, `session`, `message`, `operation`, `audit`, `document`, `embedding`, `search`, `recovery`, `authorization` |
+| `knowledge` | `area`, `document`, `relation`, `embedding`, `promotion` |
+| `documents` | `git`, `search`, `proposal`, `edit`, `index` |
+| `ai` | `providers`, `commands`, `classifier`, `synthesis`, `embedding`, `tools`, `graph` |
 
+Los submódulos que tienen metadata propia también tienen `exceptions.py` y
+`constants.py`. El padre guarda lo transversal: capacidades, códec de cursores,
+errores base y el service de autorización.

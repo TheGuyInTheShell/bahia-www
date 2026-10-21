@@ -1,0 +1,78 @@
+---
+type: Application Module
+title: Knowledge
+description: Áreas de conocimiento, corpus global, procedencia entre documentos y promoción desde el workspace.
+resource: src/modules/knowledge/
+tags: [module, knowledge, promotion, provenance]
+status: stable
+generated: { by: cline/cline, at: 2026-10-21T00:00:00Z }
+sources:
+  - id: knowledge-module
+    resource: src/modules/knowledge/
+    title: Módulo knowledge de bah-ia
+    author: human:elies
+---
+
+# Knowledge
+
+Base de Knowledge: catálogo de áreas, referencias del corpus global,
+relaciones de procedencia y el índice global. Es un almacén independiente con
+credenciales y sesión propias.
+
+## Conceptos
+
+| Submódulo | Concepto | Qué resuelve |
+|---|---|---|
+| `area` | `KnowledgeArea` | Área semántica con su `index.md`, que define el alcance. Solo la administración del backend crea o edita áreas. |
+| `document` | `KnowledgeDocumentRef` | Referencia a un documento Markdown del corpus global. |
+| `relation` | `KnowledgeRelation` | Procedencia y derivación entre documentos. Referencia el historial de Git, no lo sustituye. |
+| `embedding` | `KnowledgeEmbedding` | Vector de un fragmento indexado del corpus global. |
+| `promotion` | — | Propuesta y confirmación de promociones desde un workspace. |
+
+## Áreas
+
+Cada área tiene un `index.md` con frontmatter OKF que declara su alcance: el
+backend compara la propuesta con esa descripción y rechaza la promoción si no
+hay correlación. La categoría `shared` es transversal y no es un respaldo
+genérico.
+
+Las categorías del corpus global son `reports`, `jobs`, `artifacts` y
+`decisions`.
+
+## Promoción
+
+La promoción es una decisión del **owner** del workspace:
+
+1. El owner propone un documento de su workspace para un área de destino.
+2. El backend valida esquema OKF, correspondencia con el `index.md` del área,
+   procedencia y duplicados.
+3. Se muestra la propuesta con su diff y los duplicados detectados. Un
+   duplicado **no** bloquea: el owner decide si la propuesta aporta algo nuevo.
+4. Al confirmarla se crea un commit **separado** en el repositorio global y
+   una relación que conserva el workspace, el documento y el commit de origen.
+
+El repositorio del workspace no se toca: conserva su propio historial.
+
+## Aprobación y capacidad administrativa
+
+Dos reglas de configuración, ambas desactivadas por defecto:
+
+- **aprobación adicional del owner**: una segunda confirmación además de la
+  del owner del workspace;
+- **capacidad `knowledge_editor`**: edición directa del corpus global. La
+  administra el backend, está separada de los roles de workspace y no se
+  deduce de ningún rol.
+
+## API
+
+`/api/v1/knowledge` expone el catálogo de áreas, sus índices y las
+referencias del corpus global con su procedencia.
+
+## Persistencia
+
+| Tabla | Concepto |
+|---|---|
+| `knowledge_areas` | `KnowledgeArea` |
+| `knowledge_document_refs` | `KnowledgeDocumentRef` |
+| `knowledge_relations` | `KnowledgeRelation` |
+| `knowledge_embeddings` | `KnowledgeEmbedding` |

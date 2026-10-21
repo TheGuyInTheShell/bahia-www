@@ -1,0 +1,94 @@
+---
+type: Application Module
+title: AI
+description: Runtime de operaciones sobre LangGraph: clasificación de intención, herramientas allowlisted, síntesis y embeddings.
+resource: src/modules/ai/
+tags: [module, ai, langgraph, providers, tools]
+status: stable
+generated: { by: cline/cline, at: 2026-10-21T00:00:00Z }
+sources:
+  - id: ai-module
+    resource: src/modules/ai/
+    title: Módulo ai de bah-ia
+    author: human:elies
+---
+
+# AI
+
+Runtime de operaciones. El grafo dirige la secuencia de una petición y las
+decisiones de autorización, ruta, límite y commit son deterministas: viven en
+el código, no en el prompt.
+
+## Conceptos
+
+| Submódulo | Qué resuelve |
+|---|---|
+| `providers` | Contratos `ClassifierProvider`, `SynthesisProvider` y `EmbeddingProvider`, y la política de reintentos. |
+| `commands` | Resolución de la intención: comandos explícitos, clasificación y aclaración. |
+| `classifier` | Clasificación de intención con JEV. |
+| `synthesis` | Síntesis de respuestas con Gemini. |
+| `embedding` | Embeddings locales multilingües. |
+| `tools` | Herramientas allowlisted y su alcance. |
+| `graph` | Runtime de operaciones sobre LangGraph. |
+
+## Precedencia de la intención
+
+1. Un comando explícito `$[...]` del contrato **prevalece**: no se pregunta
+   al modelo.
+2. Sin marcador, decide el clasificador.
+3. La confianza baja o la ambigüedad **detienen** la ejecución y piden una
+   elección.
+
+El regex es un respaldo y solo actúa cuando el clasificador no está
+disponible. Si el clasificador falla por otra razón, la operación falla de
+forma explícita: no se degrada a una interpretación silenciosa.
+
+Comandos del contrato: `conversation`, `search`, `search:one`, `workspace`,
+`find`, `commit` y `actor:<id>`.
+
+## Herramientas
+
+La lista de herramientas se declara por operación y no se amplía en runtime.
+Los argumentos se validan en código antes de invocar el handler:
+
+- un argumento fuera de la herramienta se descarta;
+- los argumentos que el modelo no decide —usuario, Actor, destinatario,
+  ámbito— se descartan siempre;
+- una ruta absoluta, con `..` o con symlink externo se rechaza antes de
+  tocar el filesystem.
+
+El modelo nunca fija el remitente, el destinatario ni los permisos: esos
+valores vienen del contexto autenticado.
+
+## Proveedores
+
+Los adapters están detrás de interfaces propias y se sustituyen sin cambiar el
+contrato del flujo.
+
+| Regla | Comportamiento |
+|---|---|
+| Intentos | **Tres como máximo**, incluido el primero. |
+| Reintento | Solo ante errores transitorios y peticiones idempotentes. |
+| Tiempo | Presupuesto de tiempo por operación y por llamada. |
+| Salida inválida | Error explícito: nunca se reinterpreta. |
+| Proveedor ausente | Fallo o borrador. **No hay fallback automático.** |
+
+## Prompts e idioma
+
+Todo prompt de sistema está en inglés. El idioma de la respuesta es el de la
+persona y se pide explícitamente en la instrucción.
+
+## Runtime
+
+El grafo es síncrono por petición: sin cola, sin workers, sin checkpoint
+durable y sin reanudación después de un reinicio. Cada operación tiene un
+presupuesto de tiempo y de pasos, y el estado que se conserva es el
+necesario para la auditoría: nunca el razonamiento del modelo.
+
+## Dependencias
+
+| Paquete | Uso |
+|---|---|
+| `langgraph` | Runtime del grafo de operaciones. |
+| `google-genai` | Síntesis con Gemini. |
+| `typesafe-sdk` | Clasificación con JEV. |
