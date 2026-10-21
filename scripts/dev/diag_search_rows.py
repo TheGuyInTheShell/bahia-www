@@ -6,7 +6,7 @@ usuario 1 e imprime el código/resultado de cada intento.
 import asyncio
 import sys
 
-sys.path.insert(0, r"C:\Users\elies\OneDrive\Documents\Projects\finance-frontiers-app")
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from core.database.drivers.postgres.async_connection import init_async_engine
 

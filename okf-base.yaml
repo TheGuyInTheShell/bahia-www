@@ -1,6 +1,6 @@
 okf_version: "0.1"
 base:
-  name: finance-frontiers-app
+  name: bah-ia
   roots:
     - path: docs/okf
   reserved_files:
