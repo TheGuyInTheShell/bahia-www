@@ -87,6 +87,42 @@ src/modules/<name>/
 └── meta/              # opcional: submódulo con models/schemas/repository/services propios
 ```
 
+## Submódulos por concepto
+
+Cuando un módulo representa un modelo de datos con **varios conceptos anidables** —cada uno con su propio ciclo de vida, sus propias reglas y sus propias columnas— **no amontones los modelos ni los services en un único `models.py` / `services.py`**. Divide el módulo en submódulos, uno por concepto, y anídalos:
+
+```
+src/modules/<name>/
+├── __init__.py
+├── capabilities.py     # opcional: capacidades y reglas compartidas del dominio
+├── constants.py       # opcional: constantes compartidas del dominio
+├── exceptions.py      # errores base compartidos por los submódulos
+├── <concepto_a>/
+│   ├── __init__.py
+│   ├── models.py
+│   ├── schemas.py
+│   ├── repository.py
+│   ├── services.py
+│   ├── exceptions.py
+│   └── constants.py   # opcional: estados propios del concepto
+├── <concepto_b>/
+│   └── ...
+└── <cross_cutting>/   # opcional: servicio transversal (p. ej. authorization)
+    ├── __init__.py
+    ├── schemas.py
+    └── services.py
+```
+
+Reglas:
+
+- **Un concepto por submódulo.** Cada submódulo tiene sus `models.py`, `schemas.py`, `repository.py` y `services.py` con el mismo nombre de concepto. Un `models.py` con diez modelos o un `services.py` con seis servicios es el smell que dispara la división.
+- **Cada submódulo se registra solo.** `core/database/models_registry.py` descubre `models.py` de forma recursiva bajo `src/modules/`, así que un modelo anidado se registra en su metadata sin tocar el registro. El submódulo importa sus modelos y constantes directamente; no hay `models.py` agregador en el padre.
+- **El padre guarda lo transversal, no lo conceptual.** Capacidades, cursor codec, errores base y el servicio de autorización viven en el módulo padre o en un submódulo `cross_cutting`; los modelos y services de un concepto no.
+- **Las reglas de capas no cambian dentro del submódulo.** `Controller → Service → Repository` sigue valiendo: el submódulo no accede a la base de datos fuera de su `repository.py` y devuelve schemas Pydantic, nunca modelos ORM.
+- **Los imports usan rutas relativas al paquete.** `from ..exceptions import ...` para lo que vive en el padre; `from .models import ...` para lo propio.
+- **Nombra las clases por concepto, no por archivo.** `Workspace`, `WorkspaceMembership`, `ActorProfile`… El nombre de la tabla es plural o snake_case del concepto; el de la clase, en singular y en CamelCase.
+- **Documenta el submódulo en `docs/okf/`** con su propia ficha si tiene superficie propia (API, reglas o estados).
+
 ## Shield conventions
 
 - `@Shield.register(context="...")` en la clase controller (API, Template, Partial).
