@@ -43,6 +43,18 @@ class Settings(BaseSettings):
     WORKSPACES_DB_NAME: str = "workspaces"
     WORKSPACES_DB_PATH: Path = BASE_DIR / "data" / "workspaces.db"
 
+    # Corpus canónico en Git. Cada workspace tiene su repositorio y el
+    # corpus global de Knowledge tiene el suyo. La raíz es la única zona
+    # desde la que se puede leer: el localizador rechaza cualquier ruta
+    # que no cuelgue de aquí.
+    WORKSPACE_REPOS_ROOT: Path = BASE_DIR / "data" / "repos"
+    KNOWLEDGE_REPO_REF: str = "knowledge"
+
+    # Panel de administración: número máximo de filas por página y tamaño
+    # máximo de un fragmento Markdown que se devuelve en la vista previa.
+    ADMIN_PAGE_SIZE: int = 25
+    ADMIN_PREVIEW_MAX_CHARS: int = 20000
+
     # Application Mode
     MODE: str = "PROD"
 

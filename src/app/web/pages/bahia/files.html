@@ -1,0 +1,114 @@
+{% extends "layouts/bahia.html" %}
+
+{% block content %}
+<div class="mb-4">
+  <h1 class="text-xl font-black tracking-tight">
+    {{ t('bahia.title.files', 'Archivos', area='page') }}
+  </h1>
+  <p class="text-sm text-base-content/60">
+    {{ t('bahia.subtitle.files', 'El corpus canónico, en solo lectura', area='page') }}
+  </p>
+</div>
+
+<form method="get" action="/bahia/files" class="mb-4 flex flex-wrap items-end gap-3">
+  <label class="form-control w-64">
+    <span class="label-text text-xs mb-1">{{ t('bahia.filter.scope', 'Ámbito', area='page') }}</span>
+    <select name="workspace_id" class="select select-bordered select-sm">
+      <option value="" {% if not selected_workspace %}selected{% endif %}>
+        {{ t('bahia.scope.knowledge', 'Knowledge global', area='page') }}
+      </option>
+      {% for workspace in workspaces %}
+      <option value="{{ workspace.id }}" {% if selected_workspace == workspace.id %}selected{% endif %}>
+        {{ workspace.title }}
+      </option>
+      {% endfor %}
+    </select>
+  </label>
+  <button type="submit" class="btn btn-sm">
+    <i data-lucide="folder-open" class="size-4"></i>
+    {{ t('bahia.action.open', 'Abrir', area='page') }}
+  </button>
+</form>
+
+<div class="grid lg:grid-cols-3 gap-4">
+  <section class="card bg-base-100 border border-base-300 shadow-sm">
+    <div class="card-body p-4">
+      <h2 class="card-title text-sm">
+        <i data-lucide="folder-tree" class="size-4"></i>
+        {{ t('bahia.section.documents', 'Documentos', area='page') }}
+      </h2>
+
+      {% if entries %}
+      <ul class="menu p-0 gap-0.5 w-full">
+        {% for entry in entries %}
+        <li>
+          <a href="/bahia/files?workspace_id={{ selected_workspace or '' }}&path={{ entry.path }}"
+            class="flex items-center gap-2 {% if selected_path == entry.path %}menu-active{% endif %}">
+            <i data-lucide="file-text" class="size-4 shrink-0"></i>
+            <span class="truncate text-sm">{{ entry.path }}</span>
+          </a>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="text-sm text-base-content/50 py-8 text-center">
+        {{ t('bahia.empty.files', 'Este repositorio no tiene documentos', area='page') }}
+      </p>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="card bg-base-100 border border-base-300 shadow-sm lg:col-span-2">
+    <div class="card-body p-4">
+      {% if content %}
+      <div class="flex items-center justify-between gap-3">
+        <h2 class="card-title text-sm">
+          <i data-lucide="file-text" class="size-4"></i>
+          {{ content.path }}
+        </h2>
+        <span class="badge badge-sm badge-ghost font-mono">{{ content.commit[:8] }}</span>
+      </div>
+
+      <pre class="bg-base-200/60 rounded-xl p-4 text-xs overflow-auto max-h-[28rem] whitespace-pre-wrap break-words"><code>{{ content.content }}</code></pre>
+
+      {% if content.truncated %}
+      <p class="text-xs text-warning">
+        {{ t('bahia.note.truncated', 'Vista previa truncada', area='page') }}
+      </p>
+      {% endif %}
+      {% else %}
+      <h2 class="card-title text-sm">
+        <i data-lucide="file-text" class="size-4"></i>
+        {{ t('bahia.section.preview', 'Vista previa', area='page') }}
+      </h2>
+      <p class="text-sm text-base-content/50 py-12 text-center">
+        {{ t('bahia.empty.preview', 'Elige un documento para verlo', area='page') }}
+      </p>
+      {% endif %}
+    </div>
+  </section>
+</div>
+
+{% if history and history.entries %}
+<section class="card bg-base-100 border border-base-300 shadow-sm mt-4">
+  <div class="card-body p-4">
+    <h2 class="card-title text-sm">
+      <i data-lucide="history" class="size-4"></i>
+      {{ t('bahia.section.history', 'Revisiones', area='page') }}
+    </h2>
+    <ul class="divide-y divide-base-200">
+      {% for entry in history.entries %}
+      <li class="py-2 flex items-center gap-3">
+        <span class="font-mono text-xs text-primary w-20 shrink-0">{{ entry.short_commit }}</span>
+        <span class="text-sm flex-1 truncate">{{ entry.message }}</span>
+        <span class="text-xs text-base-content/50 shrink-0">{{ entry.author }}</span>
+        <span class="text-xs text-base-content/50 shrink-0">
+          {{ entry.date.strftime('%Y-%m-%d %H:%M') if entry.date else '—' }}
+        </span>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

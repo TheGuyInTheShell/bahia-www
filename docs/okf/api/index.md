@@ -32,10 +32,11 @@ método, `Shield.need`, schemas de entrada/salida y services inyectados.
 | `/users` | `UsersController` | 15 | OK |
 | `/workspaces` | `WorkspacesController` | 26 | OK |
 | `/invitations` | `InvitationsController` | 1 | OK |
+| `/bahia` | `BahiaController` | 8 | OK |
 | `/operations` | `OperationsController` | 1 | OK |
 | `/knowledge` | `KnowledgeController` | 4 | OK |
 
-**Total: 12 controllers, 69 rutas.** El addon `automations` añade 25 rutas más
+**Total: 13 controllers, 77 rutas.** El addon `automations` añade 25 rutas más
 bajo `/api/v1/automations`.
 
 ## Superficies de Workspaces
@@ -98,6 +99,26 @@ tasa, `503` proveedor no disponible, `504` timeout.
 
 Búsqueda, mensajes y operaciones de IA tienen límite de tasa configurable por
 el servidor.
+
+## Superficie de bahía
+
+`/api/v1/bahia` es la superficie de solo lectura de la app bahía. Reúne
+información de la base de identidad y de la base de Workspaces, y de los
+repositorios del corpus.
+
+| Ruta | Devuelve |
+|---|---|
+| `GET /overview` | Cifras de la plataforma. |
+| `GET /workspaces` | Workspaces con miembros y sesiones activas. |
+| `GET /sessions` | Sesiones abiertas con su Actor y su usuario. |
+| `GET /commands` | Log de comandos entrantes, filtrable y paginado. |
+| `GET /files` | Documentos Markdown del corpus. |
+| `GET /files/content` | Vista previa de un documento. |
+| `GET /files/history` | Revisiones de un documento. |
+| `GET /files/diff` | Diff entre dos revisiones. |
+
+Todas exigen el permiso `bahia.read` y ninguna muta datos: `POST`, `PUT` y
+`DELETE` sobre estas rutas responden 405.
 
 
 ## Contratos por controller

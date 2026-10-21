@@ -67,6 +67,71 @@ class OptionsChildren:
     )
 
 
+class BahiaChildren:
+    """Vistas de la app bahía.
+
+    El acceso lo resuelve el RBAC: un rol con el permiso ``bahia.read``
+    ve la app entera, y un rol sin él no la ve. No hay una vista por
+    rol: los roles ya se manejan.
+    """
+
+    overview = Shield.can(
+        "bahia.overview",
+        "read",
+        "ui",
+        description="Resumen de la plataforma",
+        meta=[
+            ("icon", "layout-dashboard"),
+            ("route", "/bahia"),
+            ("name", "Resumen"),
+        ],
+    )
+    workspaces = Shield.can(
+        "bahia.workspaces",
+        "read",
+        "ui",
+        description="Workspaces y su actividad",
+        meta=[
+            ("icon", "layers"),
+            ("route", "/bahia/workspaces"),
+            ("name", "Workspaces"),
+        ],
+    )
+    commands = Shield.can(
+        "bahia.commands",
+        "read",
+        "ui",
+        description="Log de comandos entrantes",
+        meta=[
+            ("icon", "terminal"),
+            ("route", "/bahia/commands"),
+            ("name", "Comandos"),
+        ],
+    )
+    users = Shield.can(
+        "bahia.users",
+        "read",
+        "ui",
+        description="Usuarios y su Actor activo",
+        meta=[
+            ("icon", "users"),
+            ("route", "/bahia/users"),
+            ("name", "Usuarios"),
+        ],
+    )
+    files = Shield.can(
+        "bahia.files",
+        "read",
+        "ui",
+        description="Explorador del corpus",
+        meta=[
+            ("icon", "folder-tree"),
+            ("route", "/bahia/files"),
+            ("name", "Archivos"),
+        ],
+    )
+
+
 # ---------------------------------------------------------------------------
 # Árbol raíz del menú de la aplicación
 # ---------------------------------------------------------------------------
@@ -98,6 +163,19 @@ class MenuShields(ShieldGroup):
             ("name", "Inicio"),
         ],
     )
+
+    bahia = Shield.can(
+        "bahia",
+        "read",
+        "ui",
+        description="Espacios de trabajo, comandos, usuarios y corpus",
+        meta=[
+            ("icon", "layers"),
+            ("route", "/bahia"),
+            ("name", "Bahía"),
+            ("summary", "Workspaces, comandos, usuarios y archivos"),
+        ],
+    ).children(BahiaChildren)
 
     settings = Shield.can(
         "settings",

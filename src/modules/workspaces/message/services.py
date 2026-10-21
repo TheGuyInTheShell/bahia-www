@@ -22,6 +22,7 @@ from core.lib.register.service import Service
 from ...ai.providers.contracts import resolve_language
 from ..actor.repository import ActorRepository
 from ..authorization.services import AuthorizationService
+from ..command.services import CommandLogService
 from ..cursor import decode_cursor, encode_cursor
 from ..events import EVENT_MESSAGE_CREATED, publish_workspace_event
 from ..exceptions import CapabilityDeniedError
@@ -35,7 +36,7 @@ from .schemas import MessageCreate, MessagePage, MessageRead
 
 
 @Repositories(MessageRepository, SessionRepository, ActorRepository, OperationRepository)
-@Services(AuthorizationService, SessionService, OperationService)
+@Services(AuthorizationService, SessionService, OperationService, CommandLogService)
 class MessageService(Service):
     MessageRepository: MessageRepository
     SessionRepository: SessionRepository
@@ -44,6 +45,7 @@ class MessageService(Service):
     AuthorizationService: AuthorizationService
     SessionService: SessionService
     OperationService: OperationService
+    CommandLogService: CommandLogService
 
     @injectable
     @handle_service_errors
@@ -143,6 +145,16 @@ class MessageService(Service):
                 "session_id": message.session_id,
                 "message": message.model_dump(mode="json"),
             },
+        )
+
+        await self.CommandLogService.record_ingress(
+            user_id=user_id,
+            instruction=payload.text,
+            workspace_id=workspace_id,
+            session_id=message.session_id,
+            actor_profile_id=message.sender_actor_id,
+            language=message.language,
+            db=db,
         )
 
         if operation is not None:

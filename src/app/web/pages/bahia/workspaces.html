@@ -1,0 +1,85 @@
+{% extends "layouts/bahia.html" %}
+
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+  <div>
+    <h1 class="text-xl font-black tracking-tight">
+      {{ t('bahia.title.workspaces', 'Workspaces', area='page') }}
+    </h1>
+    <p class="text-sm text-base-content/60">
+      {{ t('bahia.subtitle.workspaces', 'Cuánta gente participa en cada uno', area='page') }}
+    </p>
+  </div>
+
+  <div class="join">
+    <a href="/bahia/workspaces?archived=1"
+      class="btn btn-sm join-item {% if include_archived %}btn-primary{% else %}btn-ghost{% endif %}">
+      {{ t('bahia.filter.all', 'Todos', area='page') }}
+    </a>
+    <a href="/bahia/workspaces?archived=0"
+      class="btn btn-sm join-item {% if not include_archived %}btn-primary{% else %}btn-ghost{% endif %}">
+      {{ t('bahia.filter.active', 'Solo activos', area='page') }}
+    </a>
+  </div>
+</div>
+
+<section class="card bg-base-100 border border-base-300 shadow-sm">
+  <div class="card-body p-0">
+    {% if workspaces %}
+    <div class="overflow-x-auto">
+      <table class="table">
+        <thead>
+          <tr>
+            <th class="text-xs">{{ t('bahia.column.workspace', 'Workspace', area='page') }}</th>
+            <th class="text-xs">{{ t('bahia.column.visibility', 'Visibilidad', area='page') }}</th>
+            <th class="text-xs">{{ t('bahia.column.access', 'Acceso', area='page') }}</th>
+            <th class="text-xs text-right">{{ t('bahia.column.members', 'Miembros', area='page') }}</th>
+            <th class="text-xs text-right">{{ t('bahia.column.sessions', 'Sesiones', area='page') }}</th>
+            <th class="text-xs">{{ t('bahia.column.status', 'Estado', area='page') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for workspace in workspaces %}
+          <tr class="hover:bg-base-200/40 transition-colors">
+            <td>
+              <span class="font-semibold">{{ workspace.title }}</span>
+              <span class="block text-xs text-base-content/50">{{ workspace.slug }}</span>
+            </td>
+            <td>
+              <span class="badge badge-sm badge-ghost">
+                <i data-lucide="{% if workspace.visibility == 'public' %}globe{% else %}lock{% endif %}"
+                  class="size-3"></i>
+                {{ workspace.visibility }}
+              </span>
+            </td>
+            <td class="text-sm text-base-content/70">{{ workspace.access_mode }}</td>
+            <td class="text-right">
+              <span class="font-mono font-semibold">{{ workspace.member_count }}</span>
+            </td>
+            <td class="text-right">
+              <span class="font-mono {% if workspace.session_count %}text-success{% else %}text-base-content/40{% endif %}">
+                {{ workspace.session_count }}
+              </span>
+            </td>
+            <td>
+              <span class="badge badge-sm {% if workspace.status == 'archived' %}badge-warning{% else %}badge-success{% endif %}">
+                {{ workspace.status }}
+              </span>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="text-sm text-base-content/50 py-12 text-center">
+      {{ t('bahia.empty.workspaces', 'Todavía no hay workspaces', area='page') }}
+    </p>
+    {% endif %}
+  </div>
+</section>
+
+<p class="mt-3 text-xs text-base-content/50">
+  {{ t('bahia.note.total', 'Total', area='page') }}: {{ total }}
+</p>
+{% endblock %}

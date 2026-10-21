@@ -1,3 +1,5 @@
+from typing import Sequence
+
 from fastapi import Request
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -251,6 +253,19 @@ class UsersService(Service):
         return None, None
 
     # ── Admin methods ──
+
+    @injectable
+    @handle_service_errors
+    async def get_by_ids(
+        self,
+        user_ids: Sequence[int],
+        db: AsyncSession = Depends(get_async_db),
+    ) -> ServiceResult[list[UserSchema]]:
+        """
+        Obtiene varios usuarios por su identificador en una sola consulta.
+        """
+        users = await self.UsersRepository.get_by_ids(user_ids, db=db)
+        return users, None
 
     @injectable
     @handle_service_errors

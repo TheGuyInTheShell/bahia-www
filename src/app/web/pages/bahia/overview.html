@@ -1,0 +1,165 @@
+{% extends "layouts/bahia.html" %}
+
+{% block content %}
+{% set stats = [
+  (overview.workspaces, 'layers', t('bahia.stat.workspaces', 'Workspaces', area='page')),
+  (overview.active_sessions, 'messages-square', t('bahia.stat.sessions', 'Sesiones activas', area='page')),
+  (overview.users_with_actors, 'users', t('bahia.stat.users', 'Usuarios con Actor', area='page')),
+  (overview.commands, 'terminal', t('bahia.stat.commands', 'Comandos', area='page')),
+  (overview.documents, 'files', t('bahia.stat.documents', 'Documentos', area='page')),
+] %}
+
+<div class="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-6">
+  {% for value, icon, label in stats %}
+  <div class="card bg-base-100 border border-base-300 shadow-sm">
+    <div class="card-body p-4">
+      <div class="flex items-center gap-2 text-base-content/50">
+        <i data-lucide="{{ icon }}" class="size-4"></i>
+        <span class="text-xs uppercase tracking-wider">{{ label }}</span>
+      </div>
+      <span class="text-2xl font-black mt-1">{{ value }}</span>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="grid lg:grid-cols-2 gap-4">
+  <section class="card bg-base-100 border border-base-300 shadow-sm">
+    <div class="card-body p-4">
+      <div class="flex items-center justify-between">
+        <h2 class="card-title text-base">
+          {{ t('bahia.section.workspaces', 'Workspaces', area='page') }}
+        </h2>
+        <a href="/bahia/workspaces" class="btn btn-ghost btn-xs gap-1">
+          {{ t('bahia.action.see_all', 'Ver todos', area='page') }}
+          <i data-lucide="arrow-right" class="size-3"></i>
+        </a>
+      </div>
+
+      {% if workspaces %}
+      <div class="overflow-x-auto -mx-4 px-4">
+        <table class="table table-sm">
+          <thead>
+            <tr>
+              <th class="text-xs">{{ t('bahia.column.workspace', 'Workspace', area='page') }}</th>
+              <th class="text-xs text-right">{{ t('bahia.column.members', 'Miembros', area='page') }}</th>
+              <th class="text-xs text-right">{{ t('bahia.column.sessions', 'Sesiones', area='page') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for workspace in workspaces %}
+            <tr class="hover:bg-base-200/40 transition-colors">
+              <td>
+                <span class="font-medium">{{ workspace.title }}</span>
+                <span class="block text-xs text-base-content/50">{{ workspace.slug }}</span>
+              </td>
+              <td class="text-right font-mono">{{ workspace.member_count }}</td>
+              <td class="text-right font-mono">{{ workspace.session_count }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="text-sm text-base-content/50 py-6 text-center">
+        {{ t('bahia.empty.workspaces', 'Todavía no hay workspaces', area='page') }}
+      </p>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="card bg-base-100 border border-base-300 shadow-sm">
+    <div class="card-body p-4">
+      <div class="flex items-center justify-between">
+        <h2 class="card-title text-base">
+          {{ t('bahia.section.commands', 'Últimos comandos', area='page') }}
+        </h2>
+        <a href="/bahia/commands" class="btn btn-ghost btn-xs gap-1">
+          {{ t('bahia.action.see_all', 'Ver todos', area='page') }}
+          <i data-lucide="arrow-right" class="size-3"></i>
+        </a>
+      </div>
+
+      {% if commands %}
+      <div class="overflow-x-auto -mx-4 px-4">
+        <table class="table table-sm">
+          <thead>
+            <tr>
+              <th class="text-xs">{{ t('bahia.column.command', 'Comando', area='page') }}</th>
+              <th class="text-xs">{{ t('bahia.column.source', 'Origen', area='page') }}</th>
+              <th class="text-xs text-right">{{ t('bahia.column.status', 'Estado', area='page') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for command in commands %}
+            <tr class="hover:bg-base-200/40 transition-colors">
+              <td class="font-mono text-xs">{{ command.command or '—' }}</td>
+              <td>
+                <span class="badge badge-xs badge-ghost">{{ command.source }}</span>
+              </td>
+              <td class="text-right">
+                <span class="badge badge-xs
+                  {% if command.status == 'accepted' %}badge-success
+                  {% elif command.status == 'pending_classification' %}badge-warning
+                  {% else %}badge-error{% endif %}">
+                  {{ command.status }}
+                </span>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="text-sm text-base-content/50 py-6 text-center">
+        {{ t('bahia.empty.commands', 'Todavía no han entrado comandos', area='page') }}
+      </p>
+      {% endif %}
+    </div>
+  </section>
+</div>
+
+<section class="card bg-base-100 border border-base-300 shadow-sm mt-4">
+  <div class="card-body p-4">
+    <h2 class="card-title text-base">
+      {{ t('bahia.section.sessions', 'Sesiones abiertas', area='page') }}
+    </h2>
+
+    {% if sessions %}
+    <div class="overflow-x-auto -mx-4 px-4">
+      <table class="table table-sm">
+        <thead>
+          <tr>
+            <th class="text-xs">{{ t('bahia.column.user', 'Usuario', area='page') }}</th>
+            <th class="text-xs">{{ t('bahia.column.workspace', 'Workspace', area='page') }}</th>
+            <th class="text-xs">{{ t('bahia.column.actor', 'Actor', area='page') }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for session in sessions %}
+          <tr class="hover:bg-base-200/40 transition-colors">
+            <td>
+              <span class="font-medium">{{ session.user_full_name or session.user_username or session.user_id }}</span>
+              {% if session.user_username %}
+              <span class="block text-xs text-base-content/50">{{ session.user_username }}</span>
+              {% endif %}
+            </td>
+            <td class="text-sm">{{ session.workspace_title }}</td>
+            <td>
+              <span class="badge badge-sm badge-outline badge-primary">
+                {{ session.actor_title or '—' }}
+              </span>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="text-sm text-base-content/50 py-6 text-center">
+      {{ t('bahia.empty.sessions', 'No hay sesiones abiertas', area='page') }}
+    </p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
