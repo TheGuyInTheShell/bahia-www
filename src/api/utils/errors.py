@@ -41,6 +41,9 @@ STATUS_BY_CODE: dict[str, int] = {
     "REVISION_CONFLICT": 409,
     "MESSAGE_TOO_LARGE": 413,
     "WORKSPACE_ARCHIVED": 409,
+    # Extension domain manifests
+    "MANIFEST_NOT_FOUND": 404,
+    "UNSUPPORTED_DOMAIN": 404,
     # Proveedores y límites
     "PROVIDER_TIMEOUT": 504,
     "PROVIDER_UNAVAILABLE": 503,
