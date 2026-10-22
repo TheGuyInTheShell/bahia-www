@@ -1,7 +1,7 @@
 ---
 type: Application Module
 title: Documents
-description: Corpus canónico en Git: repositorios por workspace, lectura con procedencia, propuesta de edición, fusión de tres vías e índice.
+description: "Corpus canónico en Git: repositorios por workspace, lectura con procedencia, propuesta de edición, fusión de tres vías e índice."
 resource: src/modules/documents/
 tags: [module, git, markdown, merge, index]
 status: stable

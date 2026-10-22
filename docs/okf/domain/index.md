@@ -48,7 +48,7 @@ error.
 
 `MenuService` consulta `Permission` y `RolePermission` para saber qué permisos
 tiene el usuario, los cruza con el árbol declarado en
-[`src/app/context/menu.py`](../../src/app/context/menu.py) y con las extensiones
+[`src/app/context/menu.py`](../../../src/app/context/menu.py) y con las extensiones
 de menú de los addons (`merge_menu_extensions`), y devuelve el menú filtrado.
 Está decorado con `func_cached` e inyecta `UsersService`.
 

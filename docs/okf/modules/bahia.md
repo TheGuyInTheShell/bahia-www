@@ -1,15 +1,19 @@
 ---
 type: Application Module
 title: Bahía
-description: App de observabilidad del backend: resumen, workspaces, comandos, usuarios con su Actor activo y explorador del corpus.
+description: "App de observabilidad del backend: resumen, workspaces, comandos, usuarios con su Actor activo y explorador del corpus."
 resource: src/app/templates/bahia/
 tags: [module, bahia, observability, read-only]
 status: stable
-generated: { by: cline/cline, at: 2026-10-21T00:00:00Z }
+generated: { by: opencode/minimax-m3.1-flash-free, at: 2026-10-21T18:00:00Z }
 sources:
   - id: bahia-app
     resource: src/app/templates/bahia/
     title: App bahía de bah-ia
+    author: human:elies
+  - id: bahia-e2e
+    resource: src/tests/e2e/bahia.spec.ts
+    title: Suite E2E de la app bahía
     author: human:elies
 ---
 
@@ -71,3 +75,12 @@ declaradas resuelven y siempre dentro de la raíz del corpus.
 Un único permiso, `bahia.read`, protege las cinco vistas y los ocho
 endpoints de la API. El RBAC decide: un rol con el permiso ve la app entera
 y un rol sin él recibe 401.
+
+## Cobertura E2E
+
+`src/tests/e2e/bahia.spec.ts` recorre la app en el navegador: el cierre a
+visitantes anónimos, el rechazo por RBAC de un rol sin `bahia.read`, las cinco
+vistas con sus cifras y sus filtros, el historial de revisiones del corpus y
+la carga sin errores de consola. El entorno de la suite es aislado del de
+desarrollo: tres bases propias, corpus Git propio y datos sembrados de forma
+determinista. Ver [Pruebas y validación](../testing.md).

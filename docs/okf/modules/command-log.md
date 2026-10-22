@@ -1,7 +1,7 @@
 ---
 type: Application Module
 title: CommandLog
-description: Registro de los comandos que entran al sistema: acción, origen, usuario, workspace, sesión, estado y motivos, sin el cuerpo del mensaje.
+description: "Registro de los comandos que entran al sistema: acción, origen, usuario, workspace, sesión, estado y motivos, sin el cuerpo del mensaje."
 resource: src/modules/workspaces/command/
 tags: [module, observability, commands, audit]
 status: stable

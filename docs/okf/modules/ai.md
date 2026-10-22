@@ -1,7 +1,7 @@
 ---
 type: Application Module
 title: AI
-description: Runtime de operaciones sobre LangGraph: clasificación de intención, herramientas allowlisted, síntesis y embeddings.
+description: "Runtime de operaciones sobre LangGraph: clasificación de intención, herramientas allowlisted, síntesis y embeddings."
 resource: src/modules/ai/
 tags: [module, ai, langgraph, providers, tools]
 status: stable

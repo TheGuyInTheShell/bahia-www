@@ -28,7 +28,7 @@ identidad y la autorización según el contexto.
 
 El codebase contiene **130 llamadas** a `Shield.need`, `Shield.can` y
 `Shield.socket`. El árbol de UI se declara en
-[`src/app/context/menu.py`](../../src/app/context/menu.py) con `Shield.can(...)`,
+[`src/app/context/menu.py`](../../../src/app/context/menu.py) con `Shield.can(...)`,
 usando el contexto `ui` y metadatos de icono, ruta y nombre.
 
 `PermissionsService` escanea API, app y addons, calcula un hash de rutas y

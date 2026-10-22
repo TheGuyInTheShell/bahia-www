@@ -2,6 +2,13 @@
 
 ## 2026-10-21
 
+- **Verification**: Suite E2E de navegador sobre un entorno aislado —tres
+  bases propias, corpus Git propio y datos sembrados de forma determinista—
+  que recorre la app bahía en el navegador: cierre a visitantes anónimos,
+  rechazo por RBAC de un rol sin `bahia.read`, las cinco vistas con sus
+  cifras y sus filtros, el historial de revisiones del corpus y la carga sin
+  errores de consola. El límite global de peticiones del guard pasa a
+  configurarse por entorno para que la suite no choque con el límite de uso.
 - **Feature**: Implementada la base backend de colaboración y conocimiento
   (`001-two-chat-workspace-flow`): workspaces, membresías, actores
   contextuales, invitaciones, sesiones, mensajería dirigida, corpus

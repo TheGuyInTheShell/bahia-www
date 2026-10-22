@@ -1,7 +1,7 @@
 ---
 type: Validation
 title: Validación del estado del backend
-description: Evidencia ejecutada sobre bah-ia: arranque, recolección de tests, fallos preexistentes y pendientes operativos.
+description: "Evidencia ejecutada sobre bah-ia: arranque, recolección de tests, fallos preexistentes y pendientes operativos."
 tags: [validation, pytest, startup, evidence]
 status: stable
 generated: { by: cline/cline, at: 2026-10-21T00:00:00Z }

@@ -9,8 +9,8 @@
         "watch": "rolldown -c rolldown.config.mjs -w",
         "dev": "npm run build",
         "e2e:install": "playwright install chromium",
-        "pretest:e2e": "npm run build && uv run alembic upgrade head",
-        "test:e2e": "node --env-file=.env ./node_modules/@playwright/test/cli.js test",
+        "pretest:e2e": "npm run build",
+        "test:e2e": "node --env-file=.env.e2e ./node_modules/@playwright/test/cli.js test",
         "typecheck": "tsc --noEmit",
         "typecheck:watch": "tsc --noEmit --watch"
     },
