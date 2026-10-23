@@ -209,11 +209,12 @@ class WorkspacesController(Controller):
         self,
         request: Request,
         workspace_id: int,
+        payload: ActorProfileWrite,
         db: AsyncSession = Depends(get_async_db),
     ):
         user_id = await current_user_id(request, self.UsersService, db)
         result, error = await self.MembershipService.join_workspace(
-            workspace_id, user_id
+            workspace_id, user_id, payload
         )
         if error:
             return api_error(error, correlation_id(request))

@@ -178,3 +178,31 @@ class TestRoomAuthorization:
         emitted = socket.sio.emit.await_args.kwargs
         assert emitted["event"] == "workspace.joined"
         assert emitted["data"]["workspace_id"] == WORKSPACE_ID
+
+    @pytest.mark.asyncio
+    async def test_member_without_actor_cannot_subscribe_to_workspace_room(self):
+        from src.sockets.workspaces.socket import WorkspacesEvents
+
+        socket = WorkspacesEvents.__new__(WorkspacesEvents)
+        socket.sio = AsyncMock()
+        socket.namespace = "/workspaces"
+        socket.enter_room = AsyncMock()
+        membership_service = AsyncMock()
+        membership_service.get_membership_state.return_value = (
+            AsyncMock(actor_profile_required=True),
+            None,
+        )
+
+        with patch(
+            "src.sockets.workspaces.socket.resolve", return_value=membership_service
+        ), patch(
+            "src.sockets.workspaces.socket.get_session",
+            return_value={"id": SENDER_USER, "role": 1},
+        ):
+            result = await socket.join_workspace("sid-1", {"workspace_id": WORKSPACE_ID})
+
+        assert result is None
+        socket.enter_room.assert_not_awaited()
+        emitted = socket.sio.emit.await_args.kwargs
+        assert emitted["event"] == "socket_error"
+        assert emitted["data"]["code"] == "actor_profile_required"

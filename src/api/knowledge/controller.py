@@ -9,7 +9,7 @@ from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import get_async_db
-from core.lib.decorators import Get
+from core.lib.decorators import Get, Put
 from core.lib.decorators.services import Services
 from core.lib.register import Controller
 from core.security.shield import Shield
@@ -17,16 +17,65 @@ from core.security.shield import Shield
 from src.api.utils.auth import correlation_id, current_user_id
 from src.api.utils.errors import api_error
 from src.modules.knowledge.area.services import KnowledgeAreaService
+from src.modules.knowledge.actor.schemas import KnowledgeActorWrite
+from src.modules.knowledge.actor.services import KnowledgeActorService
 from src.modules.knowledge.document.services import KnowledgeDocumentService
 from src.modules.users.services import UsersService
 
 
 @Shield.register(context="Knowledge API")
-@Services(UsersService, KnowledgeAreaService, KnowledgeDocumentService)
+@Services(
+    UsersService,
+    KnowledgeAreaService,
+    KnowledgeDocumentService,
+    KnowledgeActorService,
+)
 class KnowledgeController(Controller):
     UsersService: UsersService
     KnowledgeAreaService: KnowledgeAreaService
     KnowledgeDocumentService: KnowledgeDocumentService
+    KnowledgeActorService: KnowledgeActorService
+
+    @Get("/actor-profile")
+    @Shield.need(
+        name="knowledge.actor.read",
+        action="read",
+        type="endpoint",
+        description="Lee el perfil global de Actor del usuario autenticado.",
+    )
+    async def get_actor_profile(
+        self,
+        request: Request,
+        db: AsyncSession = Depends(get_async_db),
+    ):
+        user_id = await current_user_id(request, self.UsersService, db)
+        result, error = await self.KnowledgeActorService.get_actor_profile(
+            user_id, db=db
+        )
+        if error:
+            return api_error(error, correlation_id(request))
+        return result
+
+    @Put("/actor-profile")
+    @Shield.need(
+        name="knowledge.actor.write",
+        action="update",
+        type="endpoint",
+        description="Crea o actualiza el perfil global de Actor del usuario autenticado.",
+    )
+    async def upsert_actor_profile(
+        self,
+        request: Request,
+        payload: KnowledgeActorWrite,
+        db: AsyncSession = Depends(get_async_db),
+    ):
+        user_id = await current_user_id(request, self.UsersService, db)
+        result, error = await self.KnowledgeActorService.upsert_actor_profile(
+            user_id, payload, db=db
+        )
+        if error:
+            return api_error(error, correlation_id(request))
+        return result
 
     @Get("/areas")
     @Shield.need(

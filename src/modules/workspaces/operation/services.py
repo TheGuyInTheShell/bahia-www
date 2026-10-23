@@ -185,11 +185,18 @@ class OperationService(Service):
     async def get_operation(
         self,
         operation_id: int,
+        user_id: int,
         db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[OperationRead]:
         operation = await self.OperationRepository.get_operation(operation_id, db=db)
         if operation is None:
             return None, OperationNotFoundError()
+        if operation.workspace_id is not None:
+            _, error = await self.AuthorizationService.resolve_capabilities(
+                operation.workspace_id, user_id, db=db
+            )
+            if error:
+                return None, error
         return operation, None
 
     @injectable
@@ -211,6 +218,12 @@ class OperationService(Service):
             return None, OperationNotFoundError()
         if operation.actor_user_id != user_id:
             return None, CapabilityDeniedError()
+        if operation.workspace_id is not None:
+            _, error = await self.AuthorizationService.resolve_capabilities(
+                operation.workspace_id, user_id, db=db
+            )
+            if error:
+                return None, error
 
         updated = await self.OperationRepository.update_operation(
             operation_id,

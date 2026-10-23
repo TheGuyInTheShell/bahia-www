@@ -19,6 +19,14 @@ from .schemas import MembershipRead
 
 
 class MembershipRepository(Repository):
+    async def commit(self, db: AsyncSession) -> None:
+        """Confirma la transacción coordinada de onboarding."""
+        await db.commit()
+
+    async def rollback(self, db: AsyncSession) -> None:
+        """Revierte la transacción coordinada de onboarding."""
+        await db.rollback()
+
     @injectable
     async def get_membership(
         self,
@@ -42,6 +50,7 @@ class MembershipRepository(Repository):
         workspace_id: int,
         user_id: int,
         capabilities: list[str],
+        auto_commit: bool = True,
         db: AsyncSession = Depends(get_async_db),
     ) -> Optional[MembershipRead]:
         existing = await self.get_membership(workspace_id, user_id, db=db)
@@ -53,7 +62,7 @@ class MembershipRepository(Repository):
             capabilities=list(capabilities),
             status=MEMBERSHIP_ACTIVE,
         )
-        await row.save(db)
+        await row.save(db, auto_commit=auto_commit)
         return self._to_schema(row)
 
     @injectable

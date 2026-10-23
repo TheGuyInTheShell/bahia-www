@@ -2,20 +2,16 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ActorProfileWrite(BaseModel):
-    """Definición contextual del Actor.
+    """Definición contextual del Actor; los requisitos de entrada son del Workspace."""
 
-    ``knowledge_description`` describe qué sabe y qué rol tiene el Actor.
-    ``entry_requirements`` describe qué se necesita para entrar. Son
-    conceptos distintos y no se fusionan.
-    """
+    model_config = ConfigDict(extra="forbid")
 
     title: str = Field(min_length=1, max_length=200)
     knowledge_description: str = Field(min_length=1)
-    entry_requirements: str = Field(min_length=1)
 
 
 class ActorProfileRead(BaseModel):

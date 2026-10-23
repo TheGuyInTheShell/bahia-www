@@ -40,7 +40,7 @@ class OperationsController(Controller):
     ):
         user_id = await current_user_id(request, self.UsersService, db)
         result, error = await self.OperationService.get_operation(
-            operation_id, db=db
+            operation_id, user_id, db=db
         )
         if error:
             return api_error(error, correlation_id(request))

@@ -28,6 +28,14 @@ from .schemas import InvitationRead
 
 
 class InvitationRepository(Repository):
+    async def commit(self, db: AsyncSession) -> None:
+        """Confirma el canje, la membresía y el Actor en una transacción."""
+        await db.commit()
+
+    async def rollback(self, db: AsyncSession) -> None:
+        """Revierte por completo un canje fallido."""
+        await db.rollback()
+
     @injectable
     async def create_invitation(
         self,
@@ -88,7 +96,6 @@ class InvitationRepository(Repository):
             )
         )
         result = await db.execute(stmt)
-        await db.commit()
         return bool(result.rowcount)
 
     @injectable

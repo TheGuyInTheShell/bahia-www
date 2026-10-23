@@ -25,7 +25,7 @@ from ..workspace.exceptions import WorkspaceArchivedError, WorkspaceNotFoundErro
 from ..workspace.repository import WorkspaceRepository
 from ..workspace.schemas import WorkspaceRead
 from .exceptions import ActorImpersonationError
-from ..exceptions import CapabilityDeniedError
+from ..exceptions import ActorProfileRequiredError, CapabilityDeniedError
 
 
 @Repositories(MembershipRepository, ActorRepository, WorkspaceRepository)
@@ -40,6 +40,7 @@ class AuthorizationService(Service):
         self,
         workspace_id: int,
         user_id: int,
+        require_actor: bool = True,
         db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[list[str]]:
         """Capacidades del User en el Workspace.
@@ -52,6 +53,12 @@ class AuthorizationService(Service):
         )
         if membership is None:
             return None, CapabilityDeniedError()
+        if require_actor:
+            actor = await self.ActorRepository.get_actor_profile(
+                workspace_id, user_id, db=db
+            )
+            if actor is None:
+                return None, ActorProfileRequiredError()
         return list(membership.capabilities or []), None
 
     @injectable
@@ -61,6 +68,7 @@ class AuthorizationService(Service):
         workspace_id: int,
         user_id: int,
         capability: str,
+        require_actor: bool = True,
         db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[MembershipRead]:
         """Comprueba una capacidad del User en el Workspace.
@@ -73,6 +81,12 @@ class AuthorizationService(Service):
         )
         if membership is None:
             return None, CapabilityDeniedError()
+        if require_actor:
+            actor = await self.ActorRepository.get_actor_profile(
+                workspace_id, user_id, db=db
+            )
+            if actor is None:
+                return None, ActorProfileRequiredError()
         if not has_capability(membership.capabilities, capability):
             return None, CapabilityDeniedError()
         return membership, None

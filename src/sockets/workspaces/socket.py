@@ -80,6 +80,14 @@ class WorkspacesEvents(WebSocket):
                 namespace=self.namespace,
             )
             return None
+        if state.actor_profile_required:
+            await self.sio.emit(
+                event="socket_error",
+                data={"code": "actor_profile_required", "name": "workspace.join"},
+                room=sid,
+                namespace=self.namespace,
+            )
+            return None
 
         await self.enter_room(sid, room_for(int(workspace_id)))
         await self.sio.emit(

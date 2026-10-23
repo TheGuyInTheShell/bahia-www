@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from src.modules.workspaces.authorization.services import AuthorizationService
+from src.modules.workspaces.actor.schemas import ActorProfileWrite
 from src.modules.workspaces.capabilities import CAPABILITY_OWNER
 from src.modules.workspaces.exceptions import CapabilityDeniedError
 from src.modules.workspaces.invitation.exceptions import (
@@ -61,10 +62,18 @@ def workspace() -> WorkspaceRead:
     )
 
 
+def actor_profile() -> ActorProfileWrite:
+    return ActorProfileWrite(
+        title="Analista",
+        knowledge_description="Conoce el dominio de operaciones.",
+    )
+
+
 def build_service() -> InvitationService:
     service = InvitationService()
     service.InvitationRepository = AsyncMock()
     service.MembershipRepository = AsyncMock()
+    service.ActorRepository = AsyncMock()
     service.WorkspaceRepository = AsyncMock()
     service.AuthorizationService = AsyncMock()
     service.AuthorizationService.require_capability = AsyncMock(
@@ -150,14 +159,18 @@ class TestRedeemInvitation:
                 status="active",
             )
         )
+        service.ActorRepository.upsert_actor_profile.return_value = object()
+        db = AsyncMock()
 
         result, error = await service.redeem_invitation(
-            "token-plano", REDEEMER_USER, db=AsyncMock()
+            "token-plano", REDEEMER_USER, actor_profile(), db=db
         )
 
         assert error is None
         assert result.user_id == REDEEMER_USER
         service.InvitationRepository.claim_invitation.assert_awaited_once()
+        service.ActorRepository.upsert_actor_profile.assert_awaited_once()
+        service.InvitationRepository.commit.assert_awaited_once_with(db)
 
     @pytest.mark.asyncio
     async def test_unknown_token_is_rejected_without_details(self):
@@ -167,7 +180,7 @@ class TestRedeemInvitation:
         )
 
         result, error = await service.redeem_invitation(
-            "token-inexistente", REDEEMER_USER, db=AsyncMock()
+            "token-inexistente", REDEEMER_USER, actor_profile(), db=AsyncMock()
         )
 
         assert result is None
@@ -182,7 +195,7 @@ class TestRedeemInvitation:
         )
 
         result, error = await service.redeem_invitation(
-            "token-vencido", REDEEMER_USER, db=AsyncMock()
+            "token-vencido", REDEEMER_USER, actor_profile(), db=AsyncMock()
         )
 
         assert result is None
@@ -197,7 +210,7 @@ class TestRedeemInvitation:
         )
 
         result, error = await service.redeem_invitation(
-            "token-revocado", REDEEMER_USER, db=AsyncMock()
+            "token-revocado", REDEEMER_USER, actor_profile(), db=AsyncMock()
         )
 
         assert result is None
@@ -212,7 +225,7 @@ class TestRedeemInvitation:
         )
 
         result, error = await service.redeem_invitation(
-            "token-usado", REDEEMER_USER, db=AsyncMock()
+            "token-usado", REDEEMER_USER, actor_profile(), db=AsyncMock()
         )
 
         assert result is None
@@ -230,12 +243,37 @@ class TestRedeemInvitation:
         service.WorkspaceRepository.get_workspace = AsyncMock(return_value=workspace())
 
         result, error = await service.redeem_invitation(
-            "token-plano", REDEEMER_USER, db=AsyncMock()
+            "token-plano", REDEEMER_USER, actor_profile(), db=AsyncMock()
         )
 
         assert result is None
         assert isinstance(error, InvitationAlreadyRedeemedError)
         service.MembershipRepository.create_membership.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_actor_failure_rolls_back_claim_and_membership(self):
+        service = build_service()
+        service.InvitationRepository.get_invitation_by_hash.return_value = invitation()
+        service.InvitationRepository.claim_invitation.return_value = True
+        service.WorkspaceRepository.get_workspace.return_value = workspace()
+        service.MembershipRepository.create_membership.return_value = MembershipRead(
+            id=1,
+            workspace_id=WORKSPACE_ID,
+            user_id=REDEEMER_USER,
+            capabilities=["read"],
+            status="active",
+        )
+        service.ActorRepository.upsert_actor_profile.side_effect = RuntimeError("db failure")
+        db = AsyncMock()
+
+        result, error = await service.redeem_invitation(
+            "token-plano", REDEEMER_USER, actor_profile(), db=db
+        )
+
+        assert result is None
+        assert error is not None
+        service.InvitationRepository.rollback.assert_awaited_once_with(db)
+        service.InvitationRepository.commit.assert_not_awaited()
 
 
 class TestRevokeInvitation:

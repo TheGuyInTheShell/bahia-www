@@ -28,4 +28,9 @@ class CapabilityDeniedError(WorkspaceError):
     code = "CAPABILITY_DENIED"
 
 
+class ActorProfileRequiredError(WorkspaceError):
+    message = "Complete your Actor profile before using this workspace."
+    code = "ACTOR_PROFILE_REQUIRED"
+
+
 ServiceResult = CoreServiceResult[T]

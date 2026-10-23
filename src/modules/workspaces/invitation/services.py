@@ -24,6 +24,8 @@ from core.lib.register.service import Service
 from core.utils.clock import utcnow
 
 from ..authorization.services import AuthorizationService
+from ..actor.repository import ActorRepository
+from ..actor.schemas import ActorProfileWrite
 from ..capabilities import CAPABILITY_OWNER, capabilities_for_role
 from ..exceptions import ValidationFailedError
 from ..membership.repository import MembershipRepository
@@ -44,12 +46,15 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-@Repositories(InvitationRepository, MembershipRepository, WorkspaceRepository)
+@Repositories(
+    InvitationRepository, MembershipRepository, WorkspaceRepository, ActorRepository
+)
 @Services(AuthorizationService)
 class InvitationService(Service):
     InvitationRepository: InvitationRepository
     MembershipRepository: MembershipRepository
     WorkspaceRepository: WorkspaceRepository
+    ActorRepository: ActorRepository
     AuthorizationService: AuthorizationService
 
     @injectable
@@ -91,6 +96,7 @@ class InvitationService(Service):
         self,
         token: str,
         user_id: int,
+        actor_profile: ActorProfileWrite,
         db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult:
         """Canjea una invitación y crea la membresía.
@@ -126,12 +132,32 @@ class InvitationService(Service):
             return None, InvitationAlreadyRedeemedError()
 
         role = "editor" if workspace.access_mode == "edit" else "reader"
-        membership = await self.MembershipRepository.create_membership(
-            workspace_id=workspace.id,
-            user_id=user_id,
-            capabilities=capabilities_for_role(role),
-            db=db,
-        )
+        try:
+            membership = await self.MembershipRepository.create_membership(
+                workspace_id=workspace.id,
+                user_id=user_id,
+                capabilities=capabilities_for_role(role),
+                auto_commit=False,
+                db=db,
+            )
+            if membership is None:
+                await self.InvitationRepository.rollback(db)
+                return None, ValidationFailedError("Could not create the membership")
+            actor = await self.ActorRepository.upsert_actor_profile(
+                workspace_id=workspace.id,
+                user_id=user_id,
+                title=actor_profile.title,
+                knowledge_description=actor_profile.knowledge_description,
+                auto_commit=False,
+                db=db,
+            )
+            if actor is None:
+                await self.InvitationRepository.rollback(db)
+                return None, ValidationFailedError("Could not create the actor profile")
+            await self.InvitationRepository.commit(db)
+        except Exception:
+            await self.InvitationRepository.rollback(db)
+            raise
         return membership, None
 
     @injectable

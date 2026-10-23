@@ -146,6 +146,36 @@ class TestRequireCapability:
         assert isinstance(error, CapabilityDeniedError)
 
     @pytest.mark.asyncio
+    async def test_member_without_actor_cannot_use_workspace_capability(self):
+        service = build_service()
+        service.MembershipRepository.get_membership = AsyncMock(
+            return_value=membership([CAPABILITY_READ])
+        )
+        service.ActorRepository.get_actor_profile = AsyncMock(return_value=None)
+
+        result, error = await service.require_capability(
+            WORKSPACE_ID, OWNER_USER, CAPABILITY_READ, db=AsyncMock()
+        )
+
+        assert result is None
+        assert getattr(error, "code", None) == "ACTOR_PROFILE_REQUIRED"
+
+    @pytest.mark.asyncio
+    async def test_member_without_actor_can_resolve_membership_for_onboarding(self):
+        service = build_service()
+        service.MembershipRepository.get_membership = AsyncMock(
+            return_value=membership([CAPABILITY_READ])
+        )
+        service.ActorRepository.get_actor_profile = AsyncMock(return_value=None)
+
+        result, error = await service.resolve_capabilities(
+            WORKSPACE_ID, OWNER_USER, require_actor=False, db=AsyncMock()
+        )
+
+        assert error is None
+        assert result == [CAPABILITY_READ]
+
+    @pytest.mark.asyncio
     async def test_resolve_capabilities_denies_non_member(self):
         service = build_service()
         service.MembershipRepository.get_membership = AsyncMock(return_value=None)

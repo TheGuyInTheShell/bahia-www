@@ -32,7 +32,6 @@ def valid_profile() -> ActorProfileWrite:
     return ActorProfileWrite(
         title="Analista de operaciones",
         knowledge_description="Trabaja con el pipeline de datos y sus incidencias.",
-        entry_requirements="Conocer el glosario del workspace y el flujo de reports.",
     )
 
 
@@ -53,17 +52,20 @@ class TestProfileDefinition:
                 entry_requirements="Requisitos",
             )
 
-    def test_entry_requirements_are_required(self):
+    def test_entry_requirements_are_not_part_of_the_write_contract(self):
+        profile = valid_profile()
+        assert profile.model_dump() == {
+            "title": "Analista de operaciones",
+            "knowledge_description": "Trabaja con el pipeline de datos y sus incidencias.",
+        }
+
+    def test_legacy_entry_requirements_are_rejected_on_new_writes(self):
         with pytest.raises(ValidationError):
             ActorProfileWrite(
                 title="Analista",
                 knowledge_description="Contexto",
-                entry_requirements="",
+                entry_requirements="No pertenece al Actor",
             )
-
-    def test_knowledge_and_entry_descriptions_are_separate(self):
-        profile = valid_profile()
-        assert profile.knowledge_description != profile.entry_requirements
 
 
 class TestUpsert:
@@ -74,12 +76,23 @@ class TestUpsert:
             return_value=None
         )
 
+        db = AsyncMock()
         result, error = await service.upsert_actor_profile(
-            WORKSPACE_ID, USER_ID, valid_profile(), db=AsyncMock()
+            WORKSPACE_ID, USER_ID, valid_profile(), db=db
         )
 
         assert error is None
         service.ActorRepository.upsert_actor_profile.assert_awaited_once()
+        assert service.AuthorizationService.resolve_capabilities.await_args.kwargs[
+            "require_actor"
+        ] is False
+        assert service.ActorRepository.upsert_actor_profile.await_args.kwargs == {
+            "workspace_id": WORKSPACE_ID,
+            "user_id": USER_ID,
+            "title": "Analista de operaciones",
+            "knowledge_description": "Trabaja con el pipeline de datos y sus incidencias.",
+            "db": db,
+        }
 
     @pytest.mark.asyncio
     async def test_second_entry_reuses_the_stored_profile(self):

@@ -5,7 +5,7 @@ description: Persistencia con SQLAlchemy sobre una base local SQLite/Turso compa
 resource: core/database/
 tags: [data, sqlite, turso, sqlalchemy, async, migrations, soft-delete]
 status: stable
-generated: { by: openai/gpt-6-luna, at: 2026-10-23T00:00:00Z }
+generated: { by: openai/gpt-6-luna, at: 2026-10-23T15:30:00Z }
 sources:
   - id: db-tree
     resource: core/database/
@@ -101,8 +101,8 @@ registran sin intervención manual. Todos los modelos pertenecen a
 `actor_profiles`, `invitations`, `chat_sessions`, `messages`, `operations`,
 `audit_events`, `document_refs` y `embeddings`.
 
-**Knowledge — 4 tablas**: `knowledge_areas`, `knowledge_document_refs`,
-`knowledge_relations` y `knowledge_embeddings`.
+**Knowledge — 5 tablas**: `knowledge_actor_profiles`, `knowledge_areas`,
+`knowledge_document_refs`, `knowledge_relations` y `knowledge_embeddings`.
 
 ## Convenciones de retorno
 

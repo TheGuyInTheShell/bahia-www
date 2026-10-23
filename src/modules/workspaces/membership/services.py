@@ -17,6 +17,7 @@ from core.lib.decorators.services import Services
 from core.lib.register.service import Service
 
 from ..actor.repository import ActorRepository
+from ..actor.schemas import ActorProfileWrite
 from ..authorization.services import AuthorizationService
 from ..capabilities import CAPABILITY_OWNER, capabilities_for_role
 from ..exceptions import CapabilityDeniedError, ValidationFailedError
@@ -45,6 +46,7 @@ class MembershipService(Service):
         self,
         workspace_id: int,
         user_id: int,
+        actor_profile: ActorProfileWrite,
         db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[MembershipRead]:
         """Entra a un workspace público.
@@ -67,17 +69,39 @@ class MembershipService(Service):
             workspace_id, user_id, db=db
         )
         if existing is not None:
-            return existing, None
+            actor = await self.ActorRepository.get_actor_profile(
+                workspace_id, user_id, db=db
+            )
+            if actor is not None:
+                return existing, None
 
         role = "editor" if workspace.access_mode == WORKSPACE_ACCESS_EDIT else "reader"
-        membership = await self.MembershipRepository.create_membership(
-            workspace_id=workspace_id,
-            user_id=user_id,
-            capabilities=capabilities_for_role(role),
-            db=db,
-        )
-        if membership is None:
-            return None, ValidationFailedError("Could not create the membership")
+        try:
+            membership = existing or await self.MembershipRepository.create_membership(
+                workspace_id=workspace_id,
+                user_id=user_id,
+                capabilities=capabilities_for_role(role),
+                auto_commit=False,
+                db=db,
+            )
+            if membership is None:
+                await self.MembershipRepository.rollback(db)
+                return None, ValidationFailedError("Could not create the membership")
+            actor = await self.ActorRepository.upsert_actor_profile(
+                workspace_id=workspace_id,
+                user_id=user_id,
+                title=actor_profile.title,
+                knowledge_description=actor_profile.knowledge_description,
+                auto_commit=False,
+                db=db,
+            )
+            if actor is None:
+                await self.MembershipRepository.rollback(db)
+                return None, ValidationFailedError("Could not create the actor profile")
+            await self.MembershipRepository.commit(db)
+        except Exception:
+            await self.MembershipRepository.rollback(db)
+            raise
         return membership, None
 
     @injectable

@@ -1,11 +1,11 @@
 ---
 type: Application Module
 title: Knowledge
-description: Áreas de conocimiento, corpus global, procedencia entre documentos y promoción desde el workspace.
+description: Perfil global del Actor, áreas de conocimiento, corpus global, procedencia entre documentos y promoción desde el workspace.
 resource: src/modules/knowledge/
 tags: [module, knowledge, promotion, provenance]
 status: stable
-generated: { by: cline/cline, at: 2026-10-21T00:00:00Z }
+generated: { by: openai/gpt-6-luna, at: 2026-10-23T15:30:00Z }
 sources:
   - id: knowledge-module
     resource: src/modules/knowledge/
@@ -15,15 +15,17 @@ sources:
 
 # Knowledge
 
-Base de Knowledge: catálogo de áreas, referencias del corpus global,
-relaciones de procedencia y el índice global. Es un almacén independiente con
-credenciales y sesión propias.
+Base de Knowledge: perfil global del Actor, catálogo de áreas, referencias del
+corpus global, relaciones de procedencia y el índice global. Knowledge es un
+límite conceptual y lógico; actualmente comparte la base, la sesión y la cadena
+de migraciones unificadas con Workspaces e identidad.
 
 ## Conceptos
 
 | Submódulo | Concepto | Qué resuelve |
 |---|---|---|
 | `area` | `KnowledgeArea` | Área semántica con su `index.md`, que define el alcance. Solo la administración del backend crea o edita áreas. |
+| `actor` | `KnowledgeActorProfile` | Contexto global del User para futuras interacciones con Knowledge; no es un Actor contextual ni una capacidad. |
 | `document` | `KnowledgeDocumentRef` | Referencia a un documento Markdown del corpus global. |
 | `relation` | `KnowledgeRelation` | Procedencia y derivación entre documentos. Referencia el historial de Git, no lo sustituye. |
 | `embedding` | `KnowledgeEmbedding` | Vector de un fragmento indexado del corpus global. |
@@ -66,7 +68,9 @@ Dos reglas de configuración, ambas desactivadas por defecto:
 ## API
 
 `/api/v1/knowledge` expone el catálogo de áreas, sus índices y las
-referencias del corpus global con su procedencia.
+referencias del corpus global con su procedencia. `GET` y `PUT
+/api/v1/knowledge/actor-profile` leen y guardan el perfil global asociado al
+User autenticado; el cliente no elige el `user_id`.
 
 ## Persistencia
 
@@ -76,3 +80,4 @@ referencias del corpus global con su procedencia.
 | `knowledge_document_refs` | `KnowledgeDocumentRef` |
 | `knowledge_relations` | `KnowledgeRelation` |
 | `knowledge_embeddings` | `KnowledgeEmbedding` |
+| `knowledge_actor_profiles` | `KnowledgeActorProfile` |

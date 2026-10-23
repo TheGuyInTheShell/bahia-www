@@ -53,7 +53,7 @@ class ActorRepository(Repository):
         user_id: int,
         title: str,
         knowledge_description: str,
-        entry_requirements: str,
+        auto_commit: bool = True,
         db: AsyncSession = Depends(get_async_db),
     ) -> ActorProfileRead:
         existing = await self.get_actor_profile(workspace_id, user_id, db=db)
@@ -61,8 +61,7 @@ class ActorRepository(Repository):
             row = await ActorProfile.find_one(db, existing.id)
             row.title = title
             row.knowledge_description = knowledge_description
-            row.entry_requirements = entry_requirements
-            await row.save(db)
+            await row.save(db, auto_commit=auto_commit)
             return self._to_schema(row)
 
         row = ActorProfile(
@@ -70,9 +69,9 @@ class ActorRepository(Repository):
             user_id=user_id,
             title=title,
             knowledge_description=knowledge_description,
-            entry_requirements=entry_requirements,
+            entry_requirements="",
         )
-        await row.save(db)
+        await row.save(db, auto_commit=auto_commit)
         return self._to_schema(row)
 
     @injectable

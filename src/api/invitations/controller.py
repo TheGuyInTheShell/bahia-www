@@ -16,6 +16,7 @@ from core.security.shield import Shield
 
 from src.api.utils.auth import correlation_id, current_user_id
 from src.api.utils.errors import api_error
+from src.modules.workspaces.actor.schemas import ActorProfileWrite
 from src.modules.users.services import UsersService
 from src.modules.workspaces.invitation.schemas import InvitationRedeem
 from src.modules.workspaces.invitation.services import InvitationService
@@ -42,7 +43,13 @@ class InvitationsController(Controller):
     ):
         user_id = await current_user_id(request, self.UsersService, db)
         result, error = await self.InvitationService.redeem_invitation(
-            payload.token, user_id, db=db
+            payload.token,
+            user_id,
+            ActorProfileWrite(
+                title=payload.title,
+                knowledge_description=payload.knowledge_description,
+            ),
+            db=db,
         )
         if error:
             return api_error(error, correlation_id(request))

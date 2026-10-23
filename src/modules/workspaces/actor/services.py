@@ -63,7 +63,7 @@ class ActorService(Service):
         workspace.
         """
         _, error = await self.AuthorizationService.resolve_capabilities(
-            workspace_id, user_id, db=db
+            workspace_id, user_id, require_actor=False, db=db
         )
         if error:
             return None, error
@@ -73,7 +73,6 @@ class ActorService(Service):
             user_id=user_id,
             title=payload.title,
             knowledge_description=payload.knowledge_description,
-            entry_requirements=payload.entry_requirements,
             db=db,
         )
         return actor, None
