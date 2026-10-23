@@ -9,7 +9,7 @@ from fastapi import Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_workspaces_db
+from core.database import get_async_db
 from core.lib.decorators.injectable import injectable
 from core.lib.register.repository import Repository
 
@@ -25,7 +25,7 @@ class ExtensionRepository(Repository):
         domain: str,
         extension_version: str,
         workspace_ids: list[int],
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[DomainManifestRead]:
         """Busca un manifiesto activo para cliente/dominio/versión en los workspaces del usuario.
 

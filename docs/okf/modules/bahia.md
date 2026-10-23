@@ -82,5 +82,5 @@ y un rol sin él recibe 401.
 visitantes anónimos, el rechazo por RBAC de un rol sin `bahia.read`, las cinco
 vistas con sus cifras y sus filtros, el historial de revisiones del corpus y
 la carga sin errores de consola. El entorno de la suite es aislado del de
-desarrollo: tres bases propias, corpus Git propio y datos sembrados de forma
+desarrollo: una base unificada propia, corpus Git propio y datos sembrados de forma
 determinista. Ver [Pruebas y validación](../testing.md).

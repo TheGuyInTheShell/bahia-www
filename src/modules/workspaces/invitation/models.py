@@ -10,10 +10,10 @@ from datetime import datetime
 from sqlalchemy import DateTime, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from core.database import WorkspacesBasicBaseAsync
+from core.database import BasicBaseAsync
 
 
-class Invitation(WorkspacesBasicBaseAsync):
+class Invitation(BasicBaseAsync):
     """Invitación de acceso a un Workspace privado."""
 
     __tablename__ = "invitations"

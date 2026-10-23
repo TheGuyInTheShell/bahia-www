@@ -9,10 +9,10 @@ de persistirse.
 from sqlalchemy import Index, Integer, JSON, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from core.database import WorkspacesBasicBaseAsync
+from core.database import BasicBaseAsync
 
 
-class AuditEvent(WorkspacesBasicBaseAsync):
+class AuditEvent(BasicBaseAsync):
     """Entrada de auditoría de una decisión o mutación."""
 
     __tablename__ = "audit_events"

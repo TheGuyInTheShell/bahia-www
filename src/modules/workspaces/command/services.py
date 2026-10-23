@@ -21,7 +21,7 @@ from typing import Optional
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_workspaces_db
+from core.database import get_async_db
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
 from core.lib.decorators.injectable import injectable
 from core.lib.decorators.repositories import Repositories
@@ -54,7 +54,7 @@ class CommandLogService(Service):
         actor_profile_id: int | None = None,
         operation_id: int | None = None,
         language: str | None = None,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[CommandLogRead]:
         """Registra la entrada de un comando.
 
@@ -101,7 +101,7 @@ class CommandLogService(Service):
         confidence: float | None = None,
         status: str = COMMAND_ACCEPTED,
         reason_codes: list[str] | None = None,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[CommandLogRead]:
         """Actualiza la entrada con la intención que resolvió el runtime."""
         updated = await self.CommandLogRepository.update_entry(
@@ -131,7 +131,7 @@ class CommandLogService(Service):
         since: datetime | None = None,
         limit: int = 25,
         offset: int = 0,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[CommandLogPage]:
         """Página del log de comandos, de la más reciente a la más antigua."""
         items = await self.CommandLogRepository.list_entries(

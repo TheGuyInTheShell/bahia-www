@@ -13,7 +13,7 @@ from typing import Any
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_workspaces_db
+from core.database import get_async_db
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
 from core.lib.decorators.injectable import injectable
 from core.lib.decorators.repositories import Repositories
@@ -85,7 +85,7 @@ class AuditService(Service):
         workspace_id: int | None = None,
         session_id: int | None = None,
         actor_profile_id: int | None = None,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[AuditEventRead]:
         """Añade una entrada de auditoría ya redactada."""
         event = await self.AuditRepository.append(
@@ -110,7 +110,7 @@ class AuditService(Service):
         workspace_id: int,
         user_id: int,
         limit: int = 50,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[list[AuditEventRead]]:
         """Entradas de auditoría del workspace. Solo para miembros autorizados."""
         _, error = await self.AuthorizationService.resolve_capabilities(

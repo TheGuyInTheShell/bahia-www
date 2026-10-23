@@ -1,8 +1,8 @@
 """Service: observabilidad de la app bahía.
 
-Agrega la información que el panel necesita y que vive en almacenes
-distintos. La unión se hace en memoria por identificador: las tres bases
-no comparten tablas y no admiten joins entre sí.
+Agrega información de identidad, Workspaces y Knowledge para el panel. Los
+datos relacionales residen en una única base; el corpus documental Git es un
+almacén separado y se combina con los datos por identificador.
 
 La superficie es de **solo lectura**. El panel no muta nada: no crea
 workspaces, no edita documentos y no toca permisos.
@@ -18,7 +18,7 @@ from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config.settings import settings
-from core.database import get_async_workspaces_db
+from core.database import get_async_db
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
 from core.lib.decorators.injectable import injectable
 from core.lib.decorators.repositories import Repositories
@@ -68,7 +68,7 @@ class BahiaObservabilityService(Service):
     @handle_service_errors
     async def overview(
         self,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[BahiaOverview]:
         """Cifras de la plataforma."""
         workspaces = await self.BahiaObservabilityRepository.count_workspaces(db=db)
@@ -107,7 +107,7 @@ class BahiaObservabilityService(Service):
         limit: int = 25,
         offset: int = 0,
         include_archived: bool = True,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[WorkspacePage]:
         """Workspaces con su número de miembros y sesiones abiertas."""
         rows = await self.BahiaObservabilityRepository.list_workspaces_with_counts(
@@ -131,7 +131,7 @@ class BahiaObservabilityService(Service):
         limit: int = 25,
         offset: int = 0,
         workspace_id: int | None = None,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[SessionPage]:
         """Sesiones abiertas con su Actor y el usuario que las dirige.
 
@@ -180,7 +180,7 @@ class BahiaObservabilityService(Service):
         since: datetime | None = None,
         limit: int = 25,
         offset: int = 0,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[CommandLogPage]:
         """Log de comandos, de la más reciente a la más antigua."""
         return await self.CommandLogService.list_entries(
@@ -199,7 +199,7 @@ class BahiaObservabilityService(Service):
     @handle_service_errors
     async def list_command_names(
         self,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[list[str]]:
         """Comandos registrados, para poblar el filtro del log."""
         names = await self.BahiaObservabilityRepository.list_distinct_commands(db=db)
@@ -234,7 +234,7 @@ class BahiaObservabilityService(Service):
         self,
         workspace_id: int | None = None,
         prefix: str = "",
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[FileTree]:
         """Documentos Markdown del repositorio indicado.
 
@@ -283,7 +283,7 @@ class BahiaObservabilityService(Service):
         self,
         workspace_id: int | None,
         path: str,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[FileContent]:
         """Vista previa de un documento del corpus."""
         repo_ref, _scope, _workspace = await self._resolve_repo_ref(workspace_id, db=db)
@@ -314,7 +314,7 @@ class BahiaObservabilityService(Service):
         workspace_id: int | None,
         path: str,
         limit: int = 20,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[FileHistory]:
         """Revisiones de un documento."""
         repo_ref, _scope, _workspace = await self._resolve_repo_ref(workspace_id, db=db)
@@ -358,7 +358,7 @@ class BahiaObservabilityService(Service):
         path: str,
         base_commit: str = "",
         head_commit: str = "",
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[FileDiff]:
         """Diff entre dos revisiones de un documento."""
         repo_ref, _scope, _workspace = await self._resolve_repo_ref(workspace_id, db=db)

@@ -9,7 +9,7 @@ promoción.
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_workspaces_db
+from core.database import get_async_db
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
 from core.lib.decorators.injectable import injectable
 from core.lib.decorators.repositories import Repositories
@@ -45,7 +45,7 @@ class MembershipService(Service):
         self,
         workspace_id: int,
         user_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[MembershipRead]:
         """Entra a un workspace público.
 
@@ -86,7 +86,7 @@ class MembershipService(Service):
         self,
         workspace_id: int,
         user_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[MembershipState]:
         """Capacidades actuales y estado del onboarding del Actor."""
         membership = await self.MembershipRepository.get_membership(
@@ -121,7 +121,7 @@ class MembershipService(Service):
         self,
         workspace_id: int,
         user_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[list[MembershipRead]]:
         """Membresías del workspace. Solo para miembros autorizados."""
         _, error = await self.AuthorizationService.resolve_capabilities(
@@ -140,7 +140,7 @@ class MembershipService(Service):
         user_id: int,
         membership_id: int,
         capabilities: list[str],
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[MembershipRead]:
         """Ajusta las capacidades de un miembro. Solo el owner.
 

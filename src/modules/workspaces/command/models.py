@@ -12,12 +12,12 @@ conversación.
 from sqlalchemy import Index, Integer, JSON, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from core.database import WorkspacesBasicBaseAsync
+from core.database import BasicBaseAsync
 
 from .constants import COMMAND_PENDING, SOURCE_PENDING
 
 
-class CommandLog(WorkspacesBasicBaseAsync):
+class CommandLog(BasicBaseAsync):
     """Entrada del log de comandos."""
 
     __tablename__ = "command_log"

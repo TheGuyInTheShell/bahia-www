@@ -12,7 +12,7 @@ from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config.settings import settings
-from core.database import get_async_workspaces_db
+from core.database import get_async_db
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
 from core.lib.decorators.injectable import injectable
 from core.lib.decorators.repositories import Repositories
@@ -57,7 +57,7 @@ class MessageService(Service):
         idempotency_key: str | None = None,
         max_chars: int | None = None,
         language_fallback: str | None = None,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[MessageRead]:
         """Persiste un mensaje dirigido.
 
@@ -173,7 +173,7 @@ class MessageService(Service):
         session_id: int | None = None,
         after: str | None = None,
         limit: int = 50,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[MessagePage]:
         """Historial por cursor.
 

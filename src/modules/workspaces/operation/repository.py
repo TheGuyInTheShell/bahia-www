@@ -9,7 +9,7 @@ from fastapi import Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_workspaces_db
+from core.database import get_async_db
 from core.lib.decorators.injectable import injectable
 from core.lib.register.repository import Repository
 
@@ -24,7 +24,7 @@ class OperationRepository(Repository):
         self,
         actor_user_id: int,
         idempotency_key: str,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[OperationRead]:
         stmt = select(Operation).where(
             Operation.actor_user_id == actor_user_id,
@@ -45,7 +45,7 @@ class OperationRepository(Repository):
         request_hash: str,
         workspace_id: int | None = None,
         actor_profile_id: int | None = None,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[OperationRead]:
         row = Operation(
             workspace_id=workspace_id,
@@ -63,7 +63,7 @@ class OperationRepository(Repository):
     async def get_operation(
         self,
         operation_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[OperationRead]:
         row = await Operation.find_one(db, operation_id)
         if row is None:
@@ -75,7 +75,7 @@ class OperationRepository(Repository):
         self,
         operation_id: int,
         data: dict,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[OperationRead]:
         row = await Operation.find_one(db, operation_id)
         if row is None:
@@ -92,7 +92,7 @@ class OperationRepository(Repository):
         status: str | None = None,
         after_id: int | None = None,
         limit: int = 50,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> list[OperationRead]:
         stmt = select(Operation).where(
             Operation.workspace_id == workspace_id,

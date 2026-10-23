@@ -5,7 +5,6 @@ import aiosqlite
 from sqlalchemy.engine import URL
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from core.config.settings import settings
 from .connection import (
     configure_sqlite_engine,
     connect_turso,
@@ -43,38 +42,8 @@ def create_turso_async_engine(
 engineAsync = create_turso_async_engine()
 SessionAsync = async_sessionmaker(engineAsync, expire_on_commit=False)
 
-# Second and third engines: the Workspace store and the Knowledge store.
-# Independent files, independent sessions, independent credentials: neither
-# ever shares a connection with the identity store or with each other.
-engineWorkspacesAsync = create_turso_async_engine(settings.WORKSPACES_DB_PATH)
-SessionWorkspacesAsync = async_sessionmaker(engineWorkspacesAsync, expire_on_commit=False)
-
-engineKnowledgeAsync = create_turso_async_engine(settings.KNOWLEDGE_DB_PATH)
-SessionKnowledgeAsync = async_sessionmaker(engineKnowledgeAsync, expire_on_commit=False)
-
-
 async def get_async_db():
     db: AsyncSession = SessionAsync()
-    try:
-        yield db
-    finally:
-        await db.rollback()
-        await db.close()
-
-
-async def get_async_workspaces_db():
-    """Session bound to the Workspace database."""
-    db: AsyncSession = SessionWorkspacesAsync()
-    try:
-        yield db
-    finally:
-        await db.rollback()
-        await db.close()
-
-
-async def get_async_knowledge_db():
-    """Session bound to the Knowledge database."""
-    db: AsyncSession = SessionKnowledgeAsync()
     try:
         yield db
     finally:
@@ -86,20 +55,6 @@ async def ping_database() -> None:
     if engineAsync is None:
         raise RuntimeError("Turso engine was not initialized")
     async with engineAsync.connect() as connection:
-        await connection.exec_driver_sql("SELECT 1")
-
-
-async def ping_knowledge_database() -> None:
-    if engineKnowledgeAsync is None:
-        raise RuntimeError("Knowledge Turso engine was not initialized")
-    async with engineKnowledgeAsync.connect() as connection:
-        await connection.exec_driver_sql("SELECT 1")
-
-
-async def ping_workspaces_database() -> None:
-    if engineWorkspacesAsync is None:
-        raise RuntimeError("Workspaces Turso engine was not initialized")
-    async with engineWorkspacesAsync.connect() as connection:
         await connection.exec_driver_sql("SELECT 1")
 
 

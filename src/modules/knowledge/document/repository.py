@@ -10,7 +10,7 @@ from fastapi import Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_knowledge_db
+from core.database import get_async_db
 from core.lib.decorators.injectable import injectable
 from core.lib.register.repository import Repository
 
@@ -30,7 +30,7 @@ class KnowledgeDocumentRepository(Repository):
         head_commit: str = "",
         content_hash: str = "",
         index_status: str = INDEX_READY,
-        db: AsyncSession = Depends(get_async_knowledge_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> KnowledgeDocumentRead:
         stmt = select(KnowledgeDocumentRef).where(
             KnowledgeDocumentRef.scope == SCOPE_KNOWLEDGE,
@@ -65,7 +65,7 @@ class KnowledgeDocumentRepository(Repository):
     async def get_document_ref(
         self,
         document_id: int,
-        db: AsyncSession = Depends(get_async_knowledge_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[KnowledgeDocumentRead]:
         row = await KnowledgeDocumentRef.find_one(db, document_id)
         if row is None:
@@ -76,7 +76,7 @@ class KnowledgeDocumentRepository(Repository):
     async def get_by_path(
         self,
         path: str,
-        db: AsyncSession = Depends(get_async_knowledge_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[KnowledgeDocumentRead]:
         stmt = select(KnowledgeDocumentRef).where(
             KnowledgeDocumentRef.scope == SCOPE_KNOWLEDGE,
@@ -92,7 +92,7 @@ class KnowledgeDocumentRepository(Repository):
     async def list_documents(
         self,
         area_id: int | None = None,
-        db: AsyncSession = Depends(get_async_knowledge_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> list[KnowledgeDocumentRead]:
         stmt = select(KnowledgeDocumentRef).where(
             KnowledgeDocumentRef.scope == SCOPE_KNOWLEDGE,
@@ -108,7 +108,7 @@ class KnowledgeDocumentRepository(Repository):
         self,
         document_id: int,
         index_status: str,
-        db: AsyncSession = Depends(get_async_knowledge_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[KnowledgeDocumentRead]:
         row = await KnowledgeDocumentRef.find_one(db, document_id)
         if row is None:

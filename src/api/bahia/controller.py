@@ -11,7 +11,7 @@ RBAC según el rol del usuario. Ninguna ruta muta datos.
 from fastapi import Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_workspaces_db
+from core.database import get_async_db
 from core.lib.decorators import Get
 from core.lib.decorators.services import Services
 from core.lib.register import Controller
@@ -46,7 +46,7 @@ class BahiaController(Controller):
     async def overview(
         self,
         request: Request,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> BahiaOverview:
         result, error = await self.BahiaObservabilityService.overview(db=db)
         if error:
@@ -66,7 +66,7 @@ class BahiaController(Controller):
         limit: int = Query(default=25, ge=1, le=100),
         offset: int = Query(default=0, ge=0),
         include_archived: bool = True,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> WorkspacePage:
         result, error = await self.BahiaObservabilityService.list_workspaces(
             limit=limit, offset=offset, include_archived=include_archived, db=db
@@ -88,7 +88,7 @@ class BahiaController(Controller):
         limit: int = Query(default=25, ge=1, le=100),
         offset: int = Query(default=0, ge=0),
         workspace_id: int | None = None,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> SessionPage:
         result, error = await self.BahiaObservabilityService.list_sessions(
             limit=limit, offset=offset, workspace_id=workspace_id, db=db
@@ -114,7 +114,7 @@ class BahiaController(Controller):
         command: str | None = None,
         status: str | None = None,
         source: str | None = None,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ):
         result, error = await self.BahiaObservabilityService.list_commands(
             workspace_id=workspace_id,
@@ -142,7 +142,7 @@ class BahiaController(Controller):
         request: Request,
         workspace_id: int | None = None,
         prefix: str = "",
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> FileTree:
         result, error = await self.BahiaObservabilityService.list_files(
             workspace_id=workspace_id, prefix=prefix, db=db
@@ -163,7 +163,7 @@ class BahiaController(Controller):
         request: Request,
         path: str,
         workspace_id: int | None = None,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> FileContent:
         result, error = await self.BahiaObservabilityService.read_file(
             workspace_id=workspace_id, path=path, db=db
@@ -185,7 +185,7 @@ class BahiaController(Controller):
         path: str,
         workspace_id: int | None = None,
         limit: int = Query(default=20, ge=1, le=100),
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> FileHistory:
         result, error = await self.BahiaObservabilityService.file_history(
             workspace_id=workspace_id, path=path, limit=limit, db=db
@@ -208,7 +208,7 @@ class BahiaController(Controller):
         workspace_id: int | None = None,
         base_commit: str = "",
         head_commit: str = "",
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> FileDiff:
         result, error = await self.BahiaObservabilityService.file_diff(
             workspace_id=workspace_id,

@@ -8,10 +8,10 @@ es una identidad de seguridad: nunca concede permisos.
 from sqlalchemy import Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from core.database import WorkspacesBasicBaseAsync
+from core.database import BasicBaseAsync
 
 
-class ActorProfile(WorkspacesBasicBaseAsync):
+class ActorProfile(BasicBaseAsync):
     """Contexto mutable de un User dentro de un Workspace."""
 
     __tablename__ = "actor_profiles"

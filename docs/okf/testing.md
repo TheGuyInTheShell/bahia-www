@@ -58,8 +58,8 @@ sigue apagado, así que los permisos se resuelven contra la base sembrada.
 | Pieza | Ruta | Qué hace |
 |---|---|---|
 | Configuración | `playwright.config.ts` | carga `.env.e2e` y arranca el servidor con el preparo delante |
-| Preparo | `src/tests/e2e/setup_e2e.py` | borra el entorno, aplica las tres cadenas de Alembic, siembra y construye el corpus Git |
-| Datos | `.env.e2e` | rutas de bases, corpus, credenciales de los dos roles de prueba |
+| Preparo | `src/tests/e2e/setup_e2e.py` | borra el entorno, aplica la cadena unificada de Alembic, siembra y construye el corpus Git |
+| Datos | `.env.e2e` | ruta de la base, corpus, credenciales de los dos roles de prueba |
 
 El preparo corre **antes** del servidor: `webServer.command` encadena
 `setup_e2e.py` y `uvicorn`, de modo que la app nunca lee una base a medio
@@ -131,7 +131,7 @@ son previos a la suite E2E aislada.
 
 | Área | Ficheros |
 |---|---|
-| Aislamiento de las tres bases | `unitaries/workspaces/test_database_isolation.py` |
+| Metadata compartido por identidad, Workspaces y Knowledge | `unitaries/workspaces/test_database_isolation.py` |
 | Autorización por User | `unitaries/workspaces/test_authorization.py` |
 | Invitaciones de un solo canje | `unitaries/workspaces/test_invitations.py` |
 | Onboarding del Actor | `unitaries/workspaces/test_actor_onboarding.py` |

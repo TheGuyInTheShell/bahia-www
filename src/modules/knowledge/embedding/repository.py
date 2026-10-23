@@ -10,7 +10,7 @@ from fastapi import Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_knowledge_db
+from core.database import get_async_db
 from core.lib.decorators.injectable import injectable
 from core.lib.register.repository import Repository
 
@@ -29,7 +29,7 @@ class KnowledgeEmbeddingRepository(Repository):
         model_id: str,
         model_version: str,
         dimensions: int,
-        db: AsyncSession = Depends(get_async_knowledge_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> list[KnowledgeEmbeddingRead]:
         """Reemplaza los vectores de un documento por los del commit vigente.
 
@@ -66,7 +66,7 @@ class KnowledgeEmbeddingRepository(Repository):
     async def get_by_document(
         self,
         document_ref_id: int,
-        db: AsyncSession = Depends(get_async_knowledge_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> list[KnowledgeEmbeddingRead]:
         stmt = select(KnowledgeEmbedding).where(
             KnowledgeEmbedding.document_ref_id == document_ref_id,
@@ -81,7 +81,7 @@ class KnowledgeEmbeddingRepository(Repository):
     async def get_by_id(
         self,
         embedding_id: int,
-        db: AsyncSession = Depends(get_async_knowledge_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[KnowledgeEmbeddingRead]:
         row = await KnowledgeEmbedding.find_one(db, embedding_id)
         if row is None:

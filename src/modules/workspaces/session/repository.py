@@ -9,7 +9,7 @@ from fastapi import Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_workspaces_db
+from core.database import get_async_db
 from core.lib.decorators.injectable import injectable
 from core.lib.register.repository import Repository
 
@@ -25,7 +25,7 @@ class SessionRepository(Repository):
         owner_user_id: int,
         actor_profile_id: int | None,
         kind: str,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ChatSessionRead:
         row = ChatSession(
             workspace_id=workspace_id,
@@ -40,7 +40,7 @@ class SessionRepository(Repository):
     async def get_session(
         self,
         session_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[ChatSessionRead]:
         row = await ChatSession.find_one(db, session_id)
         if row is None:
@@ -52,7 +52,7 @@ class SessionRepository(Repository):
         self,
         workspace_id: int,
         user_id: int | None = None,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> list[ChatSessionRead]:
         stmt = select(ChatSession).where(
             ChatSession.workspace_id == workspace_id,

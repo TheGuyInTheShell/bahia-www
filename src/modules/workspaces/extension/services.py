@@ -8,7 +8,7 @@ consulta la base de datos.
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_workspaces_db
+from core.database import get_async_db
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
 from core.lib.decorators.injectable import injectable
 from core.lib.decorators.repositories import Repositories
@@ -32,7 +32,7 @@ class ExtensionService(Service):
         self,
         query: DomainManifestQuery,
         user_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[DomainManifestRead]:
         """Obtiene el manifiesto de dominio para el cliente/dominio/versión solicitados.
 

@@ -9,7 +9,7 @@ from fastapi import Depends, Query, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_workspaces_db
+from core.database import get_async_db
 from core.lib.decorators import Get
 from core.lib.decorators.services import Services
 from core.lib.register import Controller
@@ -44,7 +44,7 @@ class ExtensionController(Controller):
         extension_version: str = Query(
             ..., description="Versión de la extensión instalada (SemVer)"
         ),
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ):
         """Devuelve el manifiesto de dominio para el cliente/dominio/versión solicitados.
 

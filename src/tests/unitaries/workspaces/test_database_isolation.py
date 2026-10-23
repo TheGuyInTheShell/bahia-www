@@ -1,26 +1,11 @@
-"""Aislamiento de las tres bases: identidad, workspaces y knowledge.
-
-Las tres stores se guardan en bases separadas, con metadata, credenciales y
-sesiones propias. Compartir una tabla entre dos de ellas rompería el
-aislamiento de permisos que el spec exige.
-"""
+"""Identity, Workspace and Knowledge models share one database registry."""
 
 from pathlib import Path
 
 import pytest
 
 from core.config.settings import settings
-from core.database import (
-    KnowledgeBaseAsync,
-    VanillaBaseAsync,
-    WorkspacesBaseAsync,
-    engineAsync,
-    engineKnowledgeAsync,
-    engineWorkspacesAsync,
-    get_async_db,
-    get_async_knowledge_db,
-    get_async_workspaces_db,
-)
+from core.database import BaseAsync, VanillaBaseAsync, engineAsync, engineSync, get_async_db
 from core.database.models_registry import import_models
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -32,24 +17,8 @@ def registered_models():
     import_models()
 
 
-def test_registries_use_distinct_metadata():
-    assert VanillaBaseAsync.metadata is not WorkspacesBaseAsync.metadata
-    assert WorkspacesBaseAsync.metadata is not KnowledgeBaseAsync.metadata
-    assert VanillaBaseAsync.metadata is not KnowledgeBaseAsync.metadata
-
-
-def test_no_table_is_shared_between_registries():
-    identity = set(VanillaBaseAsync.metadata.tables)
-    workspaces = set(WorkspacesBaseAsync.metadata.tables)
-    knowledge = set(KnowledgeBaseAsync.metadata.tables)
-
-    assert identity & workspaces == set()
-    assert identity & knowledge == set()
-    assert workspaces & knowledge == set()
-
-
-def test_workspace_tables_live_in_the_workspace_registry():
-    tables = set(WorkspacesBaseAsync.metadata.tables)
+def test_workspace_tables_live_in_the_shared_registry():
+    tables = set(VanillaBaseAsync.metadata.tables)
     for expected in (
         "workspaces",
         "workspace_memberships",
@@ -65,8 +34,12 @@ def test_workspace_tables_live_in_the_workspace_registry():
         assert expected in tables
 
 
-def test_knowledge_tables_live_in_the_knowledge_registry():
-    tables = set(KnowledgeBaseAsync.metadata.tables)
+def test_legacy_base_async_shares_the_canonical_metadata():
+    assert BaseAsync.metadata is VanillaBaseAsync.metadata
+
+
+def test_knowledge_tables_live_in_the_shared_registry():
+    tables = set(VanillaBaseAsync.metadata.tables)
     for expected in (
         "knowledge_areas",
         "knowledge_document_refs",
@@ -76,30 +49,24 @@ def test_knowledge_tables_live_in_the_knowledge_registry():
         assert expected in tables
 
 
-def test_engines_point_to_different_databases():
-    urls = {
-        str(engineAsync.url),
-        str(engineWorkspacesAsync.url),
-        str(engineKnowledgeAsync.url),
-    }
-    assert len(urls) == 3
+def test_async_and_scheduler_engines_point_to_the_same_database():
+    assert engineAsync.url.set(drivername="shared") == engineSync.url.set(
+        drivername="shared"
+    )
 
 
-def test_session_dependencies_are_distinct():
-    assert get_async_db is not get_async_workspaces_db
-    assert get_async_workspaces_db is not get_async_knowledge_db
-    assert get_async_db is not get_async_knowledge_db
+def test_only_one_async_dependency_is_exported():
+    import core.database as database
+
+    assert database.get_async_db is get_async_db
+    assert not hasattr(database, "get_async_workspaces_db")
+    assert not hasattr(database, "get_async_knowledge_db")
 
 
-def test_local_databases_live_under_backend_data():
+def test_local_database_lives_under_backend_data():
     from core.database.drivers.turso.connection import resolve_database_path
 
-    for path in (
-        settings.TURSO_DB_PATH,
-        settings.WORKSPACES_DB_PATH,
-        settings.KNOWLEDGE_DB_PATH,
-    ):
-        assert resolve_database_path(path).parent == ROOT / "data"
+    assert resolve_database_path(settings.TURSO_DB_PATH).parent == ROOT / "data"
 
 
 def test_local_databases_are_ignored_by_git():

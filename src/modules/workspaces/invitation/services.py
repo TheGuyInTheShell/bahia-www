@@ -15,7 +15,7 @@ from datetime import datetime
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_workspaces_db
+from core.database import get_async_db
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
 from core.lib.decorators.injectable import injectable
 from core.lib.decorators.repositories import Repositories
@@ -59,7 +59,7 @@ class InvitationService(Service):
         workspace_id: int,
         user_id: int,
         expires_at: datetime,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[InvitationCreated]:
         """Crea una invitación de un solo canje. Solo el owner.
 
@@ -91,7 +91,7 @@ class InvitationService(Service):
         self,
         token: str,
         user_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult:
         """Canjea una invitación y crea la membresía.
 
@@ -141,7 +141,7 @@ class InvitationService(Service):
         workspace_id: int,
         user_id: int,
         invitation_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[InvitationRead]:
         """Revoca una invitación no canjeada. Solo el owner."""
         _, error = await self.AuthorizationService.require_capability(
@@ -163,7 +163,7 @@ class InvitationService(Service):
         self,
         workspace_id: int,
         user_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[list[InvitationRead]]:
         """Invitaciones del workspace. Solo el owner."""
         _, error = await self.AuthorizationService.require_capability(

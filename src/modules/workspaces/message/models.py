@@ -9,12 +9,12 @@ socket: el historial no depende de la entrega. El orden estable es
 from sqlalchemy import Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from core.database import WorkspacesBasicBaseAsync
+from core.database import BasicBaseAsync
 
 from .constants import MESSAGE_PERSISTED, MESSAGE_REQUEST
 
 
-class Message(WorkspacesBasicBaseAsync):
+class Message(BasicBaseAsync):
     """Mensaje dirigido entre dos sesiones de un Workspace."""
 
     __tablename__ = "messages"

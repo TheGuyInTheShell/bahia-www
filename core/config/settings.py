@@ -36,20 +36,6 @@ class Settings(BaseSettings):
     DB_DRIVER: str = "turso"
     TURSO_DB_PATH: Path = BASE_DIR / "data" / "local.db"
 
-    # Knowledge Database Configuration
-    # Second, independent store: catálogo de áreas, referencias globales,
-    # relaciones y embeddings del corpus global. En local son dos archivos
-    # separados bajo backend/data (ignorados por Git); en producción son dos
-    # recursos Turso con credenciales propias.
-    KNOWLEDGE_DB_NAME: str = "knowledge"
-    KNOWLEDGE_DB_PATH: Path = BASE_DIR / "data" / "knowledge.db"
-
-    # Workspace Database Configuration
-    # Workspaces, membresías, actores contextuales, invitaciones, sesiones,
-    # mensajes, auditoría, referencias documentales e índice del workspace.
-    WORKSPACES_DB_NAME: str = "workspaces"
-    WORKSPACES_DB_PATH: Path = BASE_DIR / "data" / "workspaces.db"
-
     # Corpus canónico en Git. Cada workspace tiene su repositorio y el
     # corpus global de Knowledge tiene el suyo. La raíz es la única zona
     # desde la que se puede leer: el localizador rechaza cualquier ruta

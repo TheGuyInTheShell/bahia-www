@@ -1,11 +1,11 @@
 ---
 type: Data Architecture
 title: Persistencia y modelo de datos
-description: Persistencia asíncrona con SQLAlchemy sobre SQLite/Turso, tres almacenes independientes, soft-delete y migraciones por almacén.
+description: Persistencia con SQLAlchemy sobre una base local SQLite/Turso compartida por identidad, Workspaces y Knowledge.
 resource: core/database/
 tags: [data, sqlite, turso, sqlalchemy, async, migrations, soft-delete]
 status: stable
-generated: { by: cline/cline, at: 2026-10-21T00:00:00Z }
+generated: { by: openai/gpt-6-luna, at: 2026-10-23T00:00:00Z }
 sources:
   - id: db-tree
     resource: core/database/
@@ -15,19 +15,20 @@ sources:
 
 # Persistencia
 
-## Tres almacenes
+## Base unificada
 
-El backend mantiene **tres bases de datos** con credenciales, sesiones y
-metadata propias. Ninguna comparte tablas con otra.
+Identidad, Workspaces y Knowledge comparten **una base de datos**, un metadata
+de SQLAlchemy y una cadena Alembic. Localmente el archivo es `data/local.db`.
 
 | Almacén | Motor local | Contenido |
 |---|---|---|
 | Identidad | `data/local.db` | Usuarios, roles, permisos, opciones, media y automatizaciones. |
-| Workspaces | `data/workspaces.db` | Workspaces, membresías, actores, invitaciones, sesiones, mensajes, operaciones, auditoría y el índice del workspace. |
-| Knowledge | `data/knowledge.db` | Catálogo de áreas, referencias globales, relaciones de procedencia y el índice global. |
+| Workspaces | `data/local.db` | Workspaces, membresías, actores, invitaciones, sesiones, mensajes, operaciones, auditoría y el índice del workspace. |
+| Knowledge | `data/local.db` | Catálogo de áreas, referencias globales, relaciones de procedencia y el índice global. |
 
-En local son tres archivos bajo `backend/data/`, ignorados por Git. En
-producción son recursos Turso separados, con credenciales propias.
+Los motores async y sync (este último usado por APScheduler) apuntan a la misma
+base. Las fuentes `workspaces.db` y `knowledge.db` se conservan únicamente como
+respaldo después de la transferencia local.
 
 El Markdown canónico **no** está en la base: vive en repositorios Git, uno
 por workspace y otro para Knowledge. La base guarda referencias, metadatos,
@@ -46,40 +47,37 @@ El driver activo se elige por `core/config/settings.py`, donde
 `DB_DRIVER = "turso"` y `TURSO_DB_PATH = BASE_DIR / "data" / "local.db"`.
 **El backend corre sobre Turso/SQLite embebido.**
 
-Cada almacén tiene su sesión y su engine:
+Los repositorios comparten una dependencia async:
 
 | Dependencia | Almacén |
 |---|---|
-| `get_async_db` | Identidad |
-| `get_async_workspaces_db` | Workspaces |
-| `get_async_knowledge_db` | Knowledge |
+| `get_async_db` | Identidad, Workspaces y Knowledge |
 
 ## Modelos base
 
-`core/database/drivers/postgres/base.py` define tres registries declarativos
-independientes y una mezcla de CRUD compartida:
+`core/database/drivers/postgres/base.py` define un único registry declarativo:
 
 | Clase | Registry | Uso |
 |---|---|---|
-| `VanillaBaseAsync` | `VanillaBaseAsync.metadata` | Identidad. |
-| `WorkspacesBasicBaseAsync` | `WorkspacesBaseAsync.metadata` | Workspaces. |
-| `KnowledgeBasicBaseAsync` | `KnowledgeBaseAsync.metadata` | Knowledge. |
+| `VanillaBaseAsync` | `VanillaBaseAsync.metadata` | Todos los dominios. |
+| `BasicBaseAsync` | `VanillaBaseAsync.metadata` | Entidades con CRUD y columnas comunes. |
+| `RelationBaseAsync` | `VanillaBaseAsync.metadata` | Tablas relacionales. |
 
-`EntityCRUDMixin` aporta a las tres las columnas `id`, `uid`, timestamps,
+`EntityCRUDMixin` aporta a las entidades las columnas `id`, `uid`, timestamps,
 `deleted_at` e `is_deleted`, y las operaciones de lectura y escritura. La
-semántica es la misma en los tres almacenes: el borrado es lógico y se marca
+semántica es común a las entidades: el borrado es lógico y se marca
 `is_deleted`.
 
 ## Registro de modelos
 
 `core/database/models_registry.py` descubre `models.py` de forma recursiva
 bajo `src/modules/`, de modo que los modelos de un submódulo anidado se
-registran sin intervención manual. Cada modelo pertenece a un registry: la
-pertenencia la decide la clase base de la que hereda.
+registran sin intervención manual. Todos los modelos pertenecen a
+`VanillaBaseAsync.metadata`.
 
 ## Tablas registradas
 
-**Identidad — 15 tablas**, cubiertas por una única migración versionada:
+**Identidad — 15 tablas**:
 
 | Tabla | Modelo | Base |
 |---|---|---|
@@ -114,17 +112,11 @@ cuando corresponde; los controllers convierten esos errores a HTTP/HTML.
 
 ## Migraciones
 
-Cada almacén tiene su propio entorno de Alembic porque una cadena de
-revisiones se aplica a una sola base:
+La base unificada tiene un único entorno y una migración inicial:
 
-| Entorno | Comando | Cadena |
+| Entorno | Comando | Tablas |
 |---|---|---|
-| `core/migrations/` | `alembic upgrade head` | Identidad. |
-| `core/migrations_workspaces/` | `alembic -n workspaces upgrade head` | Workspaces. |
-| `core/migrations_knowledge/` | `alembic -n knowledge upgrade head` | Knowledge. |
-
-`core/database/migration_env.py` comparte la resolución de URL, el registro de
-modelos y la configuración del contexto entre los tres entornos.
+| `core/migrations/` | `alembic upgrade head` | Identidad, Workspaces y Knowledge. |
 
 ## Nota sobre la regla de arquitectura
 

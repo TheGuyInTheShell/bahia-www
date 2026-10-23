@@ -91,13 +91,11 @@ El bundle se genera en `src/app/web/out/` sin errores de resolución de módulos
 
 ## Migraciones
 
-Cada almacén tiene su propio entorno y los tres están sincronizados con los
+La base unificada usa un solo entorno Alembic sincronizado con todos los
 modelos:
 
 ```text
-alembic check                 → No new upgrade operations detected.
-alembic -n workspaces check    → No new upgrade operations detected.
-alembic -n knowledge check     → No new upgrade operations detected.
+alembic check → No new upgrade operations detected.
 ```
 
 ## App bahía
@@ -167,8 +165,8 @@ HTTPS y `COOKIE_SECURE=false`, esa cookie puede transmitirse en claro.
    anidados, pero el loader actual no los encuentra.
 4. **Reparar los scripts de `scripts/dev/`** que apuntan a módulos retirados.
 5. **Fijar `COOKIE_SECURE=true`** si el despliegue usa HTTPS.
-6. **Aplicar las migraciones** de los tres almacenes contra las bases de
-   destino.
+6. **Aplicar la migración unificada** contra la base de destino y transferir
+   las filas locales de Workspaces y Knowledge desde sus archivos de respaldo.
 7. **Configurar las credenciales de JEV y Gemini**: sin ellas, la
    clasificación y la síntesis informan de que el proveedor no está
    disponible, y el resto del flujo sigue funcionando.

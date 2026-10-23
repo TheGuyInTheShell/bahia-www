@@ -16,13 +16,14 @@ sources:
 
 ## Base de datos
 
-El destino es una base de datos limpia: se eliminaron las migraciones heredadas
-y se conservó **una sola** migración versionada,
-`1ed9077763bc_initial_schema.py`, generada desde el metadata actual.
+El destino es una base de datos unificada: identidad, Workspaces y Knowledge
+usan `VanillaBaseAsync.metadata`, `data/local.db` y una migración inicial,
+`8ec5e109aee8_unified_database_initial_schema.py`.
 
-El motor activo es **Turso** (SQLite embebido en `data/local.db`), no
-PostgreSQL. El driver de PostgreSQL sigue en `core/database/drivers/postgres/`,
-pero `DB_DRIVER = "turso"` en `core/config/settings.py`.
+El motor local activo es **Turso** (SQLite embebido en `data/local.db`). El
+driver PostgreSQL sigue disponible y usa un único `DB_NAME`. Las bases locales
+anteriores de Workspaces y Knowledge se conservan como respaldo después de
+copiar sus filas.
 
 ## Identidad y seguridad
 

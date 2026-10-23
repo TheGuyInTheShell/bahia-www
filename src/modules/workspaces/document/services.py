@@ -8,7 +8,7 @@ entre ruta, commit vigente, hash de contenido y estado del índice.
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_workspaces_db
+from core.database import get_async_db
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
 from core.lib.decorators.injectable import injectable
 from core.lib.decorators.repositories import Repositories
@@ -35,7 +35,7 @@ class DocumentRefService(Service):
         self,
         workspace_id: int,
         user_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[list[DocumentRefRead]]:
         """Referencias visibles para un miembro autorizado."""
         _, error = await self.AuthorizationService.resolve_capabilities(
@@ -53,7 +53,7 @@ class DocumentRefService(Service):
         workspace_id: int,
         user_id: int,
         document_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[DocumentRefRead]:
         """Referencia de un documento. No visible sin membresía."""
         _, error = await self.AuthorizationService.resolve_capabilities(
@@ -75,7 +75,7 @@ class DocumentRefService(Service):
         git_repo_id: str,
         head_commit: str,
         content_hash: str,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[DocumentRefRead]:
         """Registra el commit vigente de un documento.
 
@@ -98,7 +98,7 @@ class DocumentRefService(Service):
     async def mark_indexed(
         self,
         document_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[DocumentRefRead]:
         """Marca el índice del documento como vigente."""
         document = await self.DocumentRepository.update_index_status(
@@ -113,7 +113,7 @@ class DocumentRefService(Service):
     async def mark_stale(
         self,
         document_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[DocumentRefRead]:
         """Marca el índice del documento como desactualizado."""
         document = await self.DocumentRepository.update_index_status(
@@ -131,7 +131,7 @@ class DocumentRefService(Service):
         user_id: int,
         document_id: int,
         index_service=None,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[dict]:
         """Reindexa un documento cuyo índice quedó desactualizado.
 

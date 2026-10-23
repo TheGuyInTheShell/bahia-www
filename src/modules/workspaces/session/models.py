@@ -8,12 +8,12 @@ comparte entre sesiones.
 from sqlalchemy import Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from core.database import WorkspacesBasicBaseAsync
+from core.database import BasicBaseAsync
 
 from .constants import SESSION_ACTIVE, SESSION_KIND_USER
 
 
-class ChatSession(WorkspacesBasicBaseAsync):
+class ChatSession(BasicBaseAsync):
     """Sesión de chat independiente dentro de un Workspace."""
 
     __tablename__ = "chat_sessions"

@@ -9,7 +9,7 @@ User o a otro Workspace se rechaza como suplantación.
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_workspaces_db
+from core.database import get_async_db
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
 from core.lib.decorators.injectable import injectable
 from core.lib.decorators.repositories import Repositories
@@ -40,7 +40,7 @@ class AuthorizationService(Service):
         self,
         workspace_id: int,
         user_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[list[str]]:
         """Capacidades del User en el Workspace.
 
@@ -61,7 +61,7 @@ class AuthorizationService(Service):
         workspace_id: int,
         user_id: int,
         capability: str,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[MembershipRead]:
         """Comprueba una capacidad del User en el Workspace.
 
@@ -84,7 +84,7 @@ class AuthorizationService(Service):
         actor_profile_id: int,
         user_id: int,
         workspace_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[ActorProfileRead]:
         """Verifica que el Actor pertenece al User autenticado.
 
@@ -105,7 +105,7 @@ class AuthorizationService(Service):
     async def get_workspace(
         self,
         workspace_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[WorkspaceRead]:
         """Workspace visible. Un workspace archivado sigue siendo legible."""
         workspace = await self.WorkspaceRepository.get_workspace(workspace_id, db=db)
@@ -118,7 +118,7 @@ class AuthorizationService(Service):
     async def require_writable_workspace(
         self,
         workspace_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[WorkspaceRead]:
         """Workspace abierto a escritura. Archivado significa solo lectura."""
         workspace = await self.WorkspaceRepository.get_workspace(workspace_id, db=db)

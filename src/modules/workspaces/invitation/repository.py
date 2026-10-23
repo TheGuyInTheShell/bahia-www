@@ -12,7 +12,7 @@ from fastapi import Depends
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_workspaces_db
+from core.database import get_async_db
 from core.lib.decorators.injectable import injectable
 from core.lib.register.repository import Repository
 from core.utils.clock import utcnow
@@ -35,7 +35,7 @@ class InvitationRepository(Repository):
         token_hash: str,
         expires_at: datetime,
         created_by_user_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> InvitationRead:
         row = Invitation(
             workspace_id=workspace_id,
@@ -50,7 +50,7 @@ class InvitationRepository(Repository):
     async def get_invitation_by_hash(
         self,
         token_hash: str,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[InvitationRead]:
         stmt = select(Invitation).where(
             Invitation.token_hash == token_hash,
@@ -66,7 +66,7 @@ class InvitationRepository(Repository):
         self,
         invitation_id: int,
         redeemed_by_user_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> bool:
         """Reclama la invitación de forma atómica.
 
@@ -95,7 +95,7 @@ class InvitationRepository(Repository):
     async def revoke_invitation(
         self,
         invitation_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[InvitationRead]:
         row = await Invitation.find_one(db, invitation_id)
         if row is None:
@@ -108,7 +108,7 @@ class InvitationRepository(Repository):
     async def list_invitations(
         self,
         workspace_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> list[InvitationRead]:
         stmt = select(Invitation).where(
             Invitation.workspace_id == workspace_id,

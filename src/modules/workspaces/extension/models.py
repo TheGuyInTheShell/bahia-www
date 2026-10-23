@@ -11,10 +11,10 @@ from typing import Any
 from sqlalchemy import Integer, String, TIMESTAMP, JSON
 from sqlalchemy.orm import Mapped, mapped_column
 
-from core.database import WorkspacesBasicBaseAsync
+from core.database import BasicBaseAsync
 
 
-class DomainManifest(WorkspacesBasicBaseAsync):
+class DomainManifest(BasicBaseAsync):
     """Manifiesto de dominio publicado para un workspace y cliente web."""
 
     __tablename__ = "domain_manifests"

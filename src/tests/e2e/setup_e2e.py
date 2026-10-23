@@ -1,10 +1,10 @@
 """Prepara el entorno E2E aislado de la app bahía.
 
 Las pruebas de navegador no comparten estado con el entorno de desarrollo:
-el entorno E2E tiene sus propias tres bases, su propio corpus Git y sus
+el entorno E2E tiene su propia base unificada, su propio corpus Git y sus
 propios datos sembrados de forma determinista. Este script hace tres cosas:
 
-1. aplica las tres cadenas de Alembic sobre las bases aisladas;
+1. aplica la cadena unificada de Alembic sobre la base aislada;
 2. siembra identidad (roles, usuarios, permisos) y Workspaces (workspaces,
    membresías, Actors, sesiones, comandos y documentos);
 3. construye el corpus Git con varias revisiones por documento.
@@ -38,7 +38,7 @@ if str(BACKEND_ROOT) not in sys.path:
 import bcrypt  # noqa: E402
 
 from core.config.settings import BASE_DIR, settings  # noqa: E402
-from core.database import SessionAsync, SessionWorkspacesAsync  # noqa: E402
+from core.database import SessionAsync  # noqa: E402
 from src.modules.documents.git.schemas import CommitContext  # noqa: E402
 from src.modules.documents.git.services import GitService  # noqa: E402
 from src.modules.permissions.models import Permission  # noqa: E402
@@ -110,19 +110,13 @@ def _reset_environment() -> None:
 
 
 def _run_migrations() -> None:
-    """Aplica las tres cadenas de Alembic sobre las bases aisladas."""
-    chains = (
-        [],
-        ["-n", "workspaces"],
-        ["-n", "knowledge"],
+    """Aplica la cadena unificada de Alembic sobre la base aislada."""
+    subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
+        cwd=str(BACKEND_ROOT),
+        env=os.environ.copy(),
+        check=True,
     )
-    for chain in chains:
-        subprocess.run(
-            [sys.executable, "-m", "alembic", *chain, "upgrade", "head"],
-            cwd=str(BACKEND_ROOT),
-            env=os.environ.copy(),
-            check=True,
-        )
 
 
 def _hash(password: str) -> str:
@@ -229,7 +223,7 @@ async def _seed_identity() -> dict[str, int]:
 
 async def _seed_workspaces(ids: dict[str, int]) -> dict[str, int]:
     """Workspaces, membresías, Actors, sesiones, comandos y documentos."""
-    async with SessionWorkspacesAsync() as db:
+    async with SessionAsync() as db:
         active = Workspace(
             slug=ACTIVE_SLUG,
             title=ACTIVE_TITLE,

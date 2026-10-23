@@ -126,6 +126,8 @@ class TestWorkspaceLifecycle:
 
         assert response.status_code == 200
         assert response.json() == []
+        _, kwargs = list_workspaces.await_args
+        assert "db" not in kwargs
 
     def test_create_workspace(self, client, authenticated_user):
         with patch(

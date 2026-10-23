@@ -19,7 +19,7 @@ el backend se documenta por lo que hace, no por su delta.
 - [API](./api/) - los 12 controllers y sus 69 rutas registradas.
 - [Frontend](./frontend/) - 6 templates, 4 partials y los assets TypeScript.
 - [Runtime y seguridad](./runtime/) - Shield, lifecycle, plugins y providers.
-- [Persistencia](./data.md) - tres almacenes, modelos, Turso, soft-delete y migraciones.
+- [Persistencia](./data.md) - base unificada, modelos, Turso, soft-delete y migraciones.
 - [Addons](./addons.md) - el addon `automations` y el middleware de sesión.
 - [Pruebas y validación](./testing.md) - organización de la suite y estado real de ejecución.
 

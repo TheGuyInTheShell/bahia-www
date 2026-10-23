@@ -12,7 +12,7 @@ from fastapi import Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_workspaces_db
+from core.database import get_async_db
 from core.lib.decorators.injectable import injectable
 from core.lib.register.repository import Repository
 
@@ -36,7 +36,7 @@ class MessageRepository(Repository):
         language: str = "en",
         correlation_id: str | None = None,
         operation_id: int | None = None,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> MessageRead:
         row = Message(
             workspace_id=workspace_id,
@@ -59,7 +59,7 @@ class MessageRepository(Repository):
     async def get_message(
         self,
         message_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[MessageRead]:
         row = await Message.find_one(db, message_id)
         if row is None:
@@ -74,7 +74,7 @@ class MessageRepository(Repository):
         participant_user_ids: list[int] | None = None,
         after: tuple[datetime, int] | None = None,
         limit: int = 50,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> list[MessageRead]:
         stmt = select(Message).where(
             Message.workspace_id == workspace_id,
@@ -102,7 +102,7 @@ class MessageRepository(Repository):
         self,
         message_id: int,
         status: str,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[MessageRead]:
         row = await Message.find_one(db, message_id)
         if row is None:

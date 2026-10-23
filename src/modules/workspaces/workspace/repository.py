@@ -12,7 +12,7 @@ from fastapi import Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_workspaces_db
+from core.database import get_async_db
 from core.lib.decorators.injectable import injectable
 from core.lib.register.repository import Repository
 from core.utils.clock import utcnow
@@ -34,7 +34,7 @@ class WorkspaceRepository(Repository):
         access_mode: str,
         owner_user_id: int,
         repo_ref: str,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> WorkspaceRead:
         row = Workspace(
             slug=slug,
@@ -53,7 +53,7 @@ class WorkspaceRepository(Repository):
     async def get_workspace(
         self,
         workspace_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[WorkspaceRead]:
         row = await Workspace.find_one(db, workspace_id)
         if row is None:
@@ -64,7 +64,7 @@ class WorkspaceRepository(Repository):
     async def get_workspace_by_slug(
         self,
         slug: str,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[WorkspaceRead]:
         stmt = select(Workspace).where(
             Workspace.slug == slug, Workspace.is_deleted.is_(False)
@@ -79,7 +79,7 @@ class WorkspaceRepository(Repository):
         self,
         member_workspace_ids: list[int],
         include_archived: bool = False,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> list[WorkspaceListItem]:
         """Workspaces públicos activos más los privados con membership."""
         stmt = select(Workspace).where(Workspace.is_deleted.is_(False))
@@ -96,7 +96,7 @@ class WorkspaceRepository(Repository):
         self,
         workspace_id: int,
         data: dict,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[WorkspaceRead]:
         row = await Workspace.find_one(db, workspace_id)
         if row is None:
@@ -110,7 +110,7 @@ class WorkspaceRepository(Repository):
     async def archive_workspace(
         self,
         workspace_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[WorkspaceRead]:
         row = await Workspace.find_one(db, workspace_id)
         if row is None:
@@ -126,7 +126,7 @@ class WorkspaceRepository(Repository):
     async def restore_workspace(
         self,
         workspace_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[WorkspaceRead]:
         row = await Workspace.find_one(db, workspace_id)
         if row is None:
