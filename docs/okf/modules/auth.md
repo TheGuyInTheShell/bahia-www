@@ -1,11 +1,11 @@
 ---
 type: Application Module
 title: Auth
-description: Autenticación API y web con JWT, refresh tokens, 2FA/TOTP y resolvers Shield.
+description: Autenticación web y API de primera parte con JWT, refresh tokens, PKCE, autorización de dispositivos, 2FA/TOTP y resolvers Shield.
 resource: src/modules/auth/
 tags: [module, auth, jwt, otp, shield, security]
 status: stable
-generated: { by: cline/cline, at: 2026-10-20T00:00:00Z }
+generated: { by: openai/gpt-6-luna, at: 2026-10-23T00:00:00Z }
 sources:
   - id: auth-module
     resource: src/modules/auth/
@@ -18,8 +18,21 @@ sources:
 ## Responsabilidad
 
 `AuthService` autentica usuarios, hashea y verifica contraseñas, emite access y
-refresh tokens, expone información de sesión y gestiona TOTP. La configuración
-del autenticador puede representarse como URI y QR base64.
+refresh tokens, expone información de sesión y gestiona TOTP. La autenticación
+web conserva cookies HttpOnly. Los clientes públicos usan Authorization Code
+con PKCE o Device Authorization, canjean Bearer tokens y rotan/revocan su
+sesión API; no reciben ni guardan la contraseña del User. Ningún flujo de auth
+selecciona Workspace ni Actor. La configuración del autenticador puede
+representarse como URI y QR base64.
+
+La extensión usa Authorization Code + PKCE S256 y guarda sus tokens separados
+de la configuración del backend. `/authorize` continúa por el formulario web
+existente cuando falta sesión y sólo admite redirect URI exacta de la allowlist.
+Los orígenes `chrome-extension://` también se limitan mediante
+`AUTH_EXTENSION_ORIGINS`; no se confía en cualquier extensión instalada.
+La aprobación de dispositivos exige una sesión User, decisión explícita y
+validación CSRF. Los clientes públicos reciben access Bearer corto, refresh
+rotativo y revocación registrada; se persisten hashes de los secretos.
 
 ## Estructura
 
@@ -29,6 +42,9 @@ del autenticador puede representarse como URI y QR base64.
 - `shields.py`: `AuthShieldApi`, `AuthShieldApp` y `AuthSocketShield`.
 - `exceptions.py`: errores de autenticación, token, OTP y usuario.
 - `types.py`: `SessionInfo`, `TokenData`.
+- `client_grants/`: persistencia y ciclo de vida de códigos PKCE y
+  autorizaciones de dispositivo para clientes públicos.
+- `client_sessions/`: persistencia y rotación/revocación de sesiones API.
 
 El módulo **no tiene `models.py`**: el modelo `User` vive en
 [Users](./users.md), y el repository de auth lee ese modelo.
@@ -48,5 +64,6 @@ El import se corrigió a `from src.consts.jwt import (...)`. Ver
 
 Depende de [Users](./users.md), [Roles](./roles.md) y [Permissions](./permissions.md).
 Los resolvers son usados por `main.py` durante el escaneo de permisos.
-Expone `/api/v1/auth/refresh` y `/api/v1/auth/session` — ver [API](../api/).
-
+Expone `/api/v1/auth/refresh` y `/api/v1/auth/session` para la sesión web, más
+`/api/v1/auth/authorize`, `/device/code`, `/device/verify`, `/token` y `/revoke`
+para clientes API — ver [API](../api/).

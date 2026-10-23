@@ -108,6 +108,29 @@ class AuthService(Service):
             raise UserNotFoundError(f"User {username} not found")
         return user
 
+    @injectable
+    @handle_service_errors
+    async def get_user_by_id(
+        self,
+        user_id: int,
+        db: AsyncSession = Depends(get_async_db),
+    ) -> ServiceResult[User]:
+        user = await self.AuthRepository.get_by_id(user_id)
+        if user is None:
+            raise UserNotFoundError(f"User {user_id} not found")
+        return (
+            User(
+                uid=user.uid,
+                id=user.id,
+                username=user.username,
+                email=user.email,
+                full_name=user.full_name,
+                role=user.role,
+                otp_enabled=user.otp_enabled,
+            ),
+            None,
+        )
+
     @handle_sync_errors
     def verify_password(
         self, plane_password: str, current_password: str

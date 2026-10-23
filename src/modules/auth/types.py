@@ -13,6 +13,7 @@ class TokenData(BaseModel):
     jti: str | None = None
     iss: str | None = None
     type: str | None = None
+    client_id: str | None = None
     otp_enabled: bool = False
 
 

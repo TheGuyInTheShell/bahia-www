@@ -55,5 +55,6 @@ class SignTemplate(Template):
             name="pages/sign/in.html",
             context={
                 "request": request,
+                "next_url": request.query_params.get("next", ""),
             },
         )

@@ -13,6 +13,7 @@ from fastcore.xml import Div, to_xml
 from typing import Annotated
 from core.security.csrf.csrf import CSRF
 from core.lib.i18n.dependencies import get_translator
+from src.app.partials.sign.continuation import safe_local_continuation
 
 @Source.apis
 @Services(AuthService, UsersService)
@@ -31,6 +32,7 @@ class SignPartial(Partial):
         request: Request,
         username: Annotated[str, FastAPIForm()],
         password: Annotated[str, FastAPIForm()],
+        next: Annotated[str | None, FastAPIForm()] = None,
     ) -> HTMLResponse:
 
         translator = get_translator(request)
@@ -101,7 +103,9 @@ class SignPartial(Partial):
             path="/",
         )
 
-        response.headers["Location"] = "/dashboard"
+        continuation = safe_local_continuation(next)
+        response.headers["Location"] = continuation
+        response.headers["HX-Redirect"] = continuation
         return response
 
     @Get("/out", response_class=HTMLResponse)

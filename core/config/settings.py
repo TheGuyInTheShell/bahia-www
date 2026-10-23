@@ -17,6 +17,13 @@ class Settings(BaseSettings):
     JWT_KEY: str = "change_this_jwt_key"
     JWT_ALG: str = "HS256"
 
+    # OAuth public clients; comma-separated IDs per client class. Extension
+    # redirect URIs are separately allowlisted for each environment.
+    AUTH_EXTENSION_CLIENT_ID: str = "bahia-extension"
+    AUTH_EXTENSION_REDIRECT_URIS: str = ""
+    AUTH_EXTENSION_ORIGINS: str = ""
+    AUTH_DEVICE_CLIENT_IDS: str = "bahia-cli,bahia-mcp"
+
     # Shared encryption secret for automation and bank integration credentials.
     API_KEY_ENC_SECRET: str = "change_me_encryption_secret"
 
