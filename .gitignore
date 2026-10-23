@@ -38,3 +38,4 @@ scheduler.jobs.sqlite3
 /data/repos/
 # Entorno E2E aislado: bases, corpus y artefactos de la suite de navegador
 /data/e2e/
+.superpowers/
