@@ -1,6 +1,7 @@
 from typing import Optional
 from fastapi import Depends
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from core.lib.decorators.injectable import injectable
 
@@ -12,6 +13,32 @@ from .schemas import Option
 
 
 class OptionsRepository(Repository):
+    @injectable
+    async def get_or_create(
+        self,
+        name: str,
+        context: str,
+        value: str,
+        db: AsyncSession = Depends(get_async_db),
+    ) -> Option:
+        existing = await self.get_by_context_and_name(context, name, db=db)
+        if existing:
+            return existing
+
+        try:
+            async with db.begin_nested():
+                row = Options(name=name, context=context, value=value)
+                db.add(row)
+                await db.flush()
+            await db.refresh(row)
+            return self._to_schema(row)
+        except IntegrityError:
+            # Another startup may have inserted this unique option concurrently.
+            existing = await self.get_by_context_and_name(context, name, db=db)
+            if existing:
+                return existing
+            raise
+
     @injectable
     async def create(
         self,

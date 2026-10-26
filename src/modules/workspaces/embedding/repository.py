@@ -6,19 +6,35 @@
 from typing import Optional
 
 from fastapi import Depends
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import get_async_db
 from core.lib.decorators.injectable import injectable
 from core.lib.register.repository import Repository
 
-from .constants import EMBEDDING_READY
+from .constants import EMBEDDING_READY, EMBEDDING_STALE
 from .models import Embedding
 from .schemas import EmbeddingRead
 
 
 class EmbeddingRepository(Repository):
+    @injectable
+    async def mark_all_stale(
+        self,
+        db: AsyncSession = Depends(get_async_db),
+    ) -> int:
+        """Invalidate every active vector after a global model identity change."""
+        result = await db.execute(
+            update(Embedding)
+            .where(
+                Embedding.is_deleted.is_(False),
+                Embedding.status == EMBEDDING_READY,
+            )
+            .values(status=EMBEDDING_STALE)
+        )
+        return result.rowcount or 0
+
     @injectable
     async def replace_for_document(
         self,

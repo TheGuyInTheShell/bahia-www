@@ -103,6 +103,9 @@ class Settings(BaseSettings):
     JEV_MODEL: str = ""
     CLASSIFIER_MIN_CONFIDENCE: float = 0.6
 
+    # Clasificación y embeddings vía OpenRouter.
+    OPENROUTER_API_KEY: str = ""
+
     # Síntesis de respuestas (Gemini).
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-2.5-flash"

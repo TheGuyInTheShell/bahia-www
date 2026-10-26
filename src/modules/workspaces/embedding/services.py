@@ -19,6 +19,7 @@ from core.lib.register.service import Service
 from ..authorization.services import AuthorizationService
 from ..document.exceptions import DocumentNotFoundError
 from ..document.repository import DocumentRepository
+from .constants import EMBEDDING_READY
 from .repository import EmbeddingRepository
 from .schemas import EmbeddingRead
 
@@ -29,6 +30,15 @@ class EmbeddingService(Service):
     EmbeddingRepository: EmbeddingRepository
     DocumentRepository: DocumentRepository
     AuthorizationService: AuthorizationService
+
+    @injectable
+    @handle_service_errors
+    async def mark_all_stale(
+        self, db: AsyncSession = Depends(get_async_db)
+    ) -> ServiceResult[int]:
+        """Invalidate old vectors until an explicit indexing operation replaces them."""
+        changed = await self.EmbeddingRepository.mark_all_stale(db=db)
+        return changed, None
 
     @injectable
     @handle_service_errors
@@ -78,4 +88,6 @@ class EmbeddingService(Service):
         embeddings = await self.EmbeddingRepository.get_by_document(
             document_ref_id, db=db
         )
-        return embeddings, None
+        return [
+            embedding for embedding in embeddings if embedding.status == EMBEDDING_READY
+        ], None

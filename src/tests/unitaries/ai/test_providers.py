@@ -11,7 +11,12 @@ from unittest.mock import AsyncMock
 import pytest
 
 from src.modules.ai.classifier.services import JevClassifierProvider
-from src.modules.ai.embedding.services import LocalEmbeddingProvider, cosine_similarity
+from src.modules.ai.classifier.openrouter import OpenRouterClassifierProvider
+from src.modules.ai.embedding.services import (
+    LocalEmbeddingProvider,
+    OpenRouterEmbeddingProvider,
+    cosine_similarity,
+)
 from src.modules.ai.errors import (
     InvalidProviderOutputError,
     ProviderTimeoutError,
@@ -131,6 +136,91 @@ class TestClassifierProvider:
 
         assert result.action == "search"
         assert result.confidence == 0.87
+
+
+class TestOpenRouterClassifierProvider:
+    def _input(self) -> ClassifierInput:
+        return ClassifierInput(
+            instruction="encuentra la política de viajes",
+            explicit_command=None,
+            allowed_actions=("search", "find"),
+            locale="es",
+            operation_id="op-openrouter",
+        )
+
+    def test_classifier_requires_a_model_from_saved_options(self):
+        provider = OpenRouterClassifierProvider(api_key="test-key")
+
+        assert provider.available is False
+
+    @pytest.mark.asyncio
+    async def test_classifies_and_rejects_actions_outside_the_allowlist(self):
+        client = AsyncMock()
+        client.chat.completions.create.return_value.choices = [
+            AsyncMock(message=AsyncMock(content='{"action":"search","confidence":0.91}'))
+        ]
+        provider = OpenRouterClassifierProvider(
+            api_key="test-key", model="test/classifier", client=client
+        )
+
+        result = await provider.classify(self._input())
+
+        assert result.action == "search"
+        assert result.confidence == pytest.approx(0.91)
+        call = client.chat.completions.create.call_args.kwargs
+        assert call["model"] == "test/classifier"
+        assert "search" in call["messages"][1]["content"]
+
+    @pytest.mark.asyncio
+    async def test_rejects_invalid_json_and_out_of_allowlist_actions(self):
+        for content in ('not json', '{"action":"delete","confidence":1}'):
+            client = AsyncMock()
+            client.chat.completions.create.return_value.choices = [
+                AsyncMock(message=AsyncMock(content=content))
+            ]
+            provider = OpenRouterClassifierProvider(
+                api_key="test-key", model="test/classifier", client=client
+            )
+
+            with pytest.raises(InvalidProviderOutputError):
+                await provider.classify(self._input())
+
+    @pytest.mark.asyncio
+    async def test_requires_credentials(self):
+        provider = OpenRouterClassifierProvider(api_key="", model="test/classifier")
+
+        assert provider.available is False
+        with pytest.raises(ProviderUnavailableError):
+            await provider.classify(self._input())
+
+    @pytest.mark.asyncio
+    async def test_translates_timeout_and_rate_limit_errors(self):
+        for failure, expected in (
+            (TimeoutError("request timed out"), ProviderTimeoutError),
+            (RuntimeError("rate limit exceeded"), RateLimitedError),
+        ):
+            client = AsyncMock()
+            client.chat.completions.create.side_effect = failure
+            provider = OpenRouterClassifierProvider(
+                api_key="test-key", model="test/classifier", client=client
+            )
+
+            with pytest.raises(expected):
+                await provider.classify(self._input())
+
+    def test_configured_classifier_uses_the_openrouter_adapter(self, monkeypatch):
+        from core.config.settings import settings
+        from src.modules.ai.classifier.openrouter import configured_classifier_provider
+        from src.modules.ai.configuration import OpenRouterSettings
+
+        monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "test-key")
+
+        provider = configured_classifier_provider(
+            OpenRouterSettings(classifier_model="test/classifier")
+        )
+
+        assert isinstance(provider, OpenRouterClassifierProvider)
+        assert provider.available is True
 
 
 class TestSynthesisProvider:
@@ -277,3 +367,74 @@ class TestEmbeddingProvider:
 
         assert all(len(chunk) <= 30 for chunk in chunks)
         assert "".join(chunks) == "a" * 100
+
+
+class TestOpenRouterEmbeddingProvider:
+    @pytest.mark.asyncio
+    async def test_embeds_batches_and_keeps_model_version_and_chunk_hash(self):
+        client = AsyncMock()
+        client.embeddings.create.return_value.data = [
+            AsyncMock(index=1, embedding=[0.4, 0.5, 0.6]),
+            AsyncMock(index=0, embedding=[0.1, 0.2, 0.3]),
+        ]
+        provider = OpenRouterEmbeddingProvider(
+            api_key="test-key", model="baai/bge-m3", model_version="1",
+            dimensions=3, client=client,
+        )
+
+        vectors = await provider.embed(
+            EmbeddingInput(texts=("Knowledge", "workspace"), content_hash="root", model_version="1")
+        )
+
+        client.embeddings.create.assert_awaited_once_with(
+            model="baai/bge-m3", input=["Knowledge", "workspace"]
+        )
+        assert [vector.values for vector in vectors] == [
+            (0.1, 0.2, 0.3), (0.4, 0.5, 0.6),
+        ]
+        assert all(vector.dimensions == 3 for vector in vectors)
+        assert all(vector.model_id == "baai/bge-m3" for vector in vectors)
+        assert vectors[0].chunk_text_hash == text_hash("Knowledge")
+
+    @pytest.mark.asyncio
+    async def test_rejects_unexpected_dimension_and_non_finite_values(self):
+        for embedding in ([0.1, 0.2], [0.1, float("nan"), 0.3]):
+            client = AsyncMock()
+            client.embeddings.create.return_value.data = [AsyncMock(embedding=embedding)]
+            provider = OpenRouterEmbeddingProvider(
+                api_key="test-key", model="baai/bge-m3", model_version="1",
+                dimensions=3, client=client,
+            )
+
+            vectors = await provider.embed(
+                EmbeddingInput(texts=("Knowledge",), content_hash="root", model_version="1")
+            )
+            with pytest.raises(InvalidProviderOutputError):
+                provider.validate(vectors, expected=1)
+
+    @pytest.mark.asyncio
+    async def test_requires_credentials(self):
+        provider = OpenRouterEmbeddingProvider(api_key="", model="baai/bge-m3")
+
+        assert provider.available is False
+        with pytest.raises(ProviderUnavailableError):
+            await provider.embed(
+                EmbeddingInput(texts=("Knowledge",), content_hash="root", model_version="1")
+            )
+
+    @pytest.mark.asyncio
+    async def test_translates_timeout_and_rate_limit_errors(self):
+        for failure, expected in (
+            (TimeoutError("request timed out"), ProviderTimeoutError),
+            (RuntimeError("rate limit exceeded"), RateLimitedError),
+        ):
+            client = AsyncMock()
+            client.embeddings.create.side_effect = failure
+            provider = OpenRouterEmbeddingProvider(
+                api_key="test-key", model="baai/bge-m3", client=client
+            )
+
+            with pytest.raises(expected):
+                await provider.embed(
+                    EmbeddingInput(texts=("Knowledge",), content_hash="root", model_version="1")
+                )

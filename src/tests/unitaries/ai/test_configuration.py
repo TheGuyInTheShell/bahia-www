@@ -1,0 +1,213 @@
+import json
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from pydantic import ValidationError
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from src.modules.ai.configuration import (
+    DEFAULT_OPENROUTER_SETTINGS,
+    AIConfigurationService,
+    OpenRouterSettings,
+)
+from src.modules.options.models import Options
+from src.modules.options.repository import OptionsRepository
+
+
+def test_default_openrouter_settings_include_the_api_root_and_embedding_model():
+    settings = OpenRouterSettings()
+
+    assert settings.model_dump() == DEFAULT_OPENROUTER_SETTINGS
+    assert settings.base_url == "https://openrouter.ai/api/v1"
+    assert settings.classifier_model is None
+    assert (settings.embedding_model, settings.embedding_version, settings.embedding_dimensions) == (
+        "baai/bge-m3", "1", 1024
+    )
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        {"base_url": "file:///tmp/evil", "embedding_dimensions": 1024},
+        {"base_url": "https://openrouter.ai/api/v1/chat/completions"},
+        {"base_url": "https://127.0.0.1/api/v1"},
+        {"base_url": "https://evil.example/api/v1"},
+        {"embedding_dimensions": 0},
+        {"embedding_dimensions": True},
+    ],
+)
+def test_openrouter_settings_reject_invalid_configuration(value):
+    with pytest.raises(ValidationError):
+        OpenRouterSettings.model_validate(value)
+
+
+@pytest.mark.asyncio
+async def test_missing_openrouter_option_is_seeded_without_a_classifier_default():
+    repository = AsyncMock()
+    repository.get_or_create.return_value = type(
+        "Option", (), {"value": json.dumps(DEFAULT_OPENROUTER_SETTINGS)}
+    )()
+    with patch("core.lib.decorators.repositories.resolve", return_value=repository):
+        service = AIConfigurationService()
+
+    db = AsyncMock()
+    result, error = await service.get_openrouter_settings(db=db)
+
+    assert error is None
+    assert result == OpenRouterSettings()
+    repository.get_or_create.assert_awaited_once_with(
+        name="openrouter",
+        context="ai",
+        value=json.dumps(DEFAULT_OPENROUTER_SETTINGS, separators=(",", ":")),
+        db=db,
+    )
+
+
+@pytest.mark.asyncio
+async def test_malformed_saved_openrouter_json_is_reported_not_replaced_by_defaults():
+    repository = AsyncMock()
+    repository.get_or_create.return_value = type("Option", (), {"value": "{"})()
+    with patch("core.lib.decorators.repositories.resolve", return_value=repository):
+        service = AIConfigurationService()
+
+    result, error = await service.get_openrouter_settings(db=AsyncMock())
+
+    assert result is None
+    assert error is not None
+
+
+@pytest.mark.asyncio
+async def test_existing_openrouter_values_are_preserved_and_partial_updates_merge():
+    existing = {
+        **DEFAULT_OPENROUTER_SETTINGS,
+        "classifier_model": "chosen/chat-model",
+        "embedding_dimensions": 768,
+    }
+    option = type("Option", (), {"value": json.dumps(existing), "id": 17})()
+    repository = AsyncMock()
+    repository.get_or_create.return_value = option
+    repository.get_by_context_and_name.return_value = option
+    with patch("core.lib.decorators.repositories.resolve", return_value=repository):
+        service = AIConfigurationService()
+
+    result, error = await service.update_openrouter_settings(
+        {"embedding_version": "2"}, db=AsyncMock()
+    )
+
+    assert error is None
+    assert result.classifier_model == "chosen/chat-model"
+    assert result.embedding_model == "baai/bge-m3"
+    assert result.embedding_dimensions == 768
+    assert result.embedding_version == "2"
+    saved = json.loads(repository.update_option.call_args.args[3])
+    assert saved["classifier_model"] == "chosen/chat-model"
+
+
+@pytest.mark.asyncio
+async def test_repository_get_or_create_is_idempotent_for_the_unique_context_name():
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as connection:
+        await connection.run_sync(Options.__table__.create)
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    repository = OptionsRepository()
+
+    async with session_factory() as db:
+        first = await repository.get_or_create(
+            "openrouter", "ai", json.dumps(DEFAULT_OPENROUTER_SETTINGS), db=db
+        )
+        await db.commit()
+        second = await repository.get_or_create(
+            "openrouter", "ai", "{\"embedding_model\":\"edited/model\"}", db=db
+        )
+
+    await engine.dispose()
+    assert first.id == second.id
+    assert second.value == json.dumps(DEFAULT_OPENROUTER_SETTINGS)
+
+
+@pytest.mark.asyncio
+async def test_update_rejects_an_unverified_decision_model_as_classifier():
+    from src.modules.ai.catalog import CatalogModel, ModelCatalogResult
+
+    option = type(
+        "Option",
+        (),
+        {"value": json.dumps(DEFAULT_OPENROUTER_SETTINGS), "id": 1},
+    )()
+    repository = AsyncMock()
+    repository.get_or_create.return_value = option
+    service = AIConfigurationService()
+    service.OptionsRepository = repository
+    service.list_models = AsyncMock(return_value=(ModelCatalogResult(data=[]), None))
+
+    result, error = await service.update_openrouter_settings(
+        {"classifier_model": "typesafe/jev-1.13"}, db=AsyncMock()
+    )
+
+    assert result is None
+    assert error is not None
+    repository.update_option.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_embedding_identity_change_marks_existing_workspace_indexes_stale():
+    from src.modules.ai.catalog import CatalogModel, ModelCatalogResult
+
+    option = type(
+        "Option", (), {"value": json.dumps(DEFAULT_OPENROUTER_SETTINGS), "id": 1}
+    )()
+    repository = AsyncMock()
+    repository.get_or_create.return_value = option
+    repository.get_by_context_and_name.return_value = option
+    embeddings = AsyncMock()
+    embeddings.mark_all_stale.return_value = (1, None)
+    service = AIConfigurationService()
+    service.OptionsRepository = repository
+    service.EmbeddingService = embeddings
+    service.list_models = AsyncMock(
+        return_value=(
+            ModelCatalogResult(
+                data=[
+                    CatalogModel(
+                        id="baai/bge-m3",
+                        name="BGE M3",
+                        input_modalities=["text"],
+                        output_modalities=["embedding"],
+                        supported_parameters=[],
+                        compatible=False,
+                    )
+                ]
+            ),
+            None,
+        )
+    )
+
+    result, error = await service.update_openrouter_settings(
+        {"embedding_dimensions": 768}, db=AsyncMock()
+    )
+
+    assert error is None
+    assert result.embedding_dimensions == 768
+    embeddings.mark_all_stale.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_unchanged_embedding_identity_does_not_mark_indexes_stale():
+    option = type(
+        "Option", (), {"value": json.dumps(DEFAULT_OPENROUTER_SETTINGS), "id": 1}
+    )()
+    repository = AsyncMock()
+    repository.get_or_create.return_value = option
+    repository.get_by_context_and_name.return_value = option
+    embeddings = AsyncMock()
+    service = AIConfigurationService()
+    service.OptionsRepository = repository
+    service.EmbeddingService = embeddings
+
+    result, error = await service.update_openrouter_settings(
+        {"embedding_dimensions": 1024}, db=AsyncMock()
+    )
+
+    assert error is None
+    assert result.embedding_dimensions == 1024
+    embeddings.mark_all_stale.assert_not_awaited()

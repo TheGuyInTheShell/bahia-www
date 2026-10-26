@@ -1,0 +1,55 @@
+{% extends "layouts/panel.html" %}
+{% block content %}
+<meta name="csrf-token" content="{{ csrf_token }}">
+<main class="container mx-auto max-w-5xl space-y-8 p-6" aria-labelledby="options-heading">
+  <header>
+    <h1 id="options-heading" class="text-2xl font-semibold">Opciones de IA</h1>
+    <p class="mt-2 text-base-content/70">Configuración no secreta de modelos OpenRouter. La clave API se administra en el entorno del servidor.</p>
+  </header>
+
+  <form id="openrouter-settings" class="space-y-6">
+    <label class="form-control max-w-2xl">
+      <span class="label">URL base de OpenRouter</span>
+      <input class="input input-bordered" name="base_url" type="url" required>
+    </label>
+
+    <section class="grid gap-6 lg:grid-cols-2" aria-label="Modelos">
+      <fieldset class="space-y-3 rounded-box border border-base-300 p-4">
+        <legend class="px-2 font-medium">Clasificador</legend>
+        <label class="form-control">
+          <span class="label">Buscar modelos con salida estructurada</span>
+          <input class="input input-bordered" id="classifier-query" type="search" autocomplete="off">
+        </label>
+        <select class="select select-bordered w-full" name="classifier_model" id="classifier-model">
+          <option value="">Sin modelo seleccionado</option>
+        </select>
+        <p class="text-sm text-base-content/70">Jev se muestra como modelo de decisiones, no como clasificador JSON compatible.</p>
+        <label class="form-control">
+          <span class="label">Consultar modelos de decisiones (no seleccionables como clasificador)</span>
+          <input class="input input-bordered" id="decision-query" type="search" autocomplete="off">
+        </label>
+        <ul id="decision-models" class="list-disc space-y-1 pl-5 text-sm" aria-label="Modelos de decisiones"></ul>
+      </fieldset>
+
+      <fieldset class="space-y-3 rounded-box border border-base-300 p-4">
+        <legend class="px-2 font-medium">Embeddings</legend>
+        <label class="form-control">
+          <span class="label">Buscar modelos de embeddings</span>
+          <input class="input input-bordered" id="embedding-query" type="search" autocomplete="off">
+        </label>
+        <select class="select select-bordered w-full" name="embedding_model" id="embedding-model"></select>
+        <div class="grid grid-cols-2 gap-3">
+          <label class="form-control"><span class="label">Versión</span><input class="input input-bordered" name="embedding_version" required></label>
+          <label class="form-control"><span class="label">Dimensiones</span><input class="input input-bordered" name="embedding_dimensions" type="number" min="1" max="65536" step="1" required></label>
+        </div>
+      </fieldset>
+    </section>
+
+    <div class="flex flex-wrap gap-3">
+      <button class="btn btn-primary" type="submit">Guardar opciones</button>
+      <button class="btn btn-outline" id="refresh-models" type="button">Actualizar catálogo</button>
+    </div>
+    <p id="openrouter-status" role="status" aria-live="polite"></p>
+  </form>
+</main>
+{% endblock %}

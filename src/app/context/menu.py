@@ -54,6 +54,17 @@ class SettingsChildren:
 
 
 class OptionsChildren:
+    ai_models = Shield.can(
+        "options.ai.read",
+        "read",
+        "ui",
+        description="Configuración de modelos de IA",
+        meta=[
+            ("icon", "brain-circuit"),
+            ("route", "/options"),
+            ("name", "Modelos de IA"),
+        ],
+    )
     personalization = Shield.can(
         "settings.personalization",
         "read",
