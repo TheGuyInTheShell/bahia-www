@@ -44,6 +44,7 @@ STATUS_BY_CODE: dict[str, int] = {
     "WORKSPACE_ARCHIVED": 409,
     # Extension domain manifests
     "MANIFEST_NOT_FOUND": 404,
+    "MANIFEST_VERSION_CONFLICT": 409,
     "UNSUPPORTED_DOMAIN": 404,
     # Proveedores y límites
     "PROVIDER_TIMEOUT": 504,

@@ -66,6 +66,38 @@ class TestVersionInRange:
 
 class TestExtensionRepository:
     @pytest.mark.asyncio
+    async def test_get_published_manifest_checks_extension_compatibility(self, mock_db):
+        repo = ExtensionRepository()
+        row = _make_manifest_row()
+        mock_result = MagicMock()
+        mock_result.scalars.return_value.all.return_value = [row]
+        mock_db.execute = AsyncMock(return_value=mock_result)
+
+        result = await repo.get_published_manifest(
+            client="gemini-web", domain="gemini.google.com",
+            extension_version="2.0.0", installed_extension_version="2.0.0", db=mock_db,
+        )
+
+        assert result is None
+
+    @pytest.mark.asyncio
+    async def test_get_published_manifest_is_global_not_workspace_scoped(self, mock_db):
+        repo = ExtensionRepository()
+        row = _make_manifest_row()
+        mock_result = MagicMock()
+        mock_result.scalars.return_value.all.return_value = [row]
+        mock_db.execute = AsyncMock(return_value=mock_result)
+
+        result = await repo.get_published_manifest(
+            client="chatgpt-web",
+            domain="chatgpt.com",
+            extension_version="1.1.0",
+            db=mock_db,
+        )
+
+        assert result is None
+
+    @pytest.mark.asyncio
     async def test_get_manifest_by_client_domain_returns_manifest(self, mock_db):
         repo = ExtensionRepository()
         row = _make_manifest_row()

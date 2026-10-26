@@ -19,6 +19,33 @@ from .schemas import DomainManifestRead
 
 class ExtensionRepository(Repository):
     @injectable
+    async def get_published_manifest(
+        self,
+        client: str,
+        domain: str,
+        extension_version: str,
+        installed_extension_version: str | None = None,
+        db: AsyncSession = Depends(get_async_db),
+    ) -> Optional[DomainManifestRead]:
+        """Busca un manifiesto activo global, independiente de membresías."""
+        stmt = select(DomainManifest).where(
+            DomainManifest.client == client,
+            DomainManifest.is_deleted.is_(False),
+        )
+        rows = (await db.execute(stmt.order_by(DomainManifest.id))).scalars().all()
+        for row in rows:
+            if domain not in (row.domains or []):
+                continue
+            if not _version_in_range(
+                installed_extension_version or extension_version,
+                row.extension_compatibility_min,
+                row.extension_compatibility_max_exclusive,
+            ):
+                continue
+            return self._to_schema(row)
+        return None
+
+    @injectable
     async def get_manifest_by_client_domain(
         self,
         client: str,

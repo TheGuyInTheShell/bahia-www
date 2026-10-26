@@ -67,6 +67,20 @@ class OptionsChildren:
     )
 
 
+class PlatformChildren:
+    manifests = Shield.can(
+        "platforms.manage",
+        "read",
+        "ui",
+        description="Administración de plataformas de chat y manifiestos DOM",
+        meta=[
+            ("icon", "globe"),
+            ("route", "/platforms"),
+            ("name", "Plataformas de chat"),
+        ],
+    )
+
+
 class BahiaChildren:
     """Vistas de la app bahía.
 
@@ -202,3 +216,16 @@ class MenuShields(ShieldGroup):
             ("summary", "Personalización y opciones"),
         ],
     ).children(OptionsChildren)
+
+    platforms = Shield.can(
+        "platforms",
+        "read",
+        "ui",
+        description="Configuración global de integraciones de chat",
+        meta=[
+            ("icon", "globe"),
+            ("route", "/platforms"),
+            ("name", "Plataformas"),
+            ("summary", "Proveedores y selectores DOM"),
+        ],
+    ).children(PlatformChildren)

@@ -19,6 +19,7 @@ from src.modules.workspaces.extension.schemas import (
     RoleValues,
     ExtensionCompatibility,
 )
+from src.modules.platforms.schemas import PlatformManifestRead
 
 
 @pytest.fixture(scope="module")
@@ -70,6 +71,21 @@ MANIFEST_READ = DomainManifestRead(
     submit_mode="click_control",
     issued_at=datetime(2026, 1, 1, 0, 0, 0),
 )
+PLATFORM_MANIFEST = {
+    "manifest_id": "gemini-web", "schema_version": 1, "version": "1.0.0",
+    "client": "gemini-web", "domains": ["gemini.google.com"],
+    "extension_compatibility": {"min": "1.0.0", "max_exclusive": "2.0.0"},
+    "selectors": {"message_container": ".turn-container", "message_body": ".turn-body",
+                  "message_role": ".turn-role", "composer": ".composer",
+                  "send_control": ".send-button"},
+    "role_values": {"user": ["user"], "assistant": ["model"]},
+    "composer_kind": "textarea", "submit_mode": "click_control",
+    "issued_at": "2026-01-01T00:00:00",
+}
+PLATFORM_READ = PlatformManifestRead(
+    id=1, manifest_id="gemini-web", version="1.0.0", manifest=PLATFORM_MANIFEST,
+    status="published", enabled=True, created_by=1,
+)
 
 
 def route_paths() -> set[str]:
@@ -88,10 +104,10 @@ class TestRoutesExist:
 class TestGetManifest:
     def test_returns_manifest_for_valid_request(self, client, authenticated_user):
         with patch(
-            "src.modules.workspaces.extension.services.ExtensionService.get_manifest",
+            "src.modules.platforms.services.PlatformsService.get_published",
             new_callable=AsyncMock,
         ) as get_manifest:
-            get_manifest.return_value = (MANIFEST_READ, None)
+            get_manifest.return_value = (PLATFORM_READ, None)
             response = client.get(
                 "/api/v1/extension/manifests",
                 params={
@@ -104,26 +120,27 @@ class TestGetManifest:
 
         assert response.status_code == 200
         body = response.json()
-        assert body["manifest_id"] == "gemini-web"
-        assert body["schema_version"] == 1
-        assert body["client"] == "gemini-web"
-        assert body["version"] == "1.0.0"
-        assert body["domains"] == ["gemini.google.com"]
-        assert body["extension_compatibility"]["min"] == "1.0.0"
-        assert body["extension_compatibility"]["max_exclusive"] == "2.0.0"
-        assert body["selectors"]["message_container"] == ".turn-container"
-        assert body["role_values"]["user"] == ["user"]
-        assert body["composer_kind"] == "textarea"
-        assert body["submit_mode"] == "click_control"
+        manifest = body["manifest"]
+        assert manifest["manifest_id"] == "gemini-web"
+        assert manifest["schema_version"] == 1
+        assert manifest["client"] == "gemini-web"
+        assert manifest["version"] == "1.0.0"
+        assert manifest["domains"] == ["gemini.google.com"]
+        assert manifest["extension_compatibility"]["min"] == "1.0.0"
+        assert manifest["extension_compatibility"]["max_exclusive"] == "2.0.0"
+        assert manifest["selectors"]["message_container"] == ".turn-container"
+        assert manifest["role_values"]["user"] == ["user"]
+        assert manifest["composer_kind"] == "textarea"
+        assert manifest["submit_mode"] == "click_control"
+        assert body["compatible"] is True
+        assert body["etag"]
 
     def test_returns_404_when_no_manifest(self, client, authenticated_user):
-        from src.modules.workspaces.extension.exceptions import ManifestNotFoundError
-
         with patch(
-            "src.modules.workspaces.extension.services.ExtensionService.get_manifest",
+            "src.modules.platforms.services.PlatformsService.get_published",
             new_callable=AsyncMock,
         ) as get_manifest:
-            get_manifest.return_value = (None, ManifestNotFoundError())
+            get_manifest.return_value = (None, None)
             response = client.get(
                 "/api/v1/extension/manifests",
                 params={
@@ -164,10 +181,10 @@ class TestGetManifest:
             schema = json.load(f)
 
         with patch(
-            "src.modules.workspaces.extension.services.ExtensionService.get_manifest",
+            "src.modules.platforms.services.PlatformsService.get_published",
             new_callable=AsyncMock,
         ) as get_manifest:
-            get_manifest.return_value = (MANIFEST_READ, None)
+            get_manifest.return_value = (PLATFORM_READ, None)
             response = client.get(
                 "/api/v1/extension/manifests",
                 params={
@@ -179,7 +196,7 @@ class TestGetManifest:
             )
 
         assert response.status_code == 200
-        body = response.json()
+        body = response.json()["manifest"]
 
         assert body["manifest_id"] == "gemini-web"
         assert body["schema_version"] == 1
