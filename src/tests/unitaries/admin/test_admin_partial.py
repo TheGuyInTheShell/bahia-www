@@ -1,4 +1,5 @@
 import json
+import re
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -52,6 +53,7 @@ def mock_request():
     request = MagicMock()
     request.state = MagicMock()
     request.state.csrf_token = "test-csrf-token"
+    request.state.translator = lambda message_id, fallback=None, area=None: fallback or message_id
     return request
 
 
@@ -111,7 +113,7 @@ class TestAdminPartialRoleFormModal:
 
         assert response.status_code == 200
         body = response.body.decode()
-        assert "New Role" in body
+        assert "Create new role" in body
         assert 'hx-post="/partials/admin/roles"' in body
 
     @pytest.mark.asyncio
@@ -126,7 +128,7 @@ class TestAdminPartialRoleFormModal:
 
         assert response.status_code == 200
         body = response.body.decode()
-        assert "Edit Role" in body
+        assert "Edit role" in body
         assert 'hx-put="/partials/admin/roles/1"' in body
 
 
