@@ -34,6 +34,7 @@ CONTRACT_ROUTES = {
     "/api/v1/knowledge/areas",
     "/api/v1/knowledge/documents",
     "/api/v1/knowledge/documents/{document_id}",
+    "/api/v1/knowledge/search",
 }
 
 

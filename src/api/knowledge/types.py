@@ -1,0 +1,28 @@
+"""Contratos HTTP de la API de Knowledge."""
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from src.modules.documents.search.schemas import SearchHit
+
+
+class KnowledgeSearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=4000)
+    area: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=80,
+        pattern=r"^[a-zA-Z0-9_-]+$",
+    )
+    limit: int = Field(default=10, ge=1, le=50)
+    mode: Literal["search", "search:one", "find"] = "search"
+
+
+class KnowledgeSearchResponse(BaseModel):
+    scope: str = "global"
+    retrieval: str = "lexical"
+    ambiguous: bool = False
+    hits: list[SearchHit]
+    summary: str | None = None
+    citations: list[str] = Field(default_factory=list)
