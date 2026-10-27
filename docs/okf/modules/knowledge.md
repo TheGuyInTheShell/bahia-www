@@ -5,7 +5,7 @@ description: Perfil global del Actor, áreas de conocimiento, corpus global, pro
 resource: src/modules/knowledge/
 tags: [module, knowledge, promotion, provenance]
 status: stable
-generated: { by: openai/gpt-6-luna, at: 2026-10-23T15:30:00Z }
+generated: { by: opencode/deepseek-v4.1-flash, at: 2026-10-26T00:00:00Z }
 sources:
   - id: knowledge-module
     resource: src/modules/knowledge/
@@ -33,13 +33,15 @@ de migraciones unificadas con Workspaces e identidad.
 
 ## Áreas
 
-Cada área tiene un `index.md` con frontmatter OKF que declara su alcance: el
-backend compara la propuesta con esa descripción y rechaza la promoción si no
-hay correlación. La categoría `shared` es transversal y no es un respaldo
-genérico.
+Cada carpeta `{categoría}/{área}` tiene un `index.md` con frontmatter OKF que
+declara su alcance: el backend compara la propuesta con esa descripción y
+rechaza la promoción si no hay correlación. El área `shared` es transversal y
+no es un respaldo genérico.
 
-Las categorías del corpus global son `reports`, `jobs`, `artifacts` y
-`decisions`.
+Las categorías del corpus global y de cada Workspace son `definitions`,
+`workflows`, `jobs`, `reports`, `decisions` y `artifacts`. `definitions`
+explica qué es un concepto o tecnología; `workflows` explica cómo se aplica en
+la empresa. Los jobs viven en `jobs/{área}/{título-del-job}/index.md`.
 
 ## Promoción
 

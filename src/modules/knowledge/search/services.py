@@ -10,6 +10,7 @@ from core.lib.register.service import Service
 
 from ...ai.providers.contracts import Source, SynthesisInput, SynthesisResult, resolve_language
 from ...ai.synthesis.services import GeminiSynthesisProvider
+from ...documents.constants import KNOWLEDGE_CATEGORIES
 from ...documents.git.locator import RepositoryLocator
 from ...documents.git.services import GitService
 from ...documents.search.schemas import SearchHit
@@ -55,8 +56,16 @@ class KnowledgeSearchService(Service):
         git = GitService(Path(root), repo_id=self._locator.knowledge_ref())
         if not git.is_repository():
             return [], None
+        area_slug = (area or "").strip()
+        prefixes = (
+            tuple(f"{category}/{area_slug}" for category in KNOWLEDGE_CATEGORIES)
+            if area_slug
+            else None
+        )
         hits = DocumentService(git).search_lexical(
-            query, prefix=area or "", limit=max(1, min(limit, 50))
+            query,
+            prefixes=prefixes,
+            limit=max(1, min(limit, 50)),
         )
         return hits, None
 

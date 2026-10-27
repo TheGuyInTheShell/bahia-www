@@ -14,6 +14,10 @@ class KnowledgeSearchRequest(BaseModel):
         min_length=1,
         max_length=80,
         pattern=r"^[a-zA-Z0-9_-]+$",
+        description=(
+            "Semantic area slug. When present, searches every category under "
+            "that area; when absent, searches the whole corpus."
+        ),
     )
     limit: int = Field(default=10, ge=1, le=50)
     mode: Literal["search", "search:one", "find"] = "search"

@@ -50,6 +50,71 @@ class TestKnowledgeSearchService:
         assert hits[0].reference
 
     @pytest.mark.asyncio
+    async def test_search_by_area_spans_every_category(self, tmp_path):
+        git = GitService(tmp_path / "repos" / "knowledge", repo_id="knowledge")
+        git.ensure_repository()
+        documents = {
+            "definitions/sistemas/rag.md": (
+                "---\ntype: definition\ntitle: RAG\ndescription: Recuperación\n---\n\n"
+                "La recuperación vectorial usa embeddings.\n"
+            ),
+            "workflows/sistemas/deploy.md": (
+                "---\ntype: workflow\ntitle: Despliegue\ndescription: Flujo\n---\n\n"
+                "El despliegue vectorial se valida antes de publicar.\n"
+            ),
+            "reports/ventas/quarter.md": (
+                "---\ntype: report\ntitle: Trimestre\ndescription: Ventas\n---\n\n"
+                "El informe comercial resume las ventas del trimestre.\n"
+            ),
+        }
+        for path, content in documents.items():
+            git.write_atomic(path, content)
+            git.commit(
+                [path],
+                f"Documenta {path}",
+                CommitContext(user_id=1, user_label="Test", operation_id="seed"),
+            )
+
+        service = KnowledgeSearchService(
+            locator=RepositoryLocator(root=tmp_path / "repos", knowledge_ref="knowledge")
+        )
+
+        hits, error = await service.search("vectorial", area="sistemas")
+
+        assert error is None
+        assert {hit.path for hit in hits} == {
+            "definitions/sistemas/rag.md",
+            "workflows/sistemas/deploy.md",
+        }
+
+    @pytest.mark.asyncio
+    async def test_search_without_area_spans_every_category(self, tmp_path):
+        git = GitService(tmp_path / "repos" / "knowledge", repo_id="knowledge")
+        git.ensure_repository()
+        for path in (
+            "definitions/sistemas/rag.md",
+            "reports/ventas/quarter.md",
+        ):
+            git.write_atomic(path, f"# {path}\n\nvectorial\n")
+            git.commit(
+                [path],
+                f"Documenta {path}",
+                CommitContext(user_id=1, user_label="Test", operation_id="seed"),
+            )
+
+        service = KnowledgeSearchService(
+            locator=RepositoryLocator(root=tmp_path / "repos", knowledge_ref="knowledge")
+        )
+
+        hits, error = await service.search("vectorial")
+
+        assert error is None
+        assert {hit.path for hit in hits} == {
+            "definitions/sistemas/rag.md",
+            "reports/ventas/quarter.md",
+        }
+
+    @pytest.mark.asyncio
     async def test_empty_query_returns_no_results(self, tmp_path):
         service = KnowledgeSearchService(
             locator=RepositoryLocator(root=tmp_path / "repos", knowledge_ref="knowledge")

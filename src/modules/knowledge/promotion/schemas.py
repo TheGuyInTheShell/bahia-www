@@ -29,6 +29,7 @@ class PromotionProposal:
     source_path: str
     source_commit: str
     source_content_hash: str
+    target_category: str
     target_area: str
     target_path: str
     content: str

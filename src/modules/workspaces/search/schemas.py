@@ -11,7 +11,13 @@ class SearchRequest(BaseModel):
     """
 
     query: str = Field(min_length=1)
-    area: str | None = None
+    area: str | None = Field(
+        default=None,
+        description=(
+            "Semantic area slug. When present, searches every category under "
+            "that area; when absent, searches the whole workspace corpus."
+        ),
+    )
     limit: int = Field(default=10, ge=1, le=50)
     language: str | None = None
 

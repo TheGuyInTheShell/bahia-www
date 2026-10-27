@@ -75,12 +75,12 @@ ARCHIVE_ACTOR = "Archivista de pruebas"
 
 #: Documentos del corpus del workspace activo.
 WORKSPACE_DOCS = (
-    ("reports/plan.md", "Plan de trabajo", 3),
-    ("decisions/arquitectura.md", "Decisión de arquitectura", 2),
+    ("reports/shared/plan.md", "Plan de trabajo", 3),
+    ("decisions/shared/arquitectura.md", "Decisión de arquitectura", 2),
 )
 
 #: Documentos del corpus global de Knowledge.
-KNOWLEDGE_DOCS = (("reports/knowledge.md", "Conocimiento global", 2),)
+KNOWLEDGE_DOCS = (("reports/shared/knowledge.md", "Conocimiento global", 2),)
 
 
 def _remove_tree(root: Path) -> None:
@@ -486,8 +486,18 @@ def _build_repo(
 
 def _document_body(relative: str, title: str, revision: int) -> str:
     """Cuerpo del documento en su revisión ``revision``."""
+    category = relative.split("/", 1)[0]
+    document_type = {
+        "definitions": "definition",
+        "workflows": "workflow",
+        "jobs": "job",
+        "reports": "report",
+        "decisions": "decision",
+        "artifacts": "artifact",
+    }.get(category, "note")
     return (
         "---\n"
+        f"type: {document_type}\n"
         f"title: {title}\n"
         "---\n"
         "\n"
