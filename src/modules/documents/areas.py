@@ -7,6 +7,7 @@ de documentos y promociones.
 
 import json
 import re
+import unicodedata
 
 from .constants import CATEGORY_TYPES, INDEX_FILENAME
 
@@ -21,6 +22,14 @@ def is_valid_area_slug(slug: str) -> bool:
 def area_index_path(category: str, area: str) -> str:
     """Ruta relativa del ``index.md`` de una carpeta de área."""
     return f"{category}/{area}/{INDEX_FILENAME}"
+
+
+def slugify_title(value: str) -> str:
+    """Slug estable y legible a partir del título de un documento."""
+    normalized = unicodedata.normalize("NFKD", value)
+    ascii_only = normalized.encode("ascii", "ignore").decode("ascii")
+    slug = re.sub(r"[^a-zA-Z0-9]+", "-", ascii_only).strip("-").lower()
+    return slug or "document"
 
 
 def area_index_content(category: str, title: str, description: str) -> str:

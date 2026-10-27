@@ -204,6 +204,21 @@ class GitService:
         result = self._run("log", "-1", "--format=%H", "--", raw_path, check=False)
         return result.stdout.strip()
 
+    def find_commit_for_operation(self, operation_id: str) -> str:
+        """SHA del commit que registró una operación, si existe."""
+        if not operation_id:
+            return ""
+        result = self._run(
+            "log",
+            "-1",
+            "--format=%H",
+            "--fixed-strings",
+            "--grep",
+            f"{TRAILER_OPERATION}: {operation_id}",
+            check=False,
+        )
+        return result.stdout.strip()
+
     # --- Escritura --------------------------------------------------------
 
     def write_atomic(self, raw_path: str, content: str) -> str:

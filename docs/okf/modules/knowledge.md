@@ -72,9 +72,12 @@ Dos reglas de configuración, ambas desactivadas por defecto:
 ## API
 
 `/api/v1/knowledge` expone el catálogo de áreas, sus índices y las
-referencias del corpus global con su procedencia. `GET` y `PUT
-/api/v1/knowledge/actor-profile` leen y guardan el perfil global asociado al
-User autenticado; el cliente no elige el `user_id`.
+referencias del corpus global con su procedencia. `POST
+/api/v1/knowledge/commit` confirma contenido OKF: resuelve la categoría por
+`type` y el área por los `index.md`, y devuelve path, commit y referencia sin
+aceptar una ruta del cliente. `GET` y `PUT /api/v1/knowledge/actor-profile`
+leen y guardan el perfil global asociado al User autenticado; el cliente no
+elige el `user_id`.
 
 ## Persistencia
 

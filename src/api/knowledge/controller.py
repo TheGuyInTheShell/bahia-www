@@ -18,11 +18,17 @@ from core.security.shield import Shield
 
 from src.api.utils.auth import correlation_id, current_user_id
 from src.api.utils.errors import api_error
-from src.api.knowledge.types import KnowledgeSearchRequest, KnowledgeSearchResponse
+from src.api.knowledge.types import (
+    KnowledgeCommitRequest,
+    KnowledgeCommitResponse,
+    KnowledgeSearchRequest,
+    KnowledgeSearchResponse,
+)
 from src.modules.knowledge.area.schemas import KnowledgeAreaWrite
 from src.modules.knowledge.area.services import KnowledgeAreaService
 from src.modules.knowledge.actor.schemas import KnowledgeActorWrite
 from src.modules.knowledge.actor.services import KnowledgeActorService
+from src.modules.knowledge.commit.services import KnowledgeCommitService
 from src.modules.knowledge.document.services import KnowledgeDocumentService
 from src.modules.knowledge.search.services import KnowledgeSearchService
 from src.modules.knowledge.search.services import select_single_hit
@@ -35,6 +41,7 @@ from src.modules.users.services import UsersService
     KnowledgeAreaService,
     KnowledgeDocumentService,
     KnowledgeActorService,
+    KnowledgeCommitService,
     KnowledgeSearchService,
 )
 class KnowledgeController(Controller):
@@ -42,6 +49,7 @@ class KnowledgeController(Controller):
     KnowledgeAreaService: KnowledgeAreaService
     KnowledgeDocumentService: KnowledgeDocumentService
     KnowledgeActorService: KnowledgeActorService
+    KnowledgeCommitService: KnowledgeCommitService
     KnowledgeSearchService: KnowledgeSearchService
 
     @Get("/actor-profile")
@@ -191,6 +199,39 @@ class KnowledgeController(Controller):
         if error:
             return api_error(error, correlation_id(request))
         return result
+
+    @Post("/commit")
+    @guard.rate_limit(
+        requests=settings.RATE_LIMIT_SEARCH_REQUESTS,
+        window=settings.RATE_LIMIT_SEARCH_WINDOW,
+    )
+    @Shield.need(
+        name="knowledge.documents.write",
+        action="write",
+        type="endpoint",
+        description="Confirma un documento en Knowledge resolviendo su categoría y área.",
+    )
+    async def commit(
+        self,
+        request: Request,
+        payload: KnowledgeCommitRequest,
+        db: AsyncSession = Depends(get_async_db),
+    ):
+        user_id = await current_user_id(request, self.UsersService, db)
+        result, error = await self.KnowledgeCommitService.commit(
+            payload.content,
+            user_id=user_id,
+            operation_id=payload.operation_id,
+        )
+        if error:
+            return api_error(error, correlation_id(request))
+        return KnowledgeCommitResponse(
+            path=result.path,
+            commit=result.commit,
+            reference=result.reference,
+            category=result.category,
+            area=result.area,
+        )
 
     @Post("/search")
     @guard.rate_limit(

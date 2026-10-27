@@ -23,6 +23,19 @@ class KnowledgeSearchRequest(BaseModel):
     mode: Literal["search", "search:one", "find"] = "search"
 
 
+class KnowledgeCommitRequest(BaseModel):
+    content: str = Field(min_length=1, max_length=200_000)
+    operation_id: str = Field(min_length=1, max_length=80)
+
+
+class KnowledgeCommitResponse(BaseModel):
+    path: str
+    commit: str
+    reference: str
+    category: str
+    area: str
+
+
 class KnowledgeSearchResponse(BaseModel):
     scope: str = "global"
     retrieval: str = "lexical"
