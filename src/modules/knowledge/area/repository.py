@@ -22,6 +22,7 @@ class KnowledgeAreaRepository(Repository):
     @injectable
     async def create_area(
         self,
+        category: str,
         slug: str,
         title: str,
         description: str,
@@ -29,6 +30,7 @@ class KnowledgeAreaRepository(Repository):
         db: AsyncSession = Depends(get_async_db),
     ) -> KnowledgeAreaRead:
         row = KnowledgeArea(
+            category=category,
             slug=slug,
             title=title,
             description=description,
@@ -51,11 +53,14 @@ class KnowledgeAreaRepository(Repository):
     @injectable
     async def get_area_by_slug(
         self,
+        category: str,
         slug: str,
         db: AsyncSession = Depends(get_async_db),
     ) -> Optional[KnowledgeAreaRead]:
         stmt = select(KnowledgeArea).where(
-            KnowledgeArea.slug == slug, KnowledgeArea.is_deleted.is_(False)
+            KnowledgeArea.category == category,
+            KnowledgeArea.slug == slug,
+            KnowledgeArea.is_deleted.is_(False),
         )
         row = (await db.execute(stmt)).scalar_one_or_none()
         if row is None:
@@ -65,10 +70,17 @@ class KnowledgeAreaRepository(Repository):
     @injectable
     async def list_areas(
         self,
+        category: str | None = None,
         db: AsyncSession = Depends(get_async_db),
     ) -> list[KnowledgeAreaRead]:
         stmt = select(KnowledgeArea).where(KnowledgeArea.is_deleted.is_(False))
-        rows = (await db.execute(stmt.order_by(KnowledgeArea.slug))).scalars().all()
+        if category:
+            stmt = stmt.where(KnowledgeArea.category == category)
+        rows = (
+            await db.execute(
+                stmt.order_by(KnowledgeArea.category, KnowledgeArea.slug)
+            )
+        ).scalars().all()
         return [self._to_schema(row) for row in rows]
 
     @injectable
@@ -89,6 +101,7 @@ class KnowledgeAreaRepository(Repository):
     def _to_schema(self, row) -> KnowledgeAreaRead:
         return KnowledgeAreaRead(
             id=row.id,
+            category=row.category,
             slug=row.slug,
             title=row.title,
             description=row.description,

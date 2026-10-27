@@ -6,14 +6,15 @@ from pydantic import BaseModel, Field
 
 
 class KnowledgeAreaWrite(BaseModel):
+    category: str = Field(min_length=1, max_length=30)
     slug: str = Field(min_length=1, max_length=80)
     title: str = Field(min_length=1, max_length=200)
     description: str = ""
-    index_path: str = ""
 
 
 class KnowledgeAreaRead(BaseModel):
     id: int
+    category: str
     slug: str
     title: str
     description: str

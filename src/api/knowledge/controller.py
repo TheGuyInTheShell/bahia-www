@@ -19,6 +19,7 @@ from core.security.shield import Shield
 from src.api.utils.auth import correlation_id, current_user_id
 from src.api.utils.errors import api_error
 from src.api.knowledge.types import KnowledgeSearchRequest, KnowledgeSearchResponse
+from src.modules.knowledge.area.schemas import KnowledgeAreaWrite
 from src.modules.knowledge.area.services import KnowledgeAreaService
 from src.modules.knowledge.actor.schemas import KnowledgeActorWrite
 from src.modules.knowledge.actor.services import KnowledgeActorService
@@ -94,15 +95,39 @@ class KnowledgeController(Controller):
     async def list_areas(
         self,
         request: Request,
+        category: str | None = None,
         db: AsyncSession = Depends(get_async_db),
     ):
         await current_user_id(request, self.UsersService, db)
-        result, error = await self.KnowledgeAreaService.list_areas(db=db)
+        result, error = await self.KnowledgeAreaService.list_areas(
+            category=category, db=db
+        )
         if error:
             return api_error(error, correlation_id(request))
         return result
 
-    @Get("/areas/{slug}")
+    @Post("/areas")
+    @Shield.need(
+        name="knowledge.areas.write",
+        action="create",
+        type="endpoint",
+        description="Crea un área de conocimiento con su carpeta e índice.",
+    )
+    async def create_area(
+        self,
+        request: Request,
+        payload: KnowledgeAreaWrite,
+        db: AsyncSession = Depends(get_async_db),
+    ):
+        user_id = await current_user_id(request, self.UsersService, db)
+        result, error = await self.KnowledgeAreaService.create_area(
+            payload, user_id=user_id, db=db
+        )
+        if error:
+            return api_error(error, correlation_id(request))
+        return result
+
+    @Get("/areas/{category}/{slug}")
     @Shield.need(
         name="knowledge.areas.read",
         action="read",
@@ -112,11 +137,36 @@ class KnowledgeController(Controller):
     async def get_area(
         self,
         request: Request,
+        category: str,
         slug: str,
         db: AsyncSession = Depends(get_async_db),
     ):
         await current_user_id(request, self.UsersService, db)
-        result, error = await self.KnowledgeAreaService.get_area_by_slug(slug, db=db)
+        result, error = await self.KnowledgeAreaService.get_area_by_slug(
+            category, slug, db=db
+        )
+        if error:
+            return api_error(error, correlation_id(request))
+        return result
+
+    @Put("/areas/{area_id}")
+    @Shield.need(
+        name="knowledge.areas.write",
+        action="update",
+        type="endpoint",
+        description="Actualiza el título, descripción e índice de un área.",
+    )
+    async def update_area(
+        self,
+        request: Request,
+        area_id: int,
+        payload: KnowledgeAreaWrite,
+        db: AsyncSession = Depends(get_async_db),
+    ):
+        user_id = await current_user_id(request, self.UsersService, db)
+        result, error = await self.KnowledgeAreaService.update_area(
+            area_id, payload, user_id=user_id, db=db
+        )
         if error:
             return api_error(error, correlation_id(request))
         return result

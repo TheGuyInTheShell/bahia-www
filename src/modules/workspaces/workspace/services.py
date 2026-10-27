@@ -29,6 +29,7 @@ from .constants import (
     WORKSPACE_VISIBILITY_PRIVATE,
     WORKSPACE_VISIBILITY_PUBLIC,
 )
+from .corpus import WorkspaceCorpusProvisioner
 from .exceptions import WorkspaceNotFoundError
 from .repository import WorkspaceRepository
 from .schemas import WorkspaceListItem, WorkspaceRead, WorkspaceUpdate
@@ -43,11 +44,12 @@ def slugify(value: str) -> str:
 
 
 @Repositories(WorkspaceRepository, MembershipRepository)
-@Services(AuthorizationService)
+@Services(AuthorizationService, WorkspaceCorpusProvisioner)
 class WorkspaceService(Service):
     WorkspaceRepository: WorkspaceRepository
     MembershipRepository: MembershipRepository
     AuthorizationService: AuthorizationService
+    WorkspaceCorpusProvisioner: WorkspaceCorpusProvisioner
 
     @injectable
     @handle_service_errors
@@ -78,6 +80,13 @@ class WorkspaceService(Service):
             slug = f"{base_slug}-{suffix}"
             suffix += 1
 
+        repo_ref = f"workspace/{slug}"
+        _, provision_error = await self.WorkspaceCorpusProvisioner.provision(
+            repo_ref, title, user_id=owner_user_id
+        )
+        if provision_error:
+            return None, provision_error
+
         workspace = await self.WorkspaceRepository.create_workspace(
             slug=slug,
             title=title,
@@ -86,7 +95,7 @@ class WorkspaceService(Service):
             visibility=visibility,
             access_mode=access_mode,
             owner_user_id=owner_user_id,
-            repo_ref=f"workspace/{slug}",
+            repo_ref=repo_ref,
             db=db,
         )
         await self.MembershipRepository.create_membership(

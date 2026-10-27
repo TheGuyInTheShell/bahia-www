@@ -105,6 +105,7 @@ class TestRoutesExist:
         assert "/api/v1/invitations/redeem" in paths
         assert "/api/v1/operations/{operation_id}" in paths
         assert "/api/v1/knowledge/areas" in paths
+        assert "/api/v1/knowledge/areas/{category}/{slug}" in paths
         assert "/api/v1/knowledge/actor-profile" in paths
 
 

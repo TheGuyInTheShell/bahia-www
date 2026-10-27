@@ -1,0 +1,128 @@
+"""Catálogo de áreas de Knowledge.
+
+El catálogo deriva de carpetas con ``index.md``. Crear un área exige
+validar categoría y slug, crear la carpeta y registrar la fila.
+"""
+
+from unittest.mock import AsyncMock
+
+import pytest
+
+from src.modules.knowledge.area.schemas import KnowledgeAreaRead, KnowledgeAreaWrite
+from src.modules.knowledge.area.services import KnowledgeAreaService
+
+
+class FakeAreaRepository:
+    def __init__(self, existing=None):
+        self.existing = existing
+        self.created = None
+
+    async def get_area_by_slug(self, category, slug, db=None):
+        return self.existing
+
+    async def create_area(self, category, slug, title, description, index_path, db=None):
+        self.created = {
+            "category": category,
+            "slug": slug,
+            "title": title,
+            "description": description,
+            "index_path": index_path,
+        }
+        return KnowledgeAreaRead(
+            id=1,
+            category=category,
+            slug=slug,
+            title=title,
+            description=description,
+            index_path=index_path,
+            status="active",
+        )
+
+
+class FakeFolderService:
+    def __init__(self):
+        self.created = None
+
+    async def create_area_folder(
+        self, category, slug, title, description, user_id=0
+    ):
+        self.created = (category, slug, title, description, user_id)
+        return f"{category}/{slug}/index.md", None
+
+
+def build_service(repository=None, folders=None) -> KnowledgeAreaService:
+    service = KnowledgeAreaService()
+    service.KnowledgeAreaRepository = repository or FakeAreaRepository()
+    service.KnowledgeAreaFolderService = folders or FakeFolderService()
+    return service
+
+
+class TestAreaCreation:
+    @pytest.mark.asyncio
+    async def test_creating_an_area_writes_the_folder_before_the_row(self):
+        repository = FakeAreaRepository()
+        folders = FakeFolderService()
+        service = build_service(repository, folders)
+
+        area, error = await service.create_area(
+            KnowledgeAreaWrite(
+                category="definitions",
+                slug="sistemas",
+                title="Sistemas",
+                description="Conceptos de sistemas.",
+            ),
+            user_id=7,
+            db=AsyncMock(),
+        )
+
+        assert error is None
+        assert folders.created == (
+            "definitions",
+            "sistemas",
+            "Sistemas",
+            "Conceptos de sistemas.",
+            7,
+        )
+        assert repository.created["category"] == "definitions"
+        assert repository.created["index_path"] == "definitions/sistemas/index.md"
+        assert area.category == "definitions"
+
+    @pytest.mark.asyncio
+    async def test_an_unknown_category_is_rejected_before_writing(self):
+        repository = FakeAreaRepository()
+        folders = FakeFolderService()
+        service = build_service(repository, folders)
+
+        _area, error = await service.create_area(
+            KnowledgeAreaWrite(
+                category="invented",
+                slug="sistemas",
+                title="Sistemas",
+                description="",
+            ),
+            user_id=7,
+            db=AsyncMock(),
+        )
+
+        assert error is not None
+        assert error.code == "VALIDATION_FAILED"
+        assert folders.created is None
+        assert repository.created is None
+
+    @pytest.mark.asyncio
+    async def test_shared_cannot_be_created_as_a_normal_area(self):
+        service = build_service()
+
+        _area, error = await service.create_area(
+            KnowledgeAreaWrite(
+                category="definitions",
+                slug="shared",
+                title="Compartido",
+                description="",
+            ),
+            user_id=7,
+            db=AsyncMock(),
+        )
+
+        assert error is not None
+        assert error.code == "VALIDATION_FAILED"

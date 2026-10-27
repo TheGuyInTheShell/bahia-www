@@ -24,7 +24,7 @@ de migraciones unificadas con Workspaces e identidad.
 
 | Submódulo | Concepto | Qué resuelve |
 |---|---|---|
-| `area` | `KnowledgeArea` | Área semántica con su `index.md`, que define el alcance. Solo la administración del backend crea o edita áreas. |
+| `area` | `KnowledgeArea` | Carpeta `{categoría}/{área}` con su `index.md`, que define el alcance. Única por categoría y slug. Solo la administración del backend crea o edita áreas. |
 | `actor` | `KnowledgeActorProfile` | Contexto global del User para futuras interacciones con Knowledge; no es un Actor contextual ni una capacidad. |
 | `document` | `KnowledgeDocumentRef` | Referencia a un documento Markdown del corpus global. |
 | `relation` | `KnowledgeRelation` | Procedencia y derivación entre documentos. Referencia el historial de Git, no lo sustituye. |
@@ -36,7 +36,9 @@ de migraciones unificadas con Workspaces e identidad.
 Cada carpeta `{categoría}/{área}` tiene un `index.md` con frontmatter OKF que
 declara su alcance: el backend compara la propuesta con esa descripción y
 rechaza la promoción si no hay correlación. El área `shared` es transversal y
-no es un respaldo genérico.
+no es un respaldo genérico. Crear un área escribe la carpeta y su `index.md`
+en Git y registra la fila del catálogo; la carpeta es canónica y la fila es
+su índice derivado.
 
 Las categorías del corpus global y de cada Workspace son `definitions`,
 `workflows`, `jobs`, `reports`, `decisions` y `artifacts`. `definitions`
