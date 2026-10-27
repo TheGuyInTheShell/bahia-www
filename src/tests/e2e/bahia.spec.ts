@@ -230,7 +230,7 @@ test.describe("app bahía", () => {
     await page.goto("/bahia/files");
 
     // Sin workspace, el ámbito es el corpus global de Knowledge.
-    await expect(page.getByRole("link", { name: "reports/knowledge.md" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "reports/shared/knowledge.md" })).toBeVisible();
 
     await page.selectOption('select[name="workspace_id"]', {
       label: ACTIVE_WORKSPACE,
@@ -239,13 +239,13 @@ test.describe("app bahía", () => {
 
     await expect(page).toHaveURL(/workspace_id=\d+/);
     await expect(
-      page.getByRole("link", { name: "reports/plan.md" }),
+      page.getByRole("link", { name: "reports/shared/plan.md" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("link", { name: "decisions/arquitectura.md" }),
+      page.getByRole("link", { name: "decisions/shared/arquitectura.md" }),
     ).toBeVisible();
 
-    await page.getByRole("link", { name: "reports/plan.md" }).click();
+    await page.getByRole("link", { name: "reports/shared/plan.md" }).click();
 
     await expect(page.locator("pre code")).toContainText("Plan de trabajo");
     await expect(page.locator("pre code")).toContainText("Revisión 3");

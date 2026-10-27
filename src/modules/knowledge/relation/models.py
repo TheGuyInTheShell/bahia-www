@@ -8,10 +8,10 @@ y el commit de origen.
 from sqlalchemy import Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
-from core.database import KnowledgeBasicBaseAsync
+from core.database import BasicBaseAsync
 
 
-class KnowledgeRelation(KnowledgeBasicBaseAsync):
+class KnowledgeRelation(BasicBaseAsync):
     """Relación de procedencia entre documentos del corpus global."""
 
     __tablename__ = "knowledge_relations"

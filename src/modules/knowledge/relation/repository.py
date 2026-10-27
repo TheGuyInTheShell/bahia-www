@@ -10,7 +10,7 @@ from fastapi import Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_knowledge_db
+from core.database import get_async_db
 from core.lib.decorators.injectable import injectable
 from core.lib.register.repository import Repository
 
@@ -28,7 +28,7 @@ class KnowledgeRelationRepository(Repository):
         created_by_user_id: int,
         source_workspace_id: int | None = None,
         source_commit: str | None = None,
-        db: AsyncSession = Depends(get_async_knowledge_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> KnowledgeRelationRead:
         row = KnowledgeRelation(
             from_document_ref_id=from_document_ref_id,
@@ -45,7 +45,7 @@ class KnowledgeRelationRepository(Repository):
     async def list_relations(
         self,
         document_ref_id: int | None = None,
-        db: AsyncSession = Depends(get_async_knowledge_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> list[KnowledgeRelationRead]:
         stmt = select(KnowledgeRelation).where(
             KnowledgeRelation.is_deleted.is_(False),
@@ -62,7 +62,7 @@ class KnowledgeRelationRepository(Repository):
     async def get_relation(
         self,
         relation_id: int,
-        db: AsyncSession = Depends(get_async_knowledge_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[KnowledgeRelationRead]:
         row = await KnowledgeRelation.find_one(db, relation_id)
         if row is None:

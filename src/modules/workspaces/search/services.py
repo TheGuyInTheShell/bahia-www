@@ -9,7 +9,7 @@ arranque: el service no conoce el repositorio, solo el contrato de
 búsqueda.
 """
 
-from typing import Protocol
+from typing import Protocol, Sequence
 
 from core.lib.decorators.exceptions import ServiceResult
 from core.lib.decorators.injectable import injectable
@@ -17,6 +17,7 @@ from core.lib.decorators.repositories import Repositories
 from core.lib.decorators.services import Services
 from core.lib.register.service import Service
 
+from ...documents.constants import WORKSPACE_CATEGORIES
 from ...documents.search.schemas import SearchHit as DocumentSearchHit
 from ..authorization.services import AuthorizationService
 from ..document.repository import DocumentRepository
@@ -28,7 +29,11 @@ class CorpusSearcher(Protocol):
     """Contrato del buscador sobre el corpus canónico."""
 
     def __call__(
-        self, query: str, prefix: str = "", limit: int = 10
+        self,
+        query: str,
+        prefix: str = "",
+        limit: int = 10,
+        prefixes: Sequence[str] | None = None,
     ) -> list[DocumentSearchHit]: ...
 
 
@@ -76,7 +81,13 @@ class SearchService(Service):
         if searcher is None:
             return None, ValidationFailedError("No corpus search is configured.")
 
-        hits = searcher(query, prefix=area or "", limit=limit)
+        area_slug = (area or "").strip()
+        prefixes = (
+            tuple(f"{category}/{area_slug}" for category in WORKSPACE_CATEGORIES)
+            if area_slug
+            else None
+        )
+        hits = searcher(query, prefix=area_slug, limit=limit, prefixes=prefixes)
         return [
             SearchHitRead(
                 reference=hit.reference,

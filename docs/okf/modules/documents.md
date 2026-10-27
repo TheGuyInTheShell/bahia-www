@@ -5,7 +5,7 @@ description: "Corpus canónico en Git: repositorios por workspace, lectura con p
 resource: src/modules/documents/
 tags: [module, git, markdown, merge, index]
 status: stable
-generated: { by: cline/cline, at: 2026-10-21T00:00:00Z }
+generated: { by: opencode/deepseek-v4.1-flash, at: 2026-10-26T00:00:00Z }
 sources:
   - id: documents-module
     resource: src/modules/documents/
@@ -18,6 +18,20 @@ sources:
 El Markdown canónico vive en repositorios Git: uno por workspace y otro
 compartido para Knowledge. La base de datos guarda referencias, metadatos e
 índices derivados; Git es la fuente de verdad.
+
+## Taxonomía
+
+Knowledge y cada Workspace comparten seis categorías:
+`definitions`, `workflows`, `jobs`, `reports`, `decisions` y `artifacts`.
+Cada categoría se subdivide por área semántica; `shared` es el área
+transversal inicial. Cada carpeta `{categoría}/{área}` tiene su propio
+`index.md`.
+
+- `definitions` contiene definiciones formales, conceptos, manuales y
+  playbooks: explica qué es algo.
+- `workflows` describe cómo se aplica un concepto o tecnología en la empresa.
+- Los jobs son memoria de trabajo y viven en
+  `jobs/{área}/{título-del-job}/index.md`.
 
 ## Conceptos
 

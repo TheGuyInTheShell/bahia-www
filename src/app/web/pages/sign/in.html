@@ -25,6 +25,7 @@
 
     <form id="sign-in" hx-post="/partials/sign/in" hx-swap="innerHTML" hx-target="#notification">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="next" value="{{ next_url }}">
       <div class="form-control mb-4">
         <label class="label">
           <span class="label-text font-semibold">{{ t('page.sign_in.username', 'Username', area='page') }}</span>

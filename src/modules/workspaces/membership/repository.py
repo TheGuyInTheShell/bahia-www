@@ -9,7 +9,7 @@ from fastapi import Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_workspaces_db
+from core.database import get_async_db
 from core.lib.decorators.injectable import injectable
 from core.lib.register.repository import Repository
 
@@ -19,12 +19,20 @@ from .schemas import MembershipRead
 
 
 class MembershipRepository(Repository):
+    async def commit(self, db: AsyncSession) -> None:
+        """Confirma la transacción coordinada de onboarding."""
+        await db.commit()
+
+    async def rollback(self, db: AsyncSession) -> None:
+        """Revierte la transacción coordinada de onboarding."""
+        await db.rollback()
+
     @injectable
     async def get_membership(
         self,
         workspace_id: int,
         user_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[MembershipRead]:
         stmt = select(WorkspaceMembership).where(
             WorkspaceMembership.workspace_id == workspace_id,
@@ -42,7 +50,8 @@ class MembershipRepository(Repository):
         workspace_id: int,
         user_id: int,
         capabilities: list[str],
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        auto_commit: bool = True,
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[MembershipRead]:
         existing = await self.get_membership(workspace_id, user_id, db=db)
         if existing is not None:
@@ -53,14 +62,14 @@ class MembershipRepository(Repository):
             capabilities=list(capabilities),
             status=MEMBERSHIP_ACTIVE,
         )
-        await row.save(db)
+        await row.save(db, auto_commit=auto_commit)
         return self._to_schema(row)
 
     @injectable
     async def list_memberships(
         self,
         workspace_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> list[MembershipRead]:
         stmt = select(WorkspaceMembership).where(
             WorkspaceMembership.workspace_id == workspace_id,
@@ -75,7 +84,7 @@ class MembershipRepository(Repository):
     async def list_workspace_ids_for_user(
         self,
         user_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> list[int]:
         """Workspaces en los que el User tiene una membresía activa."""
         stmt = select(WorkspaceMembership.workspace_id).where(
@@ -90,7 +99,7 @@ class MembershipRepository(Repository):
         self,
         membership_id: int,
         capabilities: list[str],
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[MembershipRead]:
         row = await WorkspaceMembership.find_one(db, membership_id)
         if row is None:

@@ -11,12 +11,12 @@ con la base de Workspaces ni con la base de identidad.
 from sqlalchemy import Index, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from core.database import KnowledgeBasicBaseAsync
+from core.database import BasicBaseAsync
 
 from .constants import AREA_ACTIVE
 
 
-class KnowledgeArea(KnowledgeBasicBaseAsync):
+class KnowledgeArea(BasicBaseAsync):
     """Área de conocimiento con índice de alcance propio."""
 
     __tablename__ = "knowledge_areas"

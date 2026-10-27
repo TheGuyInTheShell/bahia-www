@@ -5,7 +5,7 @@ description: "Runtime de operaciones sobre LangGraph: clasificación de intenci�
 resource: src/modules/ai/
 tags: [module, ai, langgraph, providers, tools]
 status: stable
-generated: { by: cline/cline, at: 2026-10-21T00:00:00Z }
+generated: { by: openai/gpt-6-luna, at: 2026-10-26T15:30:00Z }
 sources:
   - id: ai-module
     resource: src/modules/ai/
@@ -25,9 +25,11 @@ el código, no en el prompt.
 |---|---|
 | `providers` | Contratos `ClassifierProvider`, `SynthesisProvider` y `EmbeddingProvider`, y la política de reintentos. |
 | `commands` | Resolución de la intención: comandos explícitos, clasificación y aclaración. |
-| `classifier` | Clasificación de intención con JEV. |
+| `classifier` | Clasificación de intención con JEV SDK o adapter JSON de OpenRouter. |
 | `synthesis` | Síntesis de respuestas con Gemini. |
-| `embedding` | Embeddings locales multilingües. |
+| `embedding` | Proveedores locales y OpenRouter para embeddings. |
+| `configuration.py` | Configuración OpenRouter no secreta, tipada y persistida mediante Options. |
+| `catalog.py` | Catálogo OpenRouter filtrado por capacidad y cacheado en memoria. |
 | `tools` | Herramientas allowlisted y su alcance. |
 | `graph` | Runtime de operaciones sobre LangGraph. |
 
@@ -72,6 +74,14 @@ contrato del flujo.
 | Tiempo | Presupuesto de tiempo por operación y por llamada. |
 | Salida inválida | Error explícito: nunca se reinterpreta. |
 | Proveedor ausente | Fallo o borrador. **No hay fallback automático.** |
+
+La clave `OPENROUTER_API_KEY` permanece en el entorno. La URL base y los
+modelos seleccionados se guardan como una opción `context="ai",
+name="openrouter"`; el seed aplica sólo cuando falta la opción. El clasificador
+no tiene modelo predeterminado. Los modelos de chat se filtran por salida
+estructurada, los de embeddings por modalidad `embedding`, y Jev se presenta
+por separado porque su endpoint anuncia salida `decisions` sin parámetros
+estructurados compatibles con el adapter JSON actual.
 
 ## Prompts e idioma
 

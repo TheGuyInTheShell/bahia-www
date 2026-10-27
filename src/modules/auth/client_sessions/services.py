@@ -1,0 +1,118 @@
+from datetime import datetime, timezone
+
+from core.lib.decorators.repositories import Repositories
+from core.lib.decorators.services import Services
+from core.lib.register.service import Service
+from src.api.auth.types import TokenResponse
+from src.modules.auth.services import AuthService
+
+from ..client_grants.crypto import hash_secret
+from .repository import ClientSessionRepository
+from .schemas import CreateClientSession
+
+
+@Repositories(ClientSessionRepository)
+@Services(AuthService)
+class ClientSessionService(Service):
+    ClientSessionRepository: ClientSessionRepository
+    AuthService: AuthService
+
+    async def issue_tokens(self, user, client_id: str) -> TokenResponse:
+        claims = {
+            "sub": user.username,
+            "id": user.id,
+            "email": user.email or "",
+            "role": user.role or "",
+            "full_name": user.full_name or "",
+            "client_id": client_id,
+        }
+        access_token, error = self.AuthService.create_token(data=claims)
+        if error or not access_token:
+            raise ValueError("Unable to issue access token")
+        access_payload, error = self.AuthService.decode_token(access_token)
+        if error or not access_payload:
+            raise ValueError("Unable to decode issued access token")
+        refresh_token, error = self.AuthService.create_refresh_token(data=claims)
+        if error or not refresh_token:
+            raise ValueError("Unable to issue refresh token")
+        payload, error = self.AuthService.decode_token(refresh_token)
+        if error or not payload:
+            raise ValueError("Unable to decode issued refresh token")
+        await self.ClientSessionRepository.create(
+            data=CreateClientSession(
+                client_id=client_id,
+                user_id=user.id,
+                refresh_hash=hash_secret(refresh_token),
+                expires_at=datetime.fromtimestamp(payload.exp, tz=timezone.utc),
+            )
+        )
+        return TokenResponse(
+            access_token=access_token,
+            expires_in=max(
+                1,
+                int(access_payload.exp - datetime.now(timezone.utc).timestamp()),
+            ),
+            refresh_token=refresh_token,
+        )
+
+    async def rotate_tokens(
+        self, refresh_token: str, client_id: str
+    ) -> TokenResponse | None:
+        payload, error = self.AuthService.decode_token(refresh_token)
+        if (
+            error
+            or not payload
+            or getattr(payload, "type", "") != "refresh"
+            or getattr(payload, "client_id", None) != client_id
+        ):
+            return None
+        old_hash = hash_secret(refresh_token)
+        session = await self.ClientSessionRepository.get_active_by_refresh_hash(old_hash)
+        if session is None or session.user_id != payload.id:
+            return None
+        claims = {
+            "sub": payload.sub,
+            "id": payload.id,
+            "email": getattr(payload, "email", "") or "",
+            "role": getattr(payload, "role", "") or "",
+            "full_name": getattr(payload, "full_name", "") or "",
+            "client_id": client_id,
+        }
+        access_token, error = self.AuthService.create_token(data=claims)
+        if error or not access_token:
+            return None
+        new_refresh_token, error = self.AuthService.create_refresh_token(data=claims)
+        if error or not new_refresh_token:
+            return None
+        access_payload, error = self.AuthService.decode_token(access_token)
+        refresh_payload, refresh_error = self.AuthService.decode_token(new_refresh_token)
+        if error or refresh_error or not access_payload or not refresh_payload:
+            return None
+        rotated = await self.ClientSessionRepository.rotate(
+            old_refresh_hash=old_hash,
+            new_refresh_hash=hash_secret(new_refresh_token),
+            expires_at=datetime.fromtimestamp(refresh_payload.exp, tz=timezone.utc),
+        )
+        if not rotated:
+            return None
+        return TokenResponse(
+            access_token=access_token,
+            expires_in=max(
+                1,
+                int(access_payload.exp - datetime.now(timezone.utc).timestamp()),
+            ),
+            refresh_token=new_refresh_token,
+        )
+
+    async def revoke(self, refresh_token: str, client_id: str) -> bool:
+        payload, error = self.AuthService.decode_token(refresh_token)
+        if (
+            error
+            or not payload
+            or getattr(payload, "type", "") != "refresh"
+            or getattr(payload, "client_id", None) != client_id
+        ):
+            return False
+        return await self.ClientSessionRepository.revoke(
+            refresh_hash=hash_secret(refresh_token), now=datetime.now(timezone.utc)
+        )

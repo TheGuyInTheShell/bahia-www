@@ -82,7 +82,7 @@ class WorkspacesController(Controller):
         db: AsyncSession = Depends(get_async_db),
     ):
         user_id = await current_user_id(request, self.UsersService, db)
-        result, error = await self.WorkspaceService.list_workspaces(user_id, db=db)
+        result, error = await self.WorkspaceService.list_workspaces(user_id)
         if error:
             return api_error(error, correlation_id(request))
         return result
@@ -108,7 +108,6 @@ class WorkspacesController(Controller):
             goals=payload.goals,
             visibility=payload.visibility,
             access_mode=payload.access_mode,
-            db=db,
         )
         if error:
             return api_error(error, correlation_id(request))
@@ -128,7 +127,7 @@ class WorkspacesController(Controller):
         db: AsyncSession = Depends(get_async_db),
     ):
         await current_user_id(request, self.UsersService, db)
-        result, error = await self.WorkspaceService.get_workspace(workspace_id, db=db)
+        result, error = await self.WorkspaceService.get_workspace(workspace_id)
         if error:
             return api_error(error, correlation_id(request))
         return result
@@ -149,7 +148,7 @@ class WorkspacesController(Controller):
     ):
         user_id = await current_user_id(request, self.UsersService, db)
         result, error = await self.WorkspaceService.update_workspace(
-            workspace_id, user_id, payload, db=db
+            workspace_id, user_id, payload
         )
         if error:
             return api_error(error, correlation_id(request))
@@ -170,7 +169,7 @@ class WorkspacesController(Controller):
     ):
         user_id = await current_user_id(request, self.UsersService, db)
         result, error = await self.WorkspaceService.archive_workspace(
-            workspace_id, user_id, db=db
+            workspace_id, user_id
         )
         if error:
             return api_error(error, correlation_id(request))
@@ -191,7 +190,7 @@ class WorkspacesController(Controller):
     ):
         user_id = await current_user_id(request, self.UsersService, db)
         result, error = await self.WorkspaceService.restore_workspace(
-            workspace_id, user_id, db=db
+            workspace_id, user_id
         )
         if error:
             return api_error(error, correlation_id(request))
@@ -210,11 +209,12 @@ class WorkspacesController(Controller):
         self,
         request: Request,
         workspace_id: int,
+        payload: ActorProfileWrite,
         db: AsyncSession = Depends(get_async_db),
     ):
         user_id = await current_user_id(request, self.UsersService, db)
         result, error = await self.MembershipService.join_workspace(
-            workspace_id, user_id, db=db
+            workspace_id, user_id, payload
         )
         if error:
             return api_error(error, correlation_id(request))
@@ -235,7 +235,7 @@ class WorkspacesController(Controller):
     ):
         user_id = await current_user_id(request, self.UsersService, db)
         result, error = await self.MembershipService.list_members(
-            workspace_id, user_id, db=db
+            workspace_id, user_id
         )
         if error:
             return api_error(error, correlation_id(request))
@@ -258,7 +258,7 @@ class WorkspacesController(Controller):
     ):
         user_id = await current_user_id(request, self.UsersService, db)
         result, error = await self.MembershipService.update_member_capabilities(
-            workspace_id, user_id, membership_id, payload.capabilities, db=db
+            workspace_id, user_id, membership_id, payload.capabilities
         )
         if error:
             return api_error(error, correlation_id(request))
@@ -279,7 +279,7 @@ class WorkspacesController(Controller):
     ):
         user_id = await current_user_id(request, self.UsersService, db)
         result, error = await self.MembershipService.get_membership_state(
-            workspace_id, user_id, db=db
+            workspace_id, user_id
         )
         if error:
             return api_error(error, correlation_id(request))
@@ -303,7 +303,7 @@ class WorkspacesController(Controller):
     ):
         user_id = await current_user_id(request, self.UsersService, db)
         result, error = await self.ActorService.upsert_actor_profile(
-            workspace_id, user_id, payload, db=db
+            workspace_id, user_id, payload
         )
         if error:
             return api_error(error, correlation_id(request))
@@ -324,7 +324,7 @@ class WorkspacesController(Controller):
     ):
         user_id = await current_user_id(request, self.UsersService, db)
         result, error = await self.ActorService.get_actor_profile(
-            workspace_id, user_id, db=db
+            workspace_id, user_id
         )
         if error:
             return api_error(error, correlation_id(request))
@@ -345,7 +345,7 @@ class WorkspacesController(Controller):
     ):
         user_id = await current_user_id(request, self.UsersService, db)
         result, error = await self.ActorService.list_actors(
-            workspace_id, user_id, db=db
+            workspace_id, user_id
         )
         if error:
             return api_error(error, correlation_id(request))
@@ -369,7 +369,7 @@ class WorkspacesController(Controller):
     ):
         user_id = await current_user_id(request, self.UsersService, db)
         result, error = await self.InvitationService.create_invitation(
-            workspace_id, user_id, payload.expires_at, db=db
+            workspace_id, user_id, payload.expires_at
         )
         if error:
             return api_error(error, correlation_id(request))
@@ -390,7 +390,7 @@ class WorkspacesController(Controller):
     ):
         user_id = await current_user_id(request, self.UsersService, db)
         result, error = await self.InvitationService.list_invitations(
-            workspace_id, user_id, db=db
+            workspace_id, user_id
         )
         if error:
             return api_error(error, correlation_id(request))
@@ -412,7 +412,7 @@ class WorkspacesController(Controller):
     ):
         user_id = await current_user_id(request, self.UsersService, db)
         result, error = await self.InvitationService.revoke_invitation(
-            workspace_id, user_id, invitation_id, db=db
+            workspace_id, user_id, invitation_id
         )
         if error:
             return api_error(error, correlation_id(request))
@@ -435,7 +435,7 @@ class WorkspacesController(Controller):
     ):
         user_id = await current_user_id(request, self.UsersService, db)
         result, error = await self.SessionService.list_sessions(
-            workspace_id, user_id, db=db
+            workspace_id, user_id
         )
         if error:
             return api_error(error, correlation_id(request))
@@ -457,7 +457,7 @@ class WorkspacesController(Controller):
     ):
         user_id = await current_user_id(request, self.UsersService, db)
         result, error = await self.SessionService.create_session(
-            workspace_id, user_id, payload, db=db
+            workspace_id, user_id, payload
         )
         if error:
             return api_error(error, correlation_id(request))
@@ -491,7 +491,6 @@ class WorkspacesController(Controller):
             payload=payload,
             idempotency_key=idempotency_key,
             language_fallback=active_locale(request),
-            db=db,
         )
         if error:
             return api_error(error, correlation_id(request))
@@ -524,7 +523,6 @@ class WorkspacesController(Controller):
             session_id=session_id,
             after=after,
             limit=limit,
-            db=db,
         )
         if error:
             return api_error(error, correlation_id(request))
@@ -547,7 +545,7 @@ class WorkspacesController(Controller):
     ):
         user_id = await current_user_id(request, self.UsersService, db)
         result, error = await self.DocumentRefService.list_documents(
-            workspace_id, user_id, db=db
+            workspace_id, user_id
         )
         if error:
             return api_error(error, correlation_id(request))
@@ -569,7 +567,7 @@ class WorkspacesController(Controller):
     ):
         user_id = await current_user_id(request, self.UsersService, db)
         result, error = await self.DocumentRefService.get_document(
-            workspace_id, user_id, document_id, db=db
+            workspace_id, user_id, document_id
         )
         if error:
             return api_error(error, correlation_id(request))
@@ -591,7 +589,7 @@ class WorkspacesController(Controller):
     ):
         user_id = await current_user_id(request, self.UsersService, db)
         result, error = await self.DocumentRefService.reindex_document(
-            workspace_id, user_id, document_id, db=db
+            workspace_id, user_id, document_id
         )
         if error:
             return api_error(error, correlation_id(request))
@@ -622,7 +620,6 @@ class WorkspacesController(Controller):
             query=payload.query,
             area=payload.area,
             limit=payload.limit,
-            db=db,
         )
         if error:
             return api_error(error, correlation_id(request))
@@ -650,7 +647,6 @@ class WorkspacesController(Controller):
             operation_id=operation_id,
             user_id=user_id,
             reason=payload.reason,
-            db=db,
         )
         if error:
             return api_error(error, correlation_id(request))
@@ -679,7 +675,6 @@ class WorkspacesController(Controller):
             status=status,
             after_id=after,
             limit=limit,
-            db=db,
         )
         if error:
             return api_error(error, correlation_id(request))

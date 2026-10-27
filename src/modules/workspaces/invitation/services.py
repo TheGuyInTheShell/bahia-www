@@ -15,7 +15,7 @@ from datetime import datetime
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_workspaces_db
+from core.database import get_async_db
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
 from core.lib.decorators.injectable import injectable
 from core.lib.decorators.repositories import Repositories
@@ -24,6 +24,8 @@ from core.lib.register.service import Service
 from core.utils.clock import utcnow
 
 from ..authorization.services import AuthorizationService
+from ..actor.repository import ActorRepository
+from ..actor.schemas import ActorProfileWrite
 from ..capabilities import CAPABILITY_OWNER, capabilities_for_role
 from ..exceptions import ValidationFailedError
 from ..membership.repository import MembershipRepository
@@ -44,12 +46,15 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-@Repositories(InvitationRepository, MembershipRepository, WorkspaceRepository)
+@Repositories(
+    InvitationRepository, MembershipRepository, WorkspaceRepository, ActorRepository
+)
 @Services(AuthorizationService)
 class InvitationService(Service):
     InvitationRepository: InvitationRepository
     MembershipRepository: MembershipRepository
     WorkspaceRepository: WorkspaceRepository
+    ActorRepository: ActorRepository
     AuthorizationService: AuthorizationService
 
     @injectable
@@ -59,7 +64,7 @@ class InvitationService(Service):
         workspace_id: int,
         user_id: int,
         expires_at: datetime,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[InvitationCreated]:
         """Crea una invitación de un solo canje. Solo el owner.
 
@@ -91,7 +96,8 @@ class InvitationService(Service):
         self,
         token: str,
         user_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        actor_profile: ActorProfileWrite,
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult:
         """Canjea una invitación y crea la membresía.
 
@@ -126,12 +132,32 @@ class InvitationService(Service):
             return None, InvitationAlreadyRedeemedError()
 
         role = "editor" if workspace.access_mode == "edit" else "reader"
-        membership = await self.MembershipRepository.create_membership(
-            workspace_id=workspace.id,
-            user_id=user_id,
-            capabilities=capabilities_for_role(role),
-            db=db,
-        )
+        try:
+            membership = await self.MembershipRepository.create_membership(
+                workspace_id=workspace.id,
+                user_id=user_id,
+                capabilities=capabilities_for_role(role),
+                auto_commit=False,
+                db=db,
+            )
+            if membership is None:
+                await self.InvitationRepository.rollback(db)
+                return None, ValidationFailedError("Could not create the membership")
+            actor = await self.ActorRepository.upsert_actor_profile(
+                workspace_id=workspace.id,
+                user_id=user_id,
+                title=actor_profile.title,
+                knowledge_description=actor_profile.knowledge_description,
+                auto_commit=False,
+                db=db,
+            )
+            if actor is None:
+                await self.InvitationRepository.rollback(db)
+                return None, ValidationFailedError("Could not create the actor profile")
+            await self.InvitationRepository.commit(db)
+        except Exception:
+            await self.InvitationRepository.rollback(db)
+            raise
         return membership, None
 
     @injectable
@@ -141,7 +167,7 @@ class InvitationService(Service):
         workspace_id: int,
         user_id: int,
         invitation_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[InvitationRead]:
         """Revoca una invitación no canjeada. Solo el owner."""
         _, error = await self.AuthorizationService.require_capability(
@@ -163,7 +189,7 @@ class InvitationService(Service):
         self,
         workspace_id: int,
         user_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[list[InvitationRead]]:
         """Invitaciones del workspace. Solo el owner."""
         _, error = await self.AuthorizationService.require_capability(

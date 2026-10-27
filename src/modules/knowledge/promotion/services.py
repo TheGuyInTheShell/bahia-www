@@ -11,7 +11,9 @@ no mueve nada, copia una revisión aprobada y deja constancia de de dónde
 vino.
 """
 
-from ...documents.constants import INDEX_FILENAME
+from pathlib import Path
+
+from ...documents.constants import CATEGORY_TYPES, INDEX_FILENAME, PROMOTABLE_CATEGORIES
 from ...documents.git.schemas import CommitContext, CommitResult
 from ...documents.git.services import GitService
 from ...documents.proposal.validation import ValidationService
@@ -25,6 +27,7 @@ from .schemas import (
 
 #: Motivos por los que una promoción se rechaza.
 REASON_OKF = "okf_invalid"
+REASON_CATEGORY_NOT_PROMOTABLE = "category_not_promotable"
 REASON_AREA_MISSING = "area_missing"
 REASON_AREA_MISMATCH = "area_mismatch"
 REASON_NO_PROVENANCE = "provenance_missing"
@@ -59,6 +62,7 @@ class PromotionService:
         self,
         workspace_id: int,
         source_path: str,
+        target_category: str,
         target_area: str,
         content: str = "",
         operation_id: str = "",
@@ -66,7 +70,9 @@ class PromotionService:
         """Prepara la promoción de un documento.
 
         Devuelve la propuesta y los motivos de rechazo. La lista vacía
-        significa que la propuesta puede confirmarse.
+        significa que la propuesta puede confirmarse. El destino es una
+        categoría y un área; el nombre del archivo se conserva y no se
+        duplica la categoría de origen.
         """
         reasons: list[str] = []
         relative = self._source.relative_path(source_path)
@@ -75,13 +81,20 @@ class PromotionService:
             content = self._source.read(relative)
         source_commit = self._source.head_commit_for(relative)
 
-        target_path = f"{target_area.rstrip('/')}/{relative}"
+        category = target_category.strip()
+        area = target_area.strip().strip("/")
+        if category not in PROMOTABLE_CATEGORIES:
+            reasons.append(REASON_CATEGORY_NOT_PROMOTABLE)
+        if not area or "/" in area:
+            reasons.append(REASON_AREA_MISSING)
+
+        target_path = f"{category}/{area}/{Path(relative).name}"
 
         if not self._target.is_allowed_document(target_path):
             reasons.append(REASON_PATH_NOT_ALLOWED)
 
         reasons.extend(self._validate_okf(content))
-        reasons.extend(self._validate_area(target_area, content))
+        reasons.extend(self._validate_area(category, area, content))
 
         if not source_commit:
             reasons.append(REASON_NO_PROVENANCE)
@@ -98,7 +111,8 @@ class PromotionService:
             source_path=relative,
             source_commit=source_commit,
             source_content_hash=self._content_hash(content),
-            target_area=target_area,
+            target_category=category,
+            target_area=area,
             target_path=target_path,
             content=content,
             diff=diff,
@@ -114,9 +128,14 @@ class PromotionService:
         reasons = validator.validate_okf(content)
         return [REASON_OKF] if reasons else []
 
-    def _validate_area(self, target_area: str, content: str) -> list[str]:
+    def _validate_area(
+        self, target_category: str, target_area: str, content: str
+    ) -> list[str]:
         """Comprueba que el contenido corresponde al área de destino."""
-        index_path = f"{target_area.rstrip('/')}/{INDEX_FILENAME}"
+        if not target_area or "/" in target_area:
+            return [REASON_AREA_MISSING]
+
+        index_path = f"{target_category}/{target_area}/{INDEX_FILENAME}"
         if not self._target.exists(index_path):
             return [REASON_AREA_MISSING]
 
@@ -125,6 +144,9 @@ class PromotionService:
 
         expected = index_fields.get("type")
         actual = document_fields.get("type")
+        category_type = CATEGORY_TYPES.get(target_category)
+        if category_type and actual and actual != category_type:
+            return [REASON_AREA_MISMATCH]
         if expected and actual and expected != actual:
             return [REASON_AREA_MISMATCH]
 
@@ -185,7 +207,10 @@ class PromotionService:
         self._target.write_atomic(proposal.target_path, proposal.content)
         commit = self._target.commit(
             paths=[proposal.target_path],
-            message=f"Promote {proposal.source_path} to {proposal.target_area}",
+            message=(
+                f"Promote {proposal.source_path} to "
+                f"{proposal.target_category}/{proposal.target_area}"
+            ),
             context=context,
             expected_head=self._target.head_commit(),
         )

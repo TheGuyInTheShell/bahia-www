@@ -8,7 +8,7 @@ modo que dos chats del mismo workspace no se contaminan.
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_workspaces_db
+from core.database import get_async_db
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
 from core.lib.decorators.injectable import injectable
 from core.lib.decorators.repositories import Repositories
@@ -37,7 +37,7 @@ class SessionService(Service):
         workspace_id: int,
         user_id: int,
         payload: ChatSessionCreate,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[ChatSessionRead]:
         """Crea una sesión para el User autenticado.
 
@@ -80,7 +80,7 @@ class SessionService(Service):
         self,
         workspace_id: int,
         user_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[list[ChatSessionRead]]:
         """Sesiones del User autenticado en el workspace."""
         _, error = await self.AuthorizationService.resolve_capabilities(
@@ -98,7 +98,7 @@ class SessionService(Service):
     async def get_session(
         self,
         session_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[ChatSessionRead]:
         session = await self.SessionRepository.get_session(session_id, db=db)
         if session is None:
@@ -112,7 +112,7 @@ class SessionService(Service):
         workspace_id: int,
         user_id: int,
         session_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[ChatSessionRead]:
         """Comprueba que la sesión pertenece al User en el workspace.
 

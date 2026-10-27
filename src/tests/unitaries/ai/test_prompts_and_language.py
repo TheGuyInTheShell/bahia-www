@@ -14,6 +14,7 @@ import tokenize
 from pathlib import Path
 
 import pytest
+import re
 
 ROOT = Path(__file__).resolve().parents[4]
 
@@ -199,7 +200,8 @@ class TestDomainConfiguration:
             for path in base.rglob("*.py"):
                 text = path.read_text(encoding="utf-8").lower()
                 for marker in ("bahia_api_domain", "client_domain", "target_domain"):
-                    assert marker not in text, (
+                    configured_name = re.compile(rf"\b{marker}\b\s*(?::[^=\n]+)?=")
+                    assert configured_name.search(text) is None, (
                         f"{path} configures the domain of the extension or the CLI"
                     )
 

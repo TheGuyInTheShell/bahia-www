@@ -15,6 +15,7 @@ from src.modules.knowledge.promotion.approval import ApprovalPolicy
 from src.modules.knowledge.promotion.services import (
     REASON_AREA_MISSING,
     REASON_AREA_MISMATCH,
+    REASON_CATEGORY_NOT_PROMOTABLE,
     REASON_DUPLICATE,
     REASON_OKF,
     PromotionService,
@@ -83,15 +84,57 @@ class TestProposal:
         proposal, reasons = PromotionService(source, target).propose(
             workspace_id=7,
             source_path="reports/daily.md",
-            target_area="reports/shared",
+            target_category="reports", target_area="shared",
         )
 
         assert reasons == []
         assert proposal.validation_passed is True
-        assert proposal.target_path == "reports/shared/reports/daily.md"
+        assert proposal.target_path == "reports/shared/daily.md"
         assert proposal.source_commit
         assert proposal.source_content_hash
         assert proposal.diff
+
+    def test_a_workflow_target_keeps_the_area_and_document_name(self, source, target):
+        source.write_atomic(
+            "workflows/deploy.md",
+            "---\ntype: workflow\ntitle: Despliegue\ndescription: Flujo\n---\n\n"
+            "El despliegue se valida antes de publicar.\n",
+        )
+        source.commit(
+            ["workflows/deploy.md"],
+            "Despliegue",
+            CommitContext(user_id=1, user_label="Ana", operation_id="op-1"),
+        )
+        target.write_atomic(
+            "workflows/sistemas/index.md",
+            "---\ntype: workflow\ntitle: Sistemas\ndescription: Flujos de sistemas\n---\n\n"
+            "Flujos de sistemas.\n",
+        )
+        target.commit(
+            ["workflows/sistemas/index.md"],
+            "Área de sistemas",
+            CommitContext(user_id=1, user_label="Ana", operation_id="op-0"),
+        )
+
+        proposal, reasons = PromotionService(source, target).propose(
+            workspace_id=7,
+            source_path="workflows/deploy.md",
+            target_category="workflows",
+            target_area="sistemas",
+        )
+
+        assert reasons == []
+        assert proposal.target_path == "workflows/sistemas/deploy.md"
+
+    def test_jobs_are_not_promotable(self, source, target):
+        _proposal, reasons = PromotionService(source, target).propose(
+            workspace_id=7,
+            source_path="reports/daily.md",
+            target_category="jobs",
+            target_area="shared",
+        )
+
+        assert REASON_CATEGORY_NOT_PROMOTABLE in reasons
 
     def test_a_document_without_okf_is_rejected(self, source, target):
         source.write_atomic("reports/raw.md", "# Sin frontmatter\n")
@@ -104,7 +147,7 @@ class TestProposal:
         _proposal, reasons = PromotionService(source, target).propose(
             workspace_id=7,
             source_path="reports/raw.md",
-            target_area="reports/shared",
+            target_category="reports", target_area="shared",
         )
 
         assert REASON_OKF in reasons
@@ -113,7 +156,7 @@ class TestProposal:
         _proposal, reasons = PromotionService(source, target).propose(
             workspace_id=7,
             source_path="reports/daily.md",
-            target_area="reports/inexistente",
+            target_category="reports", target_area="inexistente",
         )
 
         assert REASON_AREA_MISSING in reasons
@@ -132,7 +175,7 @@ class TestProposal:
         _proposal, reasons = PromotionService(source, target).propose(
             workspace_id=7,
             source_path="decisions/plan.md",
-            target_area="reports/shared",
+            target_category="reports", target_area="shared",
         )
 
         assert REASON_AREA_MISMATCH in reasons
@@ -143,16 +186,16 @@ class TestProposal:
         PromotionService(source, target).propose(
             workspace_id=7,
             source_path="reports/daily.md",
-            target_area="reports/shared",
+            target_category="reports", target_area="shared",
         )
 
         assert target.head_commit() == head
-        assert not target.exists("reports/shared/reports/daily.md")
+        assert not target.exists("reports/shared/daily.md")
 
     def test_a_duplicate_is_shown_but_does_not_block(self, source, target):
-        target.write_atomic("reports/shared/reports/daily.md", VALID_DOCUMENT)
+        target.write_atomic("reports/shared/daily.md", VALID_DOCUMENT)
         target.commit(
-            ["reports/shared/reports/daily.md"],
+            ["reports/shared/daily.md"],
             "Copia",
             CommitContext(user_id=1, user_label="Ana", operation_id="op-0"),
         )
@@ -160,12 +203,12 @@ class TestProposal:
         proposal, reasons = PromotionService(source, target).propose(
             workspace_id=7,
             source_path="reports/daily.md",
-            target_area="reports/shared",
+            target_category="reports", target_area="shared",
         )
 
         assert proposal.duplicate_candidates
         assert proposal.duplicate_candidates[0].path == (
-            "reports/shared/reports/daily.md"
+            "reports/shared/daily.md"
         )
         assert reasons == []
 
@@ -177,7 +220,7 @@ class TestConfirmation:
         proposal, _reasons = service.propose(
             workspace_id=7,
             source_path="reports/daily.md",
-            target_area="reports/shared",
+            target_category="reports", target_area="shared",
         )
         source_head = source.head_commit()
         target_head = target.head_commit()
@@ -186,7 +229,7 @@ class TestConfirmation:
 
         assert result.commit != target_head
         assert source.head_commit() == source_head
-        assert target.exists("reports/shared/reports/daily.md")
+        assert target.exists("reports/shared/daily.md")
 
     @pytest.mark.asyncio
     async def test_the_commit_keeps_the_provenance(self, source, target):
@@ -194,7 +237,7 @@ class TestConfirmation:
         proposal, _reasons = service.propose(
             workspace_id=7,
             source_path="reports/daily.md",
-            target_area="reports/shared",
+            target_category="reports", target_area="shared",
         )
 
         await service.confirm(proposal, context())
@@ -209,7 +252,7 @@ class TestConfirmation:
         proposal, _reasons = service.propose(
             workspace_id=7,
             source_path="reports/daily.md",
-            target_area="reports/inexistente",
+            target_category="reports", target_area="inexistente",
         )
 
         with pytest.raises(ValueError):

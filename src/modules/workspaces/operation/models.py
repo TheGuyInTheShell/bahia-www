@@ -9,12 +9,12 @@ razonamiento del modelo.
 from sqlalchemy import Index, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from core.database import WorkspacesBasicBaseAsync
+from core.database import BasicBaseAsync
 
 from .constants import OPERATION_ACCEPTED
 
 
-class Operation(WorkspacesBasicBaseAsync):
+class Operation(BasicBaseAsync):
     """Operación con estado auditable e idempotencia por usuario."""
 
     __tablename__ = "operations"

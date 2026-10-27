@@ -5,7 +5,7 @@ description: Opciones key-value por contexto usadas para configuración de plata
 resource: src/modules/options/
 tags: [module, options, configuration, personalization]
 status: stable
-generated: { by: cline/cline, at: 2026-10-20T00:00:00Z }
+generated: { by: openai/gpt-6-luna, at: 2026-10-26T15:30:00Z }
 sources:
   - id: options-module
     resource: src/modules/options/
@@ -39,6 +39,11 @@ eliminación; el service expone la fachada de aplicación.
 ## Alcance
 
 `Options` es una tabla genérica clave-valor por contexto. El módulo no impone
-un dominio concreto: los valores que consume hoy son los de la personalización del
-sistema.
+un dominio concreto; entre sus consumidores están la personalización del
+sistema y la configuración de modelos de IA.
+
+La configuración OpenRouter vive en el par `ai/openrouter` como JSON no
+secreto, gestionado por `AIConfigurationService`; `OPENROUTER_API_KEY` no se
+persiste. El servicio crea los defaults sólo al faltar la opción, por lo que
+lecturas posteriores conservan las ediciones administrativas.
 

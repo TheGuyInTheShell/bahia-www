@@ -548,41 +548,9 @@ class BasicBaseAsync(EntityCRUDMixin, VanillaBaseAsync):
         super().__init_subclass__()
 
 
-class WorkspacesBaseAsync(DeclarativeBase):
-    """Second declarative registry: the Workspace database.
-
-    Separate from ``VanillaBaseAsync`` (identity) and from
-    ``KnowledgeBaseAsync``: the Workspace store owns memberships, actors,
-    sessions, messages, audit trail and the workspace-scoped index, and
-    never shares tables, credentials or sessions with the other two.
-    """
-
-    pass
-
-
-class WorkspacesBasicBaseAsync(EntityCRUDMixin, WorkspacesBaseAsync):
-    """Base for entity tables stored in the Workspace database."""
+class BaseAsync(VanillaBaseAsync):
 
     __abstract__ = True
-
-
-class KnowledgeBaseAsync(DeclarativeBase):
-    """Second declarative registry: the Knowledge database.
-
-    Separate from ``VanillaBaseAsync`` on purpose: the Workspace and the
-    Knowledge stores must not share tables, credentials or sessions.
-    """
-
-    pass
-
-
-class KnowledgeBasicBaseAsync(EntityCRUDMixin, KnowledgeBaseAsync):
-    """Base for entity tables stored in the Knowledge database."""
-
-    __abstract__ = True
-
-
-class BaseAsync(DeclarativeBase):
 
     uid: Mapped[str] = mapped_column(
         String,

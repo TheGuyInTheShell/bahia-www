@@ -8,12 +8,12 @@ normalizada, commit vigente, hash de contenido y estado del índice.
 from sqlalchemy import Index, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from core.database import WorkspacesBasicBaseAsync
+from core.database import BasicBaseAsync
 
 from .constants import INDEX_READY, SCOPE_WORKSPACE
 
 
-class DocumentRef(WorkspacesBasicBaseAsync):
+class DocumentRef(BasicBaseAsync):
     """Referencia documental del corpus de un Workspace."""
 
     __tablename__ = "document_refs"

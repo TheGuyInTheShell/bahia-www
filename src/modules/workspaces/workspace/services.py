@@ -11,7 +11,7 @@ import unicodedata
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_workspaces_db
+from core.database import get_async_db
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
 from core.lib.decorators.injectable import injectable
 from core.lib.decorators.repositories import Repositories
@@ -59,7 +59,7 @@ class WorkspaceService(Service):
         goals: str = "",
         visibility: str = WORKSPACE_VISIBILITY_PUBLIC,
         access_mode: str = WORKSPACE_ACCESS_READ,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[WorkspaceRead]:
         """Crea un workspace y convierte al creador en owner.
 
@@ -103,7 +103,7 @@ class WorkspaceService(Service):
         self,
         user_id: int,
         include_archived: bool = False,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[list[WorkspaceListItem]]:
         """Workspaces públicos activos y los privados con membership."""
         member_ids = await self.MembershipRepository.list_workspace_ids_for_user(
@@ -119,7 +119,7 @@ class WorkspaceService(Service):
     async def get_workspace(
         self,
         workspace_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[WorkspaceRead]:
         workspace = await self.WorkspaceRepository.get_workspace(workspace_id, db=db)
         if workspace is None:
@@ -133,7 +133,7 @@ class WorkspaceService(Service):
         workspace_id: int,
         user_id: int,
         payload: WorkspaceUpdate,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[WorkspaceRead]:
         """Actualiza los datos del workspace. Solo el owner."""
         _, error = await self.AuthorizationService.require_capability(
@@ -169,7 +169,7 @@ class WorkspaceService(Service):
         self,
         workspace_id: int,
         user_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[WorkspaceRead]:
         """Archiva el workspace: solo lectura, sin borrar nada."""
         _, error = await self.AuthorizationService.require_capability(
@@ -189,7 +189,7 @@ class WorkspaceService(Service):
         self,
         workspace_id: int,
         user_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[WorkspaceRead]:
         """Restaura un workspace archivado y recupera su modo de acceso."""
         _, error = await self.AuthorizationService.require_capability(

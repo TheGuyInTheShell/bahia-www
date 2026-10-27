@@ -105,6 +105,7 @@ class TestRoutesExist:
         assert "/api/v1/invitations/redeem" in paths
         assert "/api/v1/operations/{operation_id}" in paths
         assert "/api/v1/knowledge/areas" in paths
+        assert "/api/v1/knowledge/actor-profile" in paths
 
 
 class TestAuthentication:
@@ -113,6 +114,59 @@ class TestAuthentication:
             response = client.get("/api/v1/workspaces")
 
         assert response.status_code == 401
+
+
+class TestKnowledgeActorProfile:
+    def test_get_actor_profile_uses_authenticated_user(self, client, authenticated_user):
+        from src.modules.knowledge.actor.schemas import KnowledgeActorRead
+
+        with patch(
+            "src.modules.knowledge.actor.services.KnowledgeActorService.get_actor_profile",
+            new_callable=AsyncMock,
+        ) as get_profile:
+            get_profile.return_value = (
+                KnowledgeActorRead(
+                    id=4,
+                    user_id=1,
+                    title="Investigadora",
+                    knowledge_description="Explora procedencia.",
+                ),
+                None,
+            )
+            response = client.get("/api/v1/knowledge/actor-profile")
+
+        assert response.status_code == 200
+        assert response.json()["user_id"] == 1
+        assert get_profile.await_args.args[0] == 1
+
+    def test_write_does_not_accept_user_id_from_client(self, client, authenticated_user):
+        response = client.put(
+            "/api/v1/knowledge/actor-profile",
+            json={
+                "user_id": 999,
+                "title": "Investigadora",
+                "knowledge_description": "Explora procedencia.",
+            },
+        )
+
+        assert response.status_code == 422
+
+    def test_write_uses_authenticated_user(self, client, authenticated_user):
+        with patch(
+            "src.modules.knowledge.actor.services.KnowledgeActorService.upsert_actor_profile",
+            new_callable=AsyncMock,
+        ) as upsert_profile:
+            upsert_profile.return_value = (None, None)
+            response = client.put(
+                "/api/v1/knowledge/actor-profile",
+                json={
+                    "title": "Investigadora",
+                    "knowledge_description": "Explora procedencia.",
+                },
+            )
+
+        assert response.status_code == 200
+        assert upsert_profile.await_args.args[0] == 1
 
 
 class TestWorkspaceLifecycle:
@@ -126,6 +180,8 @@ class TestWorkspaceLifecycle:
 
         assert response.status_code == 200
         assert response.json() == []
+        _, kwargs = list_workspaces.await_args
+        assert "db" not in kwargs
 
     def test_create_workspace(self, client, authenticated_user):
         with patch(
@@ -140,6 +196,37 @@ class TestWorkspaceLifecycle:
 
         assert response.status_code == 200
         assert response.json()["id"] == 7
+
+    def test_join_requires_actor_profile_in_the_same_request(self, client, authenticated_user):
+        from src.modules.workspaces.membership.schemas import MembershipRead
+
+        with patch(
+            "src.modules.workspaces.membership.services.MembershipService.join_workspace",
+            new_callable=AsyncMock,
+        ) as join_workspace:
+            join_workspace.return_value = (
+                MembershipRead(
+                    id=9,
+                    workspace_id=7,
+                    user_id=1,
+                    capabilities=["read"],
+                    status="active",
+                ),
+                None,
+            )
+            response = client.post(
+                "/api/v1/workspaces/7/join",
+                json={
+                    "title": "Analista",
+                    "knowledge_description": "Conoce operaciones.",
+                },
+            )
+
+        assert response.status_code == 200
+        assert join_workspace.await_args.args[0:2] == (7, 1)
+        payload = join_workspace.await_args.args[2]
+        assert payload.title == "Analista"
+        assert payload.knowledge_description == "Conoce operaciones."
 
     def test_archive_workspace(self, client, authenticated_user):
         with patch(

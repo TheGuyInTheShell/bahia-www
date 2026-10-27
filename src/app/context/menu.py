@@ -54,6 +54,17 @@ class SettingsChildren:
 
 
 class OptionsChildren:
+    ai_models = Shield.can(
+        "options.ai.read",
+        "read",
+        "ui",
+        description="Configuración de modelos de IA",
+        meta=[
+            ("icon", "brain-circuit"),
+            ("route", "/options"),
+            ("name", "Modelos de IA"),
+        ],
+    )
     personalization = Shield.can(
         "settings.personalization",
         "read",
@@ -63,6 +74,20 @@ class OptionsChildren:
             ("icon", "palette"),
             ("route", "/options/personalization"),
             ("name", "Personalización"),
+        ],
+    )
+
+
+class PlatformChildren:
+    manifests = Shield.can(
+        "platforms.manage",
+        "read",
+        "ui",
+        description="Administración de plataformas de chat y manifiestos DOM",
+        meta=[
+            ("icon", "globe"),
+            ("route", "/platforms"),
+            ("name", "Plataformas de chat"),
         ],
     )
 
@@ -202,3 +227,16 @@ class MenuShields(ShieldGroup):
             ("summary", "Personalización y opciones"),
         ],
     ).children(OptionsChildren)
+
+    platforms = Shield.can(
+        "platforms",
+        "read",
+        "ui",
+        description="Configuración global de integraciones de chat",
+        meta=[
+            ("icon", "globe"),
+            ("route", "/platforms"),
+            ("name", "Plataformas"),
+            ("summary", "Proveedores y selectores DOM"),
+        ],
+    ).children(PlatformChildren)

@@ -228,7 +228,11 @@ alembic upgrade head
 uv run uvicorn main:app --reload
 ```
 
-El esquema local se crea vacío desde los modelos; no importa filas de PostgreSQL.
+La migración inicial crea las tablas de identidad, Workspaces y Knowledge en
+`data/local.db`. Para transferir los datos locales anteriores de Workspaces y
+Knowledge, ejecuta `scripts/merge_local_databases.py` con las rutas de origen y
+destino; los archivos fuente deben conservarse como respaldo. La base local se
+recrea desde cero y no conserva las filas de identidad previas.
 Para seguir usando PostgreSQL en otro entorno, define `DB_DRIVER=postgres` y las
 variables `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST` y `DB_PORT`.
 

@@ -7,7 +7,7 @@ válida, el documento permanece committed y el índice queda ``stale``.
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_knowledge_db
+from core.database import get_async_db
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
 from core.lib.decorators.injectable import injectable
 from core.lib.decorators.repositories import Repositories
@@ -34,7 +34,7 @@ class KnowledgeEmbeddingService(Service):
         model_id: str,
         model_version: str,
         dimensions: int,
-        db: AsyncSession = Depends(get_async_knowledge_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[list[KnowledgeEmbeddingRead]]:
         """Reescribe los vectores de un documento global tras su commit."""
         document = await self.KnowledgeDocumentRepository.get_document_ref(
@@ -62,7 +62,7 @@ class KnowledgeEmbeddingService(Service):
     async def list_embeddings(
         self,
         document_ref_id: int,
-        db: AsyncSession = Depends(get_async_knowledge_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[list[KnowledgeEmbeddingRead]]:
         """Vectores vigentes de un documento global."""
         embeddings = await self.KnowledgeEmbeddingRepository.get_by_document(

@@ -13,6 +13,16 @@ from .schemas import CreateUser, INUser, User as UserSchema
 
 class AuthRepository(Repository):
     @injectable
+    async def get_by_id(
+        self,
+        user_id: int,
+        db: AsyncSession = Depends(get_async_db),
+    ) -> INUser | None:
+        result = await db.execute(select(UserModel).where(UserModel.id == user_id))
+        user = result.scalar_one_or_none()
+        return self._to_schema(user) if user else None
+
+    @injectable
     async def get_by_username(
         self,
         username: str,

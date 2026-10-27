@@ -15,7 +15,7 @@ from datetime import datetime
 from sqlalchemy import DateTime, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from core.database import WorkspacesBasicBaseAsync
+from core.database import BasicBaseAsync
 
 from .constants import (
     WORKSPACE_ACCESS_READ,
@@ -24,7 +24,7 @@ from .constants import (
 )
 
 
-class Workspace(WorkspacesBasicBaseAsync):
+class Workspace(BasicBaseAsync):
     """Espacio de trabajo con owner, objetivos y política de acceso."""
 
     __tablename__ = "workspaces"

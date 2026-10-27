@@ -12,15 +12,40 @@ SCOPE_KNOWLEDGE = "knowledge"
 
 # --- Categorías --------------------------------------------------------------
 
-#: Categorías del corpus global de Knowledge.
-KNOWLEDGE_CATEGORIES = ("reports", "jobs", "artifacts", "decisions")
+#: Categorías del corpus global de Knowledge. Cada una se subdivide por área.
+KNOWLEDGE_CATEGORIES = (
+    "definitions",
+    "workflows",
+    "jobs",
+    "reports",
+    "decisions",
+    "artifacts",
+)
 
-#: Carpetas de un workspace. No se subdividen por área: el ámbito lo
-#: definen el título y los objetivos del workspace.
-WORKSPACE_CATEGORIES = ("reports", "jobs", "artifacts", "decisions")
+#: Carpetas de un workspace. Comparten la misma taxonomía que Knowledge.
+WORKSPACE_CATEGORIES = KNOWLEDGE_CATEGORIES
+
+#: Tipo OKF que corresponde al índice y a los documentos de cada categoría.
+CATEGORY_TYPES = {
+    "definitions": "definition",
+    "workflows": "workflow",
+    "jobs": "job",
+    "reports": "report",
+    "decisions": "decision",
+    "artifacts": "artifact",
+}
 
 #: Categoría transversal que existe en todas las categorías de Knowledge.
 KNOWLEDGE_SHARED_AREA = "shared"
+
+#: Categorías que pueden recibir una promoción desde un workspace.
+PROMOTABLE_CATEGORIES = (
+    "definitions",
+    "workflows",
+    "reports",
+    "decisions",
+    "artifacts",
+)
 
 #: Fichero que define el alcance de un área.
 INDEX_FILENAME = "index.md"

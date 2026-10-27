@@ -11,7 +11,7 @@ backend resuelve la autorización contra el User, no contra el Actor.
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_workspaces_db
+from core.database import get_async_db
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
 from core.lib.decorators.injectable import injectable
 from core.lib.decorators.repositories import Repositories
@@ -36,7 +36,7 @@ class ActorService(Service):
         self,
         workspace_id: int,
         user_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[ActorProfileRead]:
         """Perfil contextual del User en el Workspace."""
         actor = await self.ActorRepository.get_actor_profile(
@@ -55,7 +55,7 @@ class ActorService(Service):
         workspace_id: int,
         user_id: int,
         payload: ActorProfileWrite,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[ActorProfileRead]:
         """Crea o actualiza el perfil contextual del User.
 
@@ -63,7 +63,7 @@ class ActorService(Service):
         workspace.
         """
         _, error = await self.AuthorizationService.resolve_capabilities(
-            workspace_id, user_id, db=db
+            workspace_id, user_id, require_actor=False, db=db
         )
         if error:
             return None, error
@@ -73,7 +73,6 @@ class ActorService(Service):
             user_id=user_id,
             title=payload.title,
             knowledge_description=payload.knowledge_description,
-            entry_requirements=payload.entry_requirements,
             db=db,
         )
         return actor, None
@@ -84,7 +83,7 @@ class ActorService(Service):
         self,
         workspace_id: int,
         user_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[list[ActorSummary]]:
         """Actors visibles para dirigir mensajes, filtrados por membresía."""
         _, error = await self.AuthorizationService.resolve_capabilities(

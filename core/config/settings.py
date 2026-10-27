@@ -17,6 +17,13 @@ class Settings(BaseSettings):
     JWT_KEY: str = "change_this_jwt_key"
     JWT_ALG: str = "HS256"
 
+    # OAuth public clients; comma-separated IDs per client class. Extension
+    # redirect URIs are separately allowlisted for each environment.
+    AUTH_EXTENSION_CLIENT_ID: str = "bahia-extension"
+    AUTH_EXTENSION_REDIRECT_URIS: str = ""
+    AUTH_EXTENSION_ORIGINS: str = ""
+    AUTH_DEVICE_CLIENT_IDS: str = "bahia-cli,bahia-mcp"
+
     # Shared encryption secret for automation and bank integration credentials.
     API_KEY_ENC_SECRET: str = "change_me_encryption_secret"
 
@@ -28,20 +35,6 @@ class Settings(BaseSettings):
     DB_PORT: int = 5432
     DB_DRIVER: str = "turso"
     TURSO_DB_PATH: Path = BASE_DIR / "data" / "local.db"
-
-    # Knowledge Database Configuration
-    # Second, independent store: catálogo de áreas, referencias globales,
-    # relaciones y embeddings del corpus global. En local son dos archivos
-    # separados bajo backend/data (ignorados por Git); en producción son dos
-    # recursos Turso con credenciales propias.
-    KNOWLEDGE_DB_NAME: str = "knowledge"
-    KNOWLEDGE_DB_PATH: Path = BASE_DIR / "data" / "knowledge.db"
-
-    # Workspace Database Configuration
-    # Workspaces, membresías, actores contextuales, invitaciones, sesiones,
-    # mensajes, auditoría, referencias documentales e índice del workspace.
-    WORKSPACES_DB_NAME: str = "workspaces"
-    WORKSPACES_DB_PATH: Path = BASE_DIR / "data" / "workspaces.db"
 
     # Corpus canónico en Git. Cada workspace tiene su repositorio y el
     # corpus global de Knowledge tiene el suyo. La raíz es la única zona
@@ -109,6 +102,9 @@ class Settings(BaseSettings):
     JEV_API_KEY: str = ""
     JEV_MODEL: str = ""
     CLASSIFIER_MIN_CONFIDENCE: float = 0.6
+
+    # Clasificación y embeddings vía OpenRouter.
+    OPENROUTER_API_KEY: str = ""
 
     # Síntesis de respuestas (Gemini).
     GEMINI_API_KEY: str = ""

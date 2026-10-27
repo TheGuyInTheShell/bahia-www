@@ -16,7 +16,7 @@ from typing import Any
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_workspaces_db
+from core.database import get_async_db
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
 from core.lib.decorators.injectable import injectable
 from core.lib.decorators.repositories import Repositories
@@ -84,7 +84,7 @@ class OperationService(Service):
         request_payload: Any,
         workspace_id: int | None = None,
         actor_profile_id: int | None = None,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[OperationOutcome]:
         """Devuelve la operación existente o abre una nueva.
 
@@ -130,7 +130,7 @@ class OperationService(Service):
     @handle_service_errors
     async def mark_processing(        self,
         operation_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[OperationRead]:
         updated = await self.OperationRepository.update_operation(
             operation_id, {"status": OPERATION_PROCESSING}, db=db
@@ -145,7 +145,7 @@ class OperationService(Service):
         self,
         operation_id: int,
         result_ref: str | None = None,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[OperationRead]:
         """Cierra la operación con éxito."""
         updated = await self.OperationRepository.update_operation(
@@ -164,7 +164,7 @@ class OperationService(Service):
         operation_id: int,
         failure_code: str,
         status: str = OPERATION_FAILED,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[OperationRead]:
         """Cierra la operación con un código de fallo estable."""
         if status not in (
@@ -185,11 +185,18 @@ class OperationService(Service):
     async def get_operation(
         self,
         operation_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        user_id: int,
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[OperationRead]:
         operation = await self.OperationRepository.get_operation(operation_id, db=db)
         if operation is None:
             return None, OperationNotFoundError()
+        if operation.workspace_id is not None:
+            _, error = await self.AuthorizationService.resolve_capabilities(
+                operation.workspace_id, user_id, db=db
+            )
+            if error:
+                return None, error
         return operation, None
 
     @injectable
@@ -199,7 +206,7 @@ class OperationService(Service):
         operation_id: int,
         user_id: int,
         reason: str = "",
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[OperationRead]:
         """Descarta una propuesta pendiente de aclaración.
 
@@ -211,6 +218,12 @@ class OperationService(Service):
             return None, OperationNotFoundError()
         if operation.actor_user_id != user_id:
             return None, CapabilityDeniedError()
+        if operation.workspace_id is not None:
+            _, error = await self.AuthorizationService.resolve_capabilities(
+                operation.workspace_id, user_id, db=db
+            )
+            if error:
+                return None, error
 
         updated = await self.OperationRepository.update_operation(
             operation_id,
@@ -233,7 +246,7 @@ class OperationService(Service):
         status: str | None = None,
         after_id: int | None = None,
         limit: int = 50,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[list[OperationRead]]:
         """Operaciones del workspace. Solo para miembros autorizados."""
         _, error = await self.AuthorizationService.resolve_capabilities(

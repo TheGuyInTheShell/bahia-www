@@ -8,12 +8,12 @@ indexación deja el documento committed y el índice en estado ``stale``.
 from sqlalchemy import Integer, JSON, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from core.database import KnowledgeBasicBaseAsync
+from core.database import BasicBaseAsync
 
 from .constants import EMBEDDING_READY
 
 
-class KnowledgeEmbedding(KnowledgeBasicBaseAsync):
+class KnowledgeEmbedding(BasicBaseAsync):
     """Vector de un fragmento indexado de un documento global."""
 
     __tablename__ = "knowledge_embeddings"

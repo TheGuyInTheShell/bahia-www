@@ -7,7 +7,7 @@ vive en Git; aquí solo hay ruta, commit, hash y estado del índice.
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_knowledge_db
+from core.database import get_async_db
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
 from core.lib.decorators.injectable import injectable
 from core.lib.decorators.repositories import Repositories
@@ -27,7 +27,7 @@ class KnowledgeDocumentService(Service):
     async def list_documents(
         self,
         area_id: int | None = None,
-        db: AsyncSession = Depends(get_async_knowledge_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[list[KnowledgeDocumentRead]]:
         """Documentos globales, opcionalmente filtrados por área."""
         documents = await self.KnowledgeDocumentRepository.list_documents(
@@ -40,7 +40,7 @@ class KnowledgeDocumentService(Service):
     async def get_document(
         self,
         document_id: int,
-        db: AsyncSession = Depends(get_async_knowledge_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[KnowledgeDocumentRead]:
         document = await self.KnowledgeDocumentRepository.get_document_ref(
             document_id, db=db
@@ -59,7 +59,7 @@ class KnowledgeDocumentService(Service):
         head_commit: str,
         content_hash: str,
         source_workspace_id: int | None = None,
-        db: AsyncSession = Depends(get_async_knowledge_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[KnowledgeDocumentRead]:
         """Registra el commit vigente de un documento global.
 

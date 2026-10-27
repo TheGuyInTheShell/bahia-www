@@ -28,6 +28,8 @@ OKF_REQUIRED_FIELDS = ("type", "title", "description")
 
 #: Tipos admitidos en el frontmatter OKF.
 OKF_ALLOWED_TYPES = (
+    "definition",
+    "workflow",
     "report",
     "job",
     "artifact",

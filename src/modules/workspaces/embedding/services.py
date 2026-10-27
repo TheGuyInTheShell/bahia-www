@@ -9,7 +9,7 @@ frescos antes de estar indexados.
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_workspaces_db
+from core.database import get_async_db
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
 from core.lib.decorators.injectable import injectable
 from core.lib.decorators.repositories import Repositories
@@ -19,6 +19,7 @@ from core.lib.register.service import Service
 from ..authorization.services import AuthorizationService
 from ..document.exceptions import DocumentNotFoundError
 from ..document.repository import DocumentRepository
+from .constants import EMBEDDING_READY
 from .repository import EmbeddingRepository
 from .schemas import EmbeddingRead
 
@@ -32,6 +33,15 @@ class EmbeddingService(Service):
 
     @injectable
     @handle_service_errors
+    async def mark_all_stale(
+        self, db: AsyncSession = Depends(get_async_db)
+    ) -> ServiceResult[int]:
+        """Invalidate old vectors until an explicit indexing operation replaces them."""
+        changed = await self.EmbeddingRepository.mark_all_stale(db=db)
+        return changed, None
+
+    @injectable
+    @handle_service_errors
     async def index_document(
         self,
         document_ref_id: int,
@@ -40,7 +50,7 @@ class EmbeddingService(Service):
         model_id: str,
         model_version: str,
         dimensions: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[list[EmbeddingRead]]:
         """Reescribe los vectores de un documento tras su commit.
 
@@ -72,10 +82,12 @@ class EmbeddingService(Service):
     async def list_embeddings(
         self,
         document_ref_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[list[EmbeddingRead]]:
         """Vectores vigentes de un documento."""
         embeddings = await self.EmbeddingRepository.get_by_document(
             document_ref_id, db=db
         )
-        return embeddings, None
+        return [
+            embedding for embedding in embeddings if embedding.status == EMBEDDING_READY
+        ], None

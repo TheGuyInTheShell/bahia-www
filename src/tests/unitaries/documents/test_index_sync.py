@@ -9,7 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from src.modules.ai.embedding.services import LocalEmbeddingProvider
+from src.modules.ai.embedding.services import (
+    LocalEmbeddingProvider,
+    OpenRouterEmbeddingProvider,
+)
 from src.modules.documents.constants import INDEX_READY, INDEX_STALE
 from src.modules.documents.git.schemas import CommitContext
 from src.modules.documents.git.services import GitService
@@ -41,7 +44,25 @@ def context() -> CommitContext:
     )
 
 
+@pytest.fixture(autouse=True)
+def disable_openrouter_by_default(monkeypatch):
+    from core.config.settings import settings
+
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "")
+
+
 class TestIndexSync:
+    def test_openrouter_is_selected_when_configured(self, git, monkeypatch):
+        from core.config.settings import settings
+
+        monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "test-key")
+
+        service = IndexService(git)
+
+        assert isinstance(service.provider, OpenRouterEmbeddingProvider)
+        assert service.provider.model_id == "baai/bge-m3"
+        assert service.provider.dimensions == 1024
+
     @pytest.mark.asyncio
     async def test_a_successful_index_leaves_the_document_fresh(self, git):
         git.write_atomic("reports/daily.md", "# Informe\ncontenido\n")
@@ -105,3 +126,48 @@ class TestIndexSync:
             summary, "# Informe\n"
         )
         assert recovered.status == INDEX_READY
+
+    @pytest.mark.asyncio
+    async def test_index_reads_current_openrouter_options_for_each_new_index(self, git, monkeypatch):
+        from unittest.mock import AsyncMock
+
+        from core.config.settings import settings
+        from src.modules.ai.configuration import OpenRouterSettings
+        import src.modules.documents.index.services as index_module
+
+        git.write_atomic("reports/daily.md", "contenido")
+        git.commit(["reports/daily.md"], "Informe", context())
+        summary = DocumentService(git).read_document("reports/daily.md")
+        config = OpenRouterSettings(
+            base_url="https://eu.openrouter.ai/api/v1",
+            embedding_model="custom/vector-model",
+            embedding_version="9",
+            embedding_dimensions=16,
+        )
+        monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "test-key")
+        received = []
+
+        def provider_factory(current=None):
+            if current is not None:
+                received.append(current)
+            current = current or OpenRouterSettings()
+            return LocalEmbeddingProvider(
+                model_id=current.embedding_model,
+                model_version=current.embedding_version,
+                dimensions=current.embedding_dimensions,
+            )
+
+        monkeypatch.setattr(index_module, "configured_embedding_provider", provider_factory)
+        service = IndexService(git)
+        monkeypatch.setattr(
+            service.AIConfigurationService,
+            "get_openrouter_settings",
+            AsyncMock(return_value=(config, None)),
+        )
+
+        outcome = await service.index_document(summary, "contenido")
+
+        assert outcome.status == INDEX_READY
+        assert outcome.model_id == "custom/vector-model"
+        assert outcome.model_version == "9"
+        assert received == [config]

@@ -4,6 +4,7 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
+from ..actor.schemas import ActorProfileWrite
 
 class InvitationCreate(BaseModel):
     expires_at: datetime
@@ -25,5 +26,5 @@ class InvitationCreated(InvitationRead):
     token: str
 
 
-class InvitationRedeem(BaseModel):
+class InvitationRedeem(ActorProfileWrite):
     token: str

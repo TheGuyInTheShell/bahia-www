@@ -7,12 +7,12 @@ copia del contenido: el Markdown vive en el repositorio Git de Knowledge.
 from sqlalchemy import Index, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from core.database import KnowledgeBasicBaseAsync
+from core.database import BasicBaseAsync
 
 from .constants import INDEX_READY, SCOPE_KNOWLEDGE
 
 
-class KnowledgeDocumentRef(KnowledgeBasicBaseAsync):
+class KnowledgeDocumentRef(BasicBaseAsync):
     """Referencia documental del corpus global."""
 
     __tablename__ = "knowledge_document_refs"

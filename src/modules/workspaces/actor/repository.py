@@ -9,7 +9,7 @@ from fastapi import Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_workspaces_db
+from core.database import get_async_db
 from core.lib.decorators.injectable import injectable
 from core.lib.register.repository import Repository
 
@@ -23,7 +23,7 @@ class ActorRepository(Repository):
         self,
         workspace_id: int,
         user_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[ActorProfileRead]:
         stmt = select(ActorProfile).where(
             ActorProfile.workspace_id == workspace_id,
@@ -39,7 +39,7 @@ class ActorRepository(Repository):
     async def get_actor_profile_by_id(
         self,
         actor_profile_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[ActorProfileRead]:
         row = await ActorProfile.find_one(db, actor_profile_id)
         if row is None:
@@ -53,16 +53,15 @@ class ActorRepository(Repository):
         user_id: int,
         title: str,
         knowledge_description: str,
-        entry_requirements: str,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        auto_commit: bool = True,
+        db: AsyncSession = Depends(get_async_db),
     ) -> ActorProfileRead:
         existing = await self.get_actor_profile(workspace_id, user_id, db=db)
         if existing is not None:
             row = await ActorProfile.find_one(db, existing.id)
             row.title = title
             row.knowledge_description = knowledge_description
-            row.entry_requirements = entry_requirements
-            await row.save(db)
+            await row.save(db, auto_commit=auto_commit)
             return self._to_schema(row)
 
         row = ActorProfile(
@@ -70,16 +69,16 @@ class ActorRepository(Repository):
             user_id=user_id,
             title=title,
             knowledge_description=knowledge_description,
-            entry_requirements=entry_requirements,
+            entry_requirements="",
         )
-        await row.save(db)
+        await row.save(db, auto_commit=auto_commit)
         return self._to_schema(row)
 
     @injectable
     async def list_actors(
         self,
         workspace_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> list[ActorSummary]:
         stmt = select(ActorProfile).where(
             ActorProfile.workspace_id == workspace_id,

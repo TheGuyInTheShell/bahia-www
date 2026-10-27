@@ -10,7 +10,7 @@ from fastapi import Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_workspaces_db
+from core.database import get_async_db
 from core.lib.decorators.injectable import injectable
 from core.lib.register.repository import Repository
 
@@ -32,7 +32,7 @@ class AuditRepository(Repository):
         workspace_id: int | None = None,
         session_id: int | None = None,
         actor_profile_id: int | None = None,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> AuditEventRead:
         row = AuditEvent(
             operation_id=operation_id,
@@ -54,7 +54,7 @@ class AuditRepository(Repository):
         self,
         workspace_id: int,
         limit: int = 50,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> list[AuditEventRead]:
         stmt = (
             select(AuditEvent)

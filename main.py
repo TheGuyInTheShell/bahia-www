@@ -42,6 +42,7 @@ app: FastAPI = FastAPI(
     openapi_url=openapi_url,
     lifespan=plugin_lifespan,
 )
+
 app.mount("/site-assets", StaticFiles(directory="public"), name="site_assets")
 
 

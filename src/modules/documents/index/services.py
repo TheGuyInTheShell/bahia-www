@@ -10,7 +10,10 @@ frescos antes de estar indexados.
 import hashlib
 from dataclasses import dataclass
 
-from ...ai.embedding.services import LocalEmbeddingProvider
+from core.config.settings import settings
+from core.lib.decorators.services import Services
+from ...ai.configuration import AIConfigurationService
+from ...ai.embedding.services import configured_embedding_provider
 from ...ai.providers.contracts import EmbeddingInput
 from ..constants import INDEX_READY, INDEX_STALE
 from ..git.services import GitService
@@ -32,12 +35,16 @@ class IndexOutcome:
         return self.status == INDEX_READY
 
 
+@Services(AIConfigurationService)
 class IndexService:
     """Mantiene el índice de embeddings de un documento al día."""
 
+    AIConfigurationService: AIConfigurationService
+
     def __init__(self, git: GitService, provider=None):
         self._git = git
-        self._provider = provider or LocalEmbeddingProvider()
+        self._custom_provider = provider is not None
+        self._provider = provider or configured_embedding_provider()
 
     @property
     def provider(self):
@@ -52,25 +59,36 @@ class IndexService:
         """
         from ...ai.errors import AIError
 
-        chunks = self._provider.chunk(content, document.content_hash)
+        provider = self._provider
+        if not self._custom_provider and settings.OPENROUTER_API_KEY:
+            configuration, error = await self.AIConfigurationService.get_openrouter_settings()
+            if error or configuration is None:
+                return IndexOutcome(
+                    document_id=document.id,
+                    status=INDEX_STALE,
+                    reason_codes=[getattr(error, "code", "AI_CONFIGURATION_INVALID")],
+                )
+            provider = configured_embedding_provider(configuration)
+
+        chunks = provider.chunk(content, document.content_hash)
         texts = [text for _chunk_id, text in chunks]
 
         try:
-            vectors = await self._provider.embed(
+            vectors = await provider.embed(
                 EmbeddingInput(
                     texts=tuple(texts),
                     content_hash=document.content_hash,
-                    model_version=self._provider.model_version,
+                    model_version=provider.model_version,
                 )
             )
-            self._provider.validate(vectors, len(texts))
+            provider.validate(vectors, len(texts))
         except AIError as exc:
             return IndexOutcome(
                 document_id=document.id,
                 status=INDEX_STALE,
                 chunks=0,
-                model_id=self._provider.model_id,
-                model_version=self._provider.model_version,
+                model_id=provider.model_id,
+                model_version=provider.model_version,
                 reason_codes=[exc.code],
             )
         except Exception:  # noqa: BLE001 — el fallo no revierte el commit
@@ -78,8 +96,8 @@ class IndexService:
                 document_id=document.id,
                 status=INDEX_STALE,
                 chunks=0,
-                model_id=self._provider.model_id,
-                model_version=self._provider.model_version,
+                model_id=provider.model_id,
+                model_version=provider.model_version,
                 reason_codes=["INDEX_FAILED"],
             )
 
@@ -87,8 +105,8 @@ class IndexService:
             document_id=document.id,
             status=INDEX_READY,
             chunks=len(vectors),
-            model_id=self._provider.model_id,
-            model_version=self._provider.model_version,
+            model_id=provider.model_id,
+            model_version=provider.model_version,
         )
 
     def content_hash(self, content: str) -> str:

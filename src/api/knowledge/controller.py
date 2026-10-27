@@ -8,25 +8,81 @@ referencias y procedencia.
 from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core.config.settings import settings
 from core.database import get_async_db
-from core.lib.decorators import Get
+from core.lib.decorators import Get, Post, Put
 from core.lib.decorators.services import Services
 from core.lib.register import Controller
+from core.security.guards import guard
 from core.security.shield import Shield
 
 from src.api.utils.auth import correlation_id, current_user_id
 from src.api.utils.errors import api_error
+from src.api.knowledge.types import KnowledgeSearchRequest, KnowledgeSearchResponse
 from src.modules.knowledge.area.services import KnowledgeAreaService
+from src.modules.knowledge.actor.schemas import KnowledgeActorWrite
+from src.modules.knowledge.actor.services import KnowledgeActorService
 from src.modules.knowledge.document.services import KnowledgeDocumentService
+from src.modules.knowledge.search.services import KnowledgeSearchService
+from src.modules.knowledge.search.services import select_single_hit
 from src.modules.users.services import UsersService
 
 
 @Shield.register(context="Knowledge API")
-@Services(UsersService, KnowledgeAreaService, KnowledgeDocumentService)
+@Services(
+    UsersService,
+    KnowledgeAreaService,
+    KnowledgeDocumentService,
+    KnowledgeActorService,
+    KnowledgeSearchService,
+)
 class KnowledgeController(Controller):
     UsersService: UsersService
     KnowledgeAreaService: KnowledgeAreaService
     KnowledgeDocumentService: KnowledgeDocumentService
+    KnowledgeActorService: KnowledgeActorService
+    KnowledgeSearchService: KnowledgeSearchService
+
+    @Get("/actor-profile")
+    @Shield.need(
+        name="knowledge.actor.read",
+        action="read",
+        type="endpoint",
+        description="Lee el perfil global de Actor del usuario autenticado.",
+    )
+    async def get_actor_profile(
+        self,
+        request: Request,
+        db: AsyncSession = Depends(get_async_db),
+    ):
+        user_id = await current_user_id(request, self.UsersService, db)
+        result, error = await self.KnowledgeActorService.get_actor_profile(
+            user_id, db=db
+        )
+        if error:
+            return api_error(error, correlation_id(request))
+        return result
+
+    @Put("/actor-profile")
+    @Shield.need(
+        name="knowledge.actor.write",
+        action="update",
+        type="endpoint",
+        description="Crea o actualiza el perfil global de Actor del usuario autenticado.",
+    )
+    async def upsert_actor_profile(
+        self,
+        request: Request,
+        payload: KnowledgeActorWrite,
+        db: AsyncSession = Depends(get_async_db),
+    ):
+        user_id = await current_user_id(request, self.UsersService, db)
+        result, error = await self.KnowledgeActorService.upsert_actor_profile(
+            user_id, payload, db=db
+        )
+        if error:
+            return api_error(error, correlation_id(request))
+        return result
 
     @Get("/areas")
     @Shield.need(
@@ -85,6 +141,54 @@ class KnowledgeController(Controller):
         if error:
             return api_error(error, correlation_id(request))
         return result
+
+    @Post("/search")
+    @guard.rate_limit(
+        requests=settings.RATE_LIMIT_SEARCH_REQUESTS,
+        window=settings.RATE_LIMIT_SEARCH_WINDOW,
+    )
+    @Shield.need(
+        name="knowledge.documents.read",
+        action="read",
+        type="endpoint",
+        description="Busca en el corpus global de Knowledge y devuelve fuentes trazables.",
+    )
+    async def search(
+        self,
+        request: Request,
+        payload: KnowledgeSearchRequest,
+        db: AsyncSession = Depends(get_async_db),
+    ):
+        await current_user_id(request, self.UsersService, db)
+        if payload.mode == "find":
+            summary, error = await self.KnowledgeSearchService.find(
+                payload.query, area=payload.area, limit=payload.limit
+            )
+            if error:
+                return api_error(error, correlation_id(request))
+            return KnowledgeSearchResponse(
+                scope="global",
+                retrieval="lexical",
+                ambiguous=False,
+                hits=list(summary.sources) if summary else [],
+                summary=summary.synthesis.text if summary else None,
+                citations=list(summary.synthesis.citations) if summary else [],
+            )
+
+        result, error = await self.KnowledgeSearchService.search(
+            payload.query, area=payload.area, limit=payload.limit
+        )
+        if error:
+            return api_error(error, correlation_id(request))
+        ambiguous = False
+        if payload.mode == "search:one":
+            result, ambiguous = select_single_hit(result)
+        return KnowledgeSearchResponse(
+            scope="global",
+            retrieval="lexical",
+            ambiguous=ambiguous,
+            hits=result,
+        )
 
     @Get("/documents/{document_id}")
     @Shield.need(

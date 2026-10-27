@@ -10,7 +10,7 @@ from fastapi import Depends
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_workspaces_db
+from core.database import get_async_db
 from core.lib.decorators.injectable import injectable
 from core.lib.register.repository import Repository
 
@@ -34,7 +34,7 @@ class CommandLogRepository(Repository):
         session_id: int | None = None,
         actor_profile_id: int | None = None,
         operation_id: int | None = None,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> CommandLogRead:
         row = CommandLog(
             workspace_id=workspace_id,
@@ -58,7 +58,7 @@ class CommandLogRepository(Repository):
         self,
         entry_id: int,
         data: dict,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[CommandLogRead]:
         row = await CommandLog.find_one(db, entry_id)
         if row is None:
@@ -79,7 +79,7 @@ class CommandLogRepository(Repository):
         since: datetime | None = None,
         limit: int = 25,
         offset: int = 0,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> list[CommandLogRead]:
         stmt = select(CommandLog).where(CommandLog.is_deleted.is_(False))
         stmt = self._apply_filters(
@@ -104,7 +104,7 @@ class CommandLogRepository(Repository):
         status: str | None = None,
         source: str | None = None,
         since: datetime | None = None,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> int:
         stmt = select(func.count(CommandLog.id)).where(
             CommandLog.is_deleted.is_(False)

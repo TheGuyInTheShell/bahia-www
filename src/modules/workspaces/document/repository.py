@@ -9,7 +9,7 @@ from fastapi import Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_workspaces_db
+from core.database import get_async_db
 from core.lib.decorators.injectable import injectable
 from core.lib.register.repository import Repository
 
@@ -28,7 +28,7 @@ class DocumentRepository(Repository):
         head_commit: str = "",
         content_hash: str = "",
         index_status: str = INDEX_READY,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> DocumentRefRead:
         stmt = select(DocumentRef).where(
             DocumentRef.scope == SCOPE_WORKSPACE,
@@ -59,7 +59,7 @@ class DocumentRepository(Repository):
     async def get_document_ref(
         self,
         document_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[DocumentRefRead]:
         row = await DocumentRef.find_one(db, document_id)
         if row is None:
@@ -71,7 +71,7 @@ class DocumentRepository(Repository):
         self,
         workspace_id: int,
         path: str,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[DocumentRefRead]:
         stmt = select(DocumentRef).where(
             DocumentRef.scope == SCOPE_WORKSPACE,
@@ -88,7 +88,7 @@ class DocumentRepository(Repository):
     async def list_documents(
         self,
         workspace_id: int,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> list[DocumentRefRead]:
         stmt = select(DocumentRef).where(
             DocumentRef.scope == SCOPE_WORKSPACE,
@@ -103,7 +103,7 @@ class DocumentRepository(Repository):
         self,
         document_id: int,
         index_status: str,
-        db: AsyncSession = Depends(get_async_workspaces_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[DocumentRefRead]:
         row = await DocumentRef.find_one(db, document_id)
         if row is None:

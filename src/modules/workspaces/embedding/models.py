@@ -9,12 +9,12 @@ el índice en estado ``stale``.
 from sqlalchemy import Integer, JSON, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from core.database import WorkspacesBasicBaseAsync
+from core.database import BasicBaseAsync
 
 from .constants import EMBEDDING_READY
 
 
-class Embedding(WorkspacesBasicBaseAsync):
+class Embedding(BasicBaseAsync):
     """Vector de un fragmento indexado de un documento del Workspace."""
 
     __tablename__ = "embeddings"

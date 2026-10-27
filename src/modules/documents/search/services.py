@@ -137,19 +137,30 @@ class DocumentService:
         query: str,
         prefix: str = "",
         limit: int = 10,
+        prefixes: Sequence[str] | None = None,
     ) -> list[SearchHit]:
         """Búsqueda léxica sobre el corpus.
 
         Es el respaldo cuando el modelo de embeddings no está disponible.
         Los resultados conservan su procedencia y nunca se presentan como
-        semánticos.
+        semánticos. ``prefixes`` permite buscar en varias carpetas de área
+        a la vez; ``prefix`` se conserva para los llamadores existentes.
         """
         terms = [term for term in (query or "").lower().split() if term]
         if not terms:
             return []
 
+        roots = tuple(prefixes) if prefixes is not None else (prefix,)
+        paths: list[str] = []
+        seen: set[str] = set()
+        for root in roots or ("",):
+            for path in self._git.list_documents(root):
+                if path not in seen:
+                    seen.add(path)
+                    paths.append(path)
+
         hits: list[SearchHit] = []
-        for path in self._git.list_documents(prefix):
+        for path in paths:
             try:
                 content = self._git.read(path)
             except DocumentNotFoundError:

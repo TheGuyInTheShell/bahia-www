@@ -10,13 +10,13 @@ from datetime import datetime
 from sqlalchemy import DateTime, Index, Integer, JSON, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from core.database import WorkspacesBasicBaseAsync
+from core.database import BasicBaseAsync
 from core.utils.clock import utcnow
 
 from .constants import MEMBERSHIP_ACTIVE
 
 
-class WorkspaceMembership(WorkspacesBasicBaseAsync):
+class WorkspaceMembership(BasicBaseAsync):
     """Participación de un User en un Workspace con sus capacidades."""
 
     __tablename__ = "workspace_memberships"

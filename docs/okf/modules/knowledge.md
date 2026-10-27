@@ -1,11 +1,11 @@
 ---
 type: Application Module
 title: Knowledge
-description: Áreas de conocimiento, corpus global, procedencia entre documentos y promoción desde el workspace.
+description: Perfil global del Actor, áreas de conocimiento, corpus global, procedencia entre documentos y promoción desde el workspace.
 resource: src/modules/knowledge/
 tags: [module, knowledge, promotion, provenance]
 status: stable
-generated: { by: cline/cline, at: 2026-10-21T00:00:00Z }
+generated: { by: opencode/deepseek-v4.1-flash, at: 2026-10-26T00:00:00Z }
 sources:
   - id: knowledge-module
     resource: src/modules/knowledge/
@@ -15,15 +15,17 @@ sources:
 
 # Knowledge
 
-Base de Knowledge: catálogo de áreas, referencias del corpus global,
-relaciones de procedencia y el índice global. Es un almacén independiente con
-credenciales y sesión propias.
+Base de Knowledge: perfil global del Actor, catálogo de áreas, referencias del
+corpus global, relaciones de procedencia y el índice global. Knowledge es un
+límite conceptual y lógico; actualmente comparte la base, la sesión y la cadena
+de migraciones unificadas con Workspaces e identidad.
 
 ## Conceptos
 
 | Submódulo | Concepto | Qué resuelve |
 |---|---|---|
 | `area` | `KnowledgeArea` | Área semántica con su `index.md`, que define el alcance. Solo la administración del backend crea o edita áreas. |
+| `actor` | `KnowledgeActorProfile` | Contexto global del User para futuras interacciones con Knowledge; no es un Actor contextual ni una capacidad. |
 | `document` | `KnowledgeDocumentRef` | Referencia a un documento Markdown del corpus global. |
 | `relation` | `KnowledgeRelation` | Procedencia y derivación entre documentos. Referencia el historial de Git, no lo sustituye. |
 | `embedding` | `KnowledgeEmbedding` | Vector de un fragmento indexado del corpus global. |
@@ -31,13 +33,15 @@ credenciales y sesión propias.
 
 ## Áreas
 
-Cada área tiene un `index.md` con frontmatter OKF que declara su alcance: el
-backend compara la propuesta con esa descripción y rechaza la promoción si no
-hay correlación. La categoría `shared` es transversal y no es un respaldo
-genérico.
+Cada carpeta `{categoría}/{área}` tiene un `index.md` con frontmatter OKF que
+declara su alcance: el backend compara la propuesta con esa descripción y
+rechaza la promoción si no hay correlación. El área `shared` es transversal y
+no es un respaldo genérico.
 
-Las categorías del corpus global son `reports`, `jobs`, `artifacts` y
-`decisions`.
+Las categorías del corpus global y de cada Workspace son `definitions`,
+`workflows`, `jobs`, `reports`, `decisions` y `artifacts`. `definitions`
+explica qué es un concepto o tecnología; `workflows` explica cómo se aplica en
+la empresa. Los jobs viven en `jobs/{área}/{título-del-job}/index.md`.
 
 ## Promoción
 
@@ -66,7 +70,9 @@ Dos reglas de configuración, ambas desactivadas por defecto:
 ## API
 
 `/api/v1/knowledge` expone el catálogo de áreas, sus índices y las
-referencias del corpus global con su procedencia.
+referencias del corpus global con su procedencia. `GET` y `PUT
+/api/v1/knowledge/actor-profile` leen y guardan el perfil global asociado al
+User autenticado; el cliente no elige el `user_id`.
 
 ## Persistencia
 
@@ -76,3 +82,4 @@ referencias del corpus global con su procedencia.
 | `knowledge_document_refs` | `KnowledgeDocumentRef` |
 | `knowledge_relations` | `KnowledgeRelation` |
 | `knowledge_embeddings` | `KnowledgeEmbedding` |
+| `knowledge_actor_profiles` | `KnowledgeActorProfile` |

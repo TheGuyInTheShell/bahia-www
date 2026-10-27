@@ -9,7 +9,7 @@ from fastapi import Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from core.database import get_async_knowledge_db
+from core.database import get_async_db
 from core.lib.decorators.injectable import injectable
 from core.lib.register.repository import Repository
 
@@ -26,7 +26,7 @@ class KnowledgeAreaRepository(Repository):
         title: str,
         description: str,
         index_path: str,
-        db: AsyncSession = Depends(get_async_knowledge_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> KnowledgeAreaRead:
         row = KnowledgeArea(
             slug=slug,
@@ -41,7 +41,7 @@ class KnowledgeAreaRepository(Repository):
     async def get_area(
         self,
         area_id: int,
-        db: AsyncSession = Depends(get_async_knowledge_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[KnowledgeAreaRead]:
         row = await KnowledgeArea.find_one(db, area_id)
         if row is None:
@@ -52,7 +52,7 @@ class KnowledgeAreaRepository(Repository):
     async def get_area_by_slug(
         self,
         slug: str,
-        db: AsyncSession = Depends(get_async_knowledge_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[KnowledgeAreaRead]:
         stmt = select(KnowledgeArea).where(
             KnowledgeArea.slug == slug, KnowledgeArea.is_deleted.is_(False)
@@ -65,7 +65,7 @@ class KnowledgeAreaRepository(Repository):
     @injectable
     async def list_areas(
         self,
-        db: AsyncSession = Depends(get_async_knowledge_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> list[KnowledgeAreaRead]:
         stmt = select(KnowledgeArea).where(KnowledgeArea.is_deleted.is_(False))
         rows = (await db.execute(stmt.order_by(KnowledgeArea.slug))).scalars().all()
@@ -76,7 +76,7 @@ class KnowledgeAreaRepository(Repository):
         self,
         area_id: int,
         data: dict,
-        db: AsyncSession = Depends(get_async_knowledge_db),
+        db: AsyncSession = Depends(get_async_db),
     ) -> Optional[KnowledgeAreaRead]:
         row = await KnowledgeArea.find_one(db, area_id)
         if row is None:

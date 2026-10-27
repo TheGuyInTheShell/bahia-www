@@ -1,0 +1,191 @@
+from unittest.mock import AsyncMock
+
+import pytest
+
+
+def test_options_page_route_is_registered(client):
+    response = client.get("/options")
+
+    assert response.status_code != 404
+
+
+@pytest.fixture
+def allow_options_page():
+    from core.security.shield.provider import ResolverProvider
+    from core.security.shield.shield import Shield
+
+    class AllowAll(ResolverProvider):
+        def resolve(self, *args, **kwargs):
+            return True
+
+    original = Shield._resolvers.get("Options administration")
+    Shield._resolvers["Options administration"] = AllowAll()
+    yield
+    if original:
+        Shield._resolvers["Options administration"] = original
+    else:
+        Shield._resolvers.pop("Options administration", None)
+
+
+def test_options_page_renders_both_model_selectors(client, allow_options_page):
+    response = client.get("/options")
+
+    assert response.status_code == 200
+    assert 'id="classifier-model"' in response.text
+    assert 'id="embedding-model"' in response.text
+    assert 'id="decision-models"' in response.text
+    assert "/app-static/ts/index.js" in response.text
+    assert "/app-static/ts/pages/options.js" in response.text
+    assert '<meta name="csrf-token" content="' in response.text
+
+
+def test_openrouter_api_routes_are_registered_and_do_not_allow_anonymous_reads(client):
+    for path in (
+        "/api/v1/options/ai/openrouter",
+        "/api/v1/options/ai/models?capability=classifier",
+    ):
+        response = client.get(path)
+        assert response.status_code in {401, 403}
+
+
+@pytest.fixture
+def allow_options_api():
+    from core.security.shield.provider import ResolverProvider
+    from core.security.shield.shield import Shield
+
+    class AllowAll(ResolverProvider):
+        def resolve(self, *args, **kwargs):
+            return True
+
+    original = Shield._resolvers.get("Options API")
+    Shield._resolvers["Options API"] = AllowAll()
+    yield
+    if original:
+        Shield._resolvers["Options API"] = original
+    else:
+        Shield._resolvers.pop("Options API", None)
+
+
+def test_openrouter_settings_api_returns_only_public_configuration(
+    client, allow_options_api, monkeypatch
+):
+    from core.lib.register.container import resolve
+    from src.modules.ai.configuration import AIConfigurationService
+    from src.modules.ai.configuration import OpenRouterSettings
+
+    settings = OpenRouterSettings(classifier_model="vendor/chat-model")
+    service = resolve(AIConfigurationService)
+    monkeypatch.setattr(
+        service,
+        "get_openrouter_settings",
+        AsyncMock(return_value=(settings, None)),
+    )
+    response = client.get("/api/v1/options/ai/openrouter")
+
+    assert response.status_code == 200
+    assert response.json()["base_url"] == "https://openrouter.ai/api/v1"
+    assert response.json()["classifier_model"] == "vendor/chat-model"
+    assert "OPENROUTER_API_KEY" not in response.text
+
+
+def test_openrouter_settings_api_passes_only_the_typed_update_fields(
+    client, allow_options_api, monkeypatch
+):
+    from core.lib.register.container import resolve
+    from src.modules.ai.configuration import AIConfigurationService
+    from src.modules.ai.configuration import OpenRouterSettings
+
+    settings = OpenRouterSettings(embedding_dimensions=768)
+    service = resolve(AIConfigurationService)
+    update = AsyncMock(return_value=(settings, None))
+    monkeypatch.setattr(service, "update_openrouter_settings", update)
+    csrf_token = client.app.state.csrf.generate_token()
+    client.cookies.set("csrf_token", csrf_token)
+    response = client.put(
+        "/api/v1/options/ai/openrouter",
+        json={"embedding_dimensions": 768},
+        headers={"X-CSRF-Token": csrf_token},
+    )
+
+    assert response.status_code == 200
+    update.assert_awaited_once_with({"embedding_dimensions": 768})
+
+
+def test_openrouter_update_accepts_a_valid_openrouter_api_root(client, allow_options_api, monkeypatch):
+    from core.lib.register.container import resolve
+    from src.modules.ai.configuration import AIConfigurationService, OpenRouterSettings
+
+    service = resolve(AIConfigurationService)
+    monkeypatch.setattr(
+        service,
+        "update_openrouter_settings",
+        AsyncMock(return_value=(OpenRouterSettings(), None)),
+    )
+    csrf_token = client.app.state.csrf.generate_token()
+    client.cookies.set("csrf_token", csrf_token)
+
+    response = client.put(
+        "/api/v1/options/ai/openrouter",
+        json={
+            "base_url": "https://openrouter.ai/api/v1",
+            "classifier_model": None,
+            "embedding_model": "baai/bge-m3",
+            "embedding_version": "1",
+            "embedding_dimensions": 1024,
+        },
+        headers={"X-CSRF-Token": csrf_token},
+    )
+
+    assert response.status_code == 200, response.text
+
+
+def test_openrouter_update_requires_a_csrf_header(client, allow_options_api, monkeypatch):
+    from core.lib.register.container import resolve
+    from src.modules.ai.configuration import AIConfigurationService, OpenRouterSettings
+
+    service = resolve(AIConfigurationService)
+    update = AsyncMock(return_value=(OpenRouterSettings(), None))
+    monkeypatch.setattr(service, "update_openrouter_settings", update)
+
+    response = client.put(
+        "/api/v1/options/ai/openrouter",
+        json={"embedding_dimensions": 1024},
+    )
+
+    assert response.status_code == 403
+    update.assert_not_awaited()
+
+
+def test_model_catalog_api_returns_typed_capability_metadata(
+    client, allow_options_api, monkeypatch
+):
+    from core.lib.register.container import resolve
+    from src.modules.ai.configuration import AIConfigurationService
+    from src.modules.ai.catalog import CatalogModel, ModelCatalogResult
+
+    catalog = ModelCatalogResult(
+        data=[
+            CatalogModel(
+                id="typesafe/jev-1.13",
+                name="TypeSafe: Jev 1.13",
+                provider="TypeSafe",
+                input_modalities=["text", "image"],
+                output_modalities=["decisions"],
+                supported_parameters=[],
+                compatible=False,
+            )
+        ]
+    )
+    service = resolve(AIConfigurationService)
+    monkeypatch.setattr(
+        service,
+        "list_models",
+        AsyncMock(return_value=(catalog, None)),
+    )
+    response = client.get(
+        "/api/v1/options/ai/models?capability=jev-decision&q=jev"
+    )
+
+    assert response.status_code == 200
+    assert response.json()["data"][0]["output_modalities"] == ["decisions"]
+    assert response.json()["data"][0]["compatible"] is False
