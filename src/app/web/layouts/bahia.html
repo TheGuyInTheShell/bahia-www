@@ -1,9 +1,10 @@
 {% set nav_items = [
-  ('/bahia', 'layout-dashboard', t('bahia.nav.overview', 'Resumen', area='layout'), 'bahia.panel.overview'),
-  ('/bahia/workspaces', 'layers', t('bahia.nav.workspaces', 'Workspaces', area='layout'), 'bahia.panel.workspaces'),
-  ('/bahia/commands', 'terminal', t('bahia.nav.commands', 'Comandos', area='layout'), 'bahia.panel.commands'),
-  ('/bahia/users', 'users', t('bahia.nav.users', 'Usuarios', area='layout'), 'bahia.panel.users'),
-  ('/bahia/files', 'folder-tree', t('bahia.nav.files', 'Archivos', area='layout'), 'bahia.panel.files'),
+  ('/bahia', 'layout-dashboard', t('bahia.nav.overview', 'Resumen', area='layout'), 'bahia.overview'),
+  ('/bahia/workspaces', 'layers', t('bahia.nav.workspaces', 'Workspaces', area='layout'), 'bahia.workspaces'),
+  ('/bahia/commands', 'terminal', t('bahia.nav.commands', 'Comandos', area='layout'), 'bahia.commands'),
+  ('/bahia/users', 'users', t('bahia.nav.users', 'Usuarios', area='layout'), 'bahia.users'),
+  ('/bahia/files', 'folder-tree', t('bahia.nav.files', 'Archivos', area='layout'), 'bahia.files'),
+  ('/bahia/areas', 'folder-plus', t('bahia.nav.areas', 'Áreas', area='layout'), 'bahia.areas'),
 ] %}
 <!doctype html>
 <html lang="{{ current_language | default('es') }}" {{ _injectable.html.attrs }}>

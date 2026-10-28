@@ -125,7 +125,7 @@ class KnowledgeController(Controller):
 
     @Post("/areas")
     @Shield.need(
-        name="knowledge.areas.write",
+        name="knowledge.areas.create",
         action="create",
         type="endpoint",
         description="Crea un área de conocimiento con su carpeta e índice.",
@@ -168,7 +168,7 @@ class KnowledgeController(Controller):
 
     @Put("/areas/{area_id}")
     @Shield.need(
-        name="knowledge.areas.write",
+        name="knowledge.areas.update",
         action="update",
         type="endpoint",
         description="Actualiza el título, descripción e índice de un área.",

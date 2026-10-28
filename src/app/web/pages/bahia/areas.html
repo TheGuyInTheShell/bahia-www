@@ -64,9 +64,13 @@
         {{ t('bahia.section.new_area', 'Nueva área', area='page') }}
       </h2>
       <form method="post" action="/bahia/areas" class="flex flex-col gap-3">
+        <label class="label cursor-pointer justify-start gap-2 py-0">
+          <input id="area-all-categories" type="checkbox" name="all_categories" value="1" class="checkbox checkbox-sm" checked>
+          <span class="label-text text-xs">{{ t('bahia.field.all_categories', 'En todas las categorías', area='page') }}</span>
+        </label>
         <label class="form-control">
           <span class="label-text text-xs mb-1">{{ t('bahia.field.category', 'Categoría', area='page') }}</span>
-          <select name="category" class="select select-bordered select-sm" required>
+          <select id="area-category" name="category" class="select select-bordered select-sm" required>
             {% for category in ['definitions', 'workflows', 'jobs', 'reports', 'decisions', 'artifacts'] %}
             <option value="{{ category }}" {% if form and form.category == category %}selected{% endif %}>{{ category }}</option>
             {% endfor %}

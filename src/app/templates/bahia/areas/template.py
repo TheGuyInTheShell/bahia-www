@@ -17,6 +17,7 @@ from core.security.shield import Shield
 from core.services.ui.enqueue_css import CssSite, Style, enqueue_css
 from core.services.ui.enqueue_js import Script, Site, enqueue_js
 
+from src.modules.documents.constants import CATEGORY_TYPES
 from src.modules.knowledge.area.schemas import KnowledgeAreaWrite
 from src.modules.knowledge.area.services import KnowledgeAreaService
 
@@ -47,6 +48,16 @@ class BahiaAreasTemplate(Template):
         js_tag=str(Script(src="/app-static/ts/icons.js", type="module", defer=True)),
         position=Site.HEAD,
     )
+    @enqueue_js(
+        js_tag=str(
+            Script(
+                src="/app-static/ts/pages/bahia-areas.js",
+                type="module",
+                defer=True,
+            )
+        ),
+        position=Site.BODY_AFTER,
+    )
     async def index(
         self,
         request: Request,
@@ -56,7 +67,7 @@ class BahiaAreasTemplate(Template):
 
     @Post("/", response_class=HTMLResponse)
     @Shield.need(
-        name="bahia.areas",
+        name="bahia.areas.create",
         action="write",
         type="template",
         description="Crea un área con su carpeta e index.md.",
@@ -67,12 +78,57 @@ class BahiaAreasTemplate(Template):
         db: AsyncSession = Depends(get_async_db),
     ) -> HTMLResponse:
         form = await request.form()
+        all_categories = str(form.get("all_categories", "")) == "1"
         payload = KnowledgeAreaWrite(
-            category=str(form.get("category", "")).strip(),
+            category=str(form.get("category", "")).strip()
+            or next(iter(CATEGORY_TYPES)),
             slug=str(form.get("slug", "")).strip().lower(),
             title=str(form.get("title", "")).strip(),
             description=str(form.get("description", "")).strip(),
         )
+        if all_categories:
+            result, error = (
+                await self.KnowledgeAreaService.create_area_in_all_categories(
+                    payload, user_id=0, db=db
+                )
+            )
+            if error:
+                return await self._render(
+                    request,
+                    db,
+                    status_code=409,
+                    error_message=error.message,
+                    form=payload,
+                )
+            message_parts = []
+            if result.created:
+                message_parts.append(
+                    "Áreas creadas: "
+                    + ", ".join(area.category for area in result.created)
+                )
+            if result.skipped:
+                message_parts.append("Ya existían: " + ", ".join(result.skipped))
+            if not result.created and not result.skipped and not result.failed:
+                message_parts.append("No se creó ninguna área.")
+            error_message = ""
+            if result.failed:
+                error_message = "No se pudieron crear: " + "; ".join(
+                    f"{category} ({message})"
+                    for category, message in result.failed.items()
+                )
+            if not result.created and not error_message:
+                message_parts = ["El área ya existía en todas las categorías."]
+            return await self._render(
+                request,
+                db,
+                status_code=201
+                if result.created
+                else (409 if error_message else 200),
+                message=" · ".join(message_parts),
+                error_message=error_message,
+                form=None if result.created else payload,
+            )
+
         area, error = await self.KnowledgeAreaService.create_area(
             payload, user_id=0, db=db
         )
@@ -93,7 +149,7 @@ class BahiaAreasTemplate(Template):
 
     @Post("/{area_id}", response_class=HTMLResponse)
     @Shield.need(
-        name="bahia.areas",
+        name="bahia.areas.update",
         action="update",
         type="template",
         description="Actualiza el título, la descripción y el index.md de un área.",

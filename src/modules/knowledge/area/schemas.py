@@ -22,3 +22,9 @@ class KnowledgeAreaRead(BaseModel):
     status: str
     created_at: datetime | None = None
     updated_at: datetime | None = None
+
+
+class KnowledgeAreaBulkResult(BaseModel):
+    created: list[KnowledgeAreaRead] = Field(default_factory=list)
+    skipped: list[str] = Field(default_factory=list)
+    failed: dict[str, str] = Field(default_factory=dict)

@@ -105,3 +105,62 @@ def test_the_page_has_no_delete_action(client, admin_session, monkeypatch):
     body = client.get("/bahia/areas").text
 
     assert "delete" not in body.lower()
+
+
+def test_the_sidebar_links_to_areas(client, admin_session, monkeypatch):
+    _stub_service(monkeypatch, (None, None))
+
+    body = client.get("/bahia/areas").text
+
+    assert 'href="/bahia/areas"' in body
+    assert 'class="menu-active"' in body
+    assert 'id="area-all-categories"' in body
+    assert 'name="all_categories"' in body
+    assert 'src="/app-static/ts/pages/bahia-areas.js"' in body
+
+
+def test_creating_in_all_categories_skips_the_ones_that_already_exist(
+    client, admin_session, monkeypatch
+):
+    from src.modules.knowledge.area.exceptions import AreaAlreadyExistsError
+    from src.modules.knowledge.area.schemas import KnowledgeAreaRead
+    from src.modules.knowledge.area.services import KnowledgeAreaService
+
+    async def create_area(self, payload, user_id=0, db=None):
+        if payload.category == "reports":
+            return None, AreaAlreadyExistsError()
+        return (
+            KnowledgeAreaRead(
+                id=1,
+                category=payload.category,
+                slug=payload.slug,
+                title=payload.title,
+                description=payload.description,
+                index_path=f"{payload.category}/{payload.slug}/index.md",
+                status="active",
+            ),
+            None,
+        )
+
+    async def list_areas(self, category=None, db=None):
+        return [], None
+
+    monkeypatch.setattr(KnowledgeAreaService, "create_area", create_area)
+    monkeypatch.setattr(KnowledgeAreaService, "list_areas", list_areas)
+
+    response = client.post(
+        "/bahia/areas",
+        data={
+            "all_categories": "1",
+            "category": "definitions",
+            "slug": "sistemas",
+            "title": "Sistemas",
+            "description": "Conceptos y manuales técnicos de sistemas.",
+        },
+    )
+
+    assert response.status_code == 201
+    assert "Áreas creadas" in response.text
+    assert "definitions" in response.text
+    assert "artifacts" in response.text
+    assert "Ya existían: reports" in response.text

@@ -25,7 +25,7 @@ from ..exceptions import ValidationFailedError
 from .exceptions import AreaAlreadyExistsError, AreaNotFoundError
 from .folders import KnowledgeAreaFolderService
 from .repository import KnowledgeAreaRepository
-from .schemas import KnowledgeAreaRead, KnowledgeAreaWrite
+from .schemas import KnowledgeAreaBulkResult, KnowledgeAreaRead, KnowledgeAreaWrite
 
 
 @Repositories(KnowledgeAreaRepository)
@@ -37,6 +37,9 @@ class KnowledgeAreaService(Service):
     def _validate(self, category: str, slug: str) -> None:
         if category not in CATEGORY_TYPES:
             raise ValidationFailedError(f"Unknown knowledge category: {category}")
+        self._validate_slug(slug)
+
+    def _validate_slug(self, slug: str) -> None:
         if slug == KNOWLEDGE_SHARED_AREA:
             raise ValidationFailedError("The shared area is provisioned automatically.")
         if not is_valid_area_slug(slug):
@@ -119,6 +122,33 @@ class KnowledgeAreaService(Service):
             db=db,
         )
         return area, None
+
+    @injectable
+    @handle_service_errors
+    async def create_area_in_all_categories(
+        self,
+        payload: KnowledgeAreaWrite,
+        user_id: int = 0,
+        db: AsyncSession = Depends(get_async_db),
+    ) -> ServiceResult[KnowledgeAreaBulkResult]:
+        """Crea el área en todas las categorías, omitiendo las que ya la tienen."""
+        slug = payload.slug.strip().lower()
+        self._validate_slug(slug)
+
+        result = KnowledgeAreaBulkResult()
+        for category in CATEGORY_TYPES:
+            area, error = await self.create_area(
+                payload.model_copy(update={"category": category, "slug": slug}),
+                user_id=user_id,
+                db=db,
+            )
+            if area is not None:
+                result.created.append(area)
+            elif isinstance(error, AreaAlreadyExistsError):
+                result.skipped.append(category)
+            else:
+                result.failed[category] = error.message if error else "unknown"
+        return result, None
 
     @injectable
     @handle_service_errors

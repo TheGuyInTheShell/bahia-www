@@ -126,3 +126,74 @@ class TestAreaCreation:
 
         assert error is not None
         assert error.code == "VALIDATION_FAILED"
+
+
+class BulkAreaRepository(FakeAreaRepository):
+    def __init__(self, existing_categories=()):
+        super().__init__()
+        self.existing_categories = set(existing_categories)
+        self.created_categories = []
+
+    async def get_area_by_slug(self, category, slug, db=None):
+        return object() if category in self.existing_categories else None
+
+    async def create_area(self, category, slug, title, description, index_path, db=None):
+        self.created_categories.append(category)
+        return KnowledgeAreaRead(
+            id=1,
+            category=category,
+            slug=slug,
+            title=title,
+            description=description,
+            index_path=index_path,
+            status="active",
+        )
+
+
+class TestAreaBulkCreation:
+    @pytest.mark.asyncio
+    async def test_creating_in_all_categories_skips_the_ones_that_already_exist(self):
+        repository = BulkAreaRepository(existing_categories={"jobs"})
+        service = build_service(repository)
+
+        result, error = await service.create_area_in_all_categories(
+            KnowledgeAreaWrite(
+                category="definitions",
+                slug="sistemas",
+                title="Sistemas",
+                description="Conceptos de sistemas.",
+            ),
+            user_id=7,
+            db=AsyncMock(),
+        )
+
+        assert error is None
+        assert repository.created_categories == [
+            "definitions",
+            "workflows",
+            "reports",
+            "decisions",
+            "artifacts",
+        ]
+        assert result.skipped == ["jobs"]
+        assert result.failed == {}
+
+    @pytest.mark.asyncio
+    async def test_an_invalid_slug_is_rejected_before_writing_any_category(self):
+        repository = BulkAreaRepository()
+        service = build_service(repository)
+
+        _result, error = await service.create_area_in_all_categories(
+            KnowledgeAreaWrite(
+                category="definitions",
+                slug="shared",
+                title="Compartido",
+                description="",
+            ),
+            user_id=7,
+            db=AsyncMock(),
+        )
+
+        assert error is not None
+        assert error.code == "VALIDATION_FAILED"
+        assert repository.created_categories == []
