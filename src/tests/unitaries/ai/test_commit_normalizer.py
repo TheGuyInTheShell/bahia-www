@@ -44,6 +44,37 @@ async def test_normalizer_returns_the_document_from_the_structured_answer():
 
 
 @pytest.mark.asyncio
+async def test_initial_prompt_only_offers_the_types_the_destination_accepts():
+    captured = {}
+
+    async def handler(request):
+        captured["messages"] = json.loads(request.content)["messages"]
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": document()}}]},
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = CommitNormalizerProvider(
+        base_url="https://openrouter.ai/api/v1",
+        api_key="test-key",
+        model="vendor/normalizer",
+        client=client,
+    )
+
+    await provider.normalize(
+        "texto del chat",
+        allowed_types=("definition", "workflow", "report", "decision", "artifact"),
+    )
+
+    system = captured["messages"][0]["content"]
+    assert "definition, workflow, report, decision, artifact" in system
+    for rejected in ("note", "guide", "recipe", "job"):
+        assert rejected not in system
+    await client.aclose()
+
+
+@pytest.mark.asyncio
 async def test_repair_prompt_carries_the_original_document_and_the_issues():
     previous = "type: note\ntitle: Prueba\ndescription: Documento de prueba."
     captured = {}

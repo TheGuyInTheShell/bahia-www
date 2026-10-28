@@ -37,8 +37,8 @@ NORMALIZER_SYSTEM_PROMPT = (
     "You may only fix structure: place the YAML frontmatter inside the two "
     "`---` delimiter lines, keep exactly one `type`, `title` and "
     "`description` field, and use the body Markdown already present. "
-    "`type` must be one of: definition, workflow, job, report, decision, "
-    "artifact, note, guide, recipe. Derive `title` and `description` from the "
+    "{type_rule} "
+    "Derive `title` and `description` from the "
     "existing content when they are missing; do not invent a new subject. "
     "Never wrap the document in code fences, never add commentary, and never "
     "claim the document was saved."
@@ -148,8 +148,16 @@ class CommitNormalizerProvider:
         La corrección encadena el documento anterior y los motivos exactos,
         así el modelo corrige lo que falló y no reescribe el contenido.
         """
+        type_rule = (
+            f"`type` must be one of: {', '.join(allowed_types)}."
+            if allowed_types
+            else "`type` must be a supported OKF type."
+        )
         messages = [
-            {"role": "system", "content": NORMALIZER_SYSTEM_PROMPT},
+            {
+                "role": "system",
+                "content": NORMALIZER_SYSTEM_PROMPT.format(type_rule=type_rule),
+            },
             {"role": "user", "content": content},
         ]
         if previous and issues:
