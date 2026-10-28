@@ -13,7 +13,10 @@ from src.modules.documents.areas import area_index_content
 from src.modules.documents.git.locator import RepositoryLocator
 from src.modules.documents.git.schemas import CommitContext
 from src.modules.documents.git.services import GitService
-from src.modules.knowledge.commit.services import KnowledgeCommitService
+from src.modules.knowledge.commit.services import (
+    PROMOTABLE_TYPES,
+    KnowledgeCommitService,
+)
 
 
 DECISION = """---
@@ -86,6 +89,12 @@ class TestPrepare:
         assert result.content == DECISION
         assert result.normalized is True
         assert result.model == "vendor/normalizer"
+        assert (
+            service.CommitNormalizerService.normalize.await_args.kwargs[
+                "allowed_types"
+            ]
+            == PROMOTABLE_TYPES
+        )
 
     @pytest.mark.asyncio
     async def test_prepare_returns_candidates_and_writes_nothing_without_an_area(

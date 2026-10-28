@@ -244,7 +244,7 @@ class KnowledgeCommitService(Service):
             return None, ValidationFailedError("The document is empty.")
 
         normalization, error = await self.CommitNormalizerService.normalize(
-            content, db=db
+            content, allowed_types=PROMOTABLE_TYPES, db=db
         )
         if error:
             return None, error
@@ -333,6 +333,11 @@ class KnowledgeCommitService(Service):
             ),
             None,
         )
+
+    @handle_service_errors
+    async def list_commit_types(self) -> ServiceResult[tuple[str, ...]]:
+        """Tipos OKF que el commit explícito acepta en Knowledge."""
+        return PROMOTABLE_TYPES, None
 
     @handle_service_errors
     async def commit(

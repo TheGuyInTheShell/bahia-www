@@ -23,6 +23,7 @@ from src.api.knowledge.types import (
     KnowledgeCommitPrepareResponse,
     KnowledgeCommitRequest,
     KnowledgeCommitResponse,
+    KnowledgeCommitTypesResponse,
     KnowledgeSearchRequest,
     KnowledgeSearchResponse,
 )
@@ -208,6 +209,19 @@ class KnowledgeController(Controller):
         if error:
             return api_error(error, correlation_id(request))
         return result
+
+    @Get("/commit/types")
+    @Shield.need(
+        name="knowledge.documents.write",
+        action="write",
+        type="endpoint",
+        description="Lista los tipos OKF que acepta el commit explícito a Knowledge.",
+    )
+    async def list_commit_types(self, request: Request):
+        result, error = await self.KnowledgeCommitService.list_commit_types()
+        if error:
+            return api_error(error, correlation_id(request))
+        return KnowledgeCommitTypesResponse(types=list(result))
 
     @Post("/commit/prepare")
     @guard.rate_limit(

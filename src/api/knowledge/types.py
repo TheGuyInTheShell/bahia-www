@@ -59,6 +59,10 @@ class KnowledgeCommitPrepareResponse(BaseModel):
     message: str = ""
 
 
+class KnowledgeCommitTypesResponse(BaseModel):
+    types: list[str] = Field(default_factory=list)
+
+
 class KnowledgeSearchResponse(BaseModel):
     scope: str = "global"
     retrieval: str = "lexical"
