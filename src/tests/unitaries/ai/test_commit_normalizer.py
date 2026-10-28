@@ -44,6 +44,40 @@ async def test_normalizer_returns_the_document_from_the_structured_answer():
 
 
 @pytest.mark.asyncio
+async def test_repair_prompt_carries_the_original_document_and_the_issues():
+    previous = "type: note\ntitle: Prueba\ndescription: Documento de prueba."
+    captured = {}
+
+    async def handler(request):
+        captured["messages"] = json.loads(request.content)["messages"]
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": document()}}]},
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = CommitNormalizerProvider(
+        base_url="https://openrouter.ai/api/v1",
+        api_key="test-key",
+        model="vendor/normalizer",
+        client=client,
+    )
+
+    await provider.normalize(
+        "texto del chat",
+        previous=previous,
+        issues=[{"code": "okf_frontmatter_missing", "expected": "frontmatter delimited by ---"}],
+    )
+
+    messages = captured["messages"]
+    assert messages[1] == {"role": "user", "content": "texto del chat"}
+    assert messages[2] == {"role": "assistant", "content": previous}
+    assert "okf_frontmatter_missing" in messages[3]["content"]
+    assert "frontmatter delimited by ---" in messages[3]["content"]
+    await client.aclose()
+
+
+@pytest.mark.asyncio
 async def test_normalizer_rejects_a_response_without_a_document():
     async def handler(request):
         return httpx.Response(

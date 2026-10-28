@@ -200,6 +200,96 @@ def test_prepare_normalizes_and_reports_the_destination_without_writing(
     assert knowledge_api_client.git.head_commit() == head
 
 
+def test_prepare_repairs_the_document_before_reporting_it(
+    knowledge_api_client, monkeypatch
+):
+    from unittest.mock import AsyncMock
+
+    from src.modules.ai.normalizer.services import (
+        CommitNormalization,
+        CommitNormalizerService,
+    )
+
+    normalize = AsyncMock(
+        side_effect=[
+            (
+                CommitNormalization(
+                    content="---\ntype: decision\ntitle: Local\n---\n\nCuerpo.",
+                    model="vendor/normalizer",
+                    applied=True,
+                ),
+                None,
+            ),
+            (
+                CommitNormalization(
+                    content=CONTENT, model="vendor/normalizer", applied=True
+                ),
+                None,
+            ),
+        ]
+    )
+    monkeypatch.setattr(CommitNormalizerService, "normalize", normalize)
+    client = knowledge_api_client.client
+    head = knowledge_api_client.git.head_commit()
+
+    response = client.post(
+        "/api/v1/knowledge/commit/prepare",
+        json={"content": "texto sin estructura"},
+        headers=knowledge_api_client.headers,
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["status"] == "ready"
+    assert body["content"] == CONTENT
+    assert normalize.await_count == 2
+    fields = [issue["field"] for issue in normalize.await_args.kwargs["issues"]]
+    assert fields == ["description"]
+    assert knowledge_api_client.git.head_commit() == head
+
+
+def test_prepare_reports_detailed_okf_errors_after_three_attempts(
+    knowledge_api_client, monkeypatch
+):
+    from unittest.mock import AsyncMock
+
+    from src.modules.ai.normalizer.services import (
+        CommitNormalization,
+        CommitNormalizerService,
+    )
+
+    normalize = AsyncMock(
+        return_value=(
+            CommitNormalization(
+                content="# Sin frontmatter\n", model="vendor/normalizer", applied=True
+            ),
+            None,
+        )
+    )
+    monkeypatch.setattr(CommitNormalizerService, "normalize", normalize)
+    client = knowledge_api_client.client
+    head = knowledge_api_client.git.head_commit()
+
+    response = client.post(
+        "/api/v1/knowledge/commit/prepare",
+        json={"content": "texto sin estructura"},
+        headers=knowledge_api_client.headers,
+    )
+
+    assert response.status_code == 422, response.text
+    error = response.json()["error"]
+    assert error["code"] == "VALIDATION_FAILED"
+    assert error["details"]["attempts"] == 3
+    assert error["details"]["validation_errors"] == [
+        {
+            "code": "okf_frontmatter_missing",
+            "expected": "frontmatter delimited by ---",
+        }
+    ]
+    assert normalize.await_count == 3
+    assert knowledge_api_client.git.head_commit() == head
+
+
 def test_prepare_returns_candidates_when_no_area_matches(knowledge_api_client, monkeypatch):
     from unittest.mock import AsyncMock
 

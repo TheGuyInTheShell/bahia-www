@@ -1280,8 +1280,8 @@
     "semantic_hash": ""
   },
   "src/api/knowledge/controller.py": {
-    "mtime": 1793194394.156974,
-    "ast_hash": "49185d488a08776d34a6146a9835cc04",
+    "mtime": 1793197705.284312,
+    "ast_hash": "f4b2dcbf71ad63c231c59f9881e5d8e6",
     "semantic_hash": ""
   },
   "src/api/openapi/controller.py": {
@@ -2085,8 +2085,8 @@
     "semantic_hash": ""
   },
   "src/modules/documents/proposal/validation.py": {
-    "mtime": 1793063391.3565493,
-    "ast_hash": "1071d24c48e343da4c8af6744e8b54c9",
+    "mtime": 1793197471.1689465,
+    "ast_hash": "9f7a4f341a5db3b9a315ed9a8c14d81e",
     "semantic_hash": ""
   },
   "src/modules/documents/search/__init__.py": {
@@ -2220,8 +2220,8 @@
     "semantic_hash": ""
   },
   "src/modules/knowledge/exceptions.py": {
-    "mtime": 1792602789.5887067,
-    "ast_hash": "6bef7aa35602be1d7714dd8002a0a25c",
+    "mtime": 1793197583.7155366,
+    "ast_hash": "00f6d9ed2584eb745f365190f02cf3c5",
     "semantic_hash": ""
   },
   "src/modules/knowledge/promotion/__init__.py": {
@@ -3055,8 +3055,8 @@
     "semantic_hash": ""
   },
   "src/tests/unitaries/documents/test_document_services.py": {
-    "mtime": 1792602789.8378117,
-    "ast_hash": "9efa935af5a09c5c74506aa1b5fa484a",
+    "mtime": 1793197419.5351348,
+    "ast_hash": "d37bf92f1e439d5c0d490fc0a0594235",
     "semantic_hash": ""
   },
   "src/tests/unitaries/documents/test_git_service.py": {
@@ -3375,8 +3375,8 @@
     "semantic_hash": ""
   },
   "docs/okf/modules/ai.md": {
-    "mtime": 1793194827.1485598,
-    "ast_hash": "41dc2855ff34278e2f5ea761ebc5c45d",
+    "mtime": 1793197758.8143132,
+    "ast_hash": "f2a314338727059aec28b391d6f282c0",
     "semantic_hash": ""
   },
   "docs/okf/modules/auth.md": {
@@ -3405,8 +3405,8 @@
     "semantic_hash": ""
   },
   "docs/okf/modules/knowledge.md": {
-    "mtime": 1793194839.3579085,
-    "ast_hash": "20acfa2c1c631f87f9d4db0f6a2dfd17",
+    "mtime": 1793197755.7423522,
+    "ast_hash": "bc3a8bd4763d1674decb2f3e968389bd",
     "semantic_hash": ""
   },
   "docs/okf/modules/media.md": {
@@ -3840,8 +3840,8 @@
     "semantic_hash": ""
   },
   "src/tests/integration/options/test_options_page.py": {
-    "mtime": 1793140402.4150417,
-    "ast_hash": "a274c74e66d3705f0c91728b91e999b3",
+    "mtime": 1793197143.5902557,
+    "ast_hash": "7e8ae127aca259b54fcea38601bc2fd3",
     "semantic_hash": ""
   },
   "src/tests/unitaries/ai/test_catalog.py": {
@@ -4175,13 +4175,13 @@
     "semantic_hash": ""
   },
   "src/modules/knowledge/commit/services.py": {
-    "mtime": 1793194382.5858471,
-    "ast_hash": "4139c0080b2543a6ffbfe5da52087fa2",
+    "mtime": 1793197595.718611,
+    "ast_hash": "666db87768fc7078cbcbfcb4ce430483",
     "semantic_hash": ""
   },
   "src/tests/unitaries/knowledge/test_commit_service.py": {
-    "mtime": 1793194444.8207052,
-    "ast_hash": "13a31a78b709930a71343debdf41f486",
+    "mtime": 1793197524.762656,
+    "ast_hash": "fe338b4b4bb344c9518ded13c69fb8cc",
     "semantic_hash": ""
   },
   "core/migrations/versions/c3f1a9d4e572_commit_index_records.py": {
@@ -4300,8 +4300,8 @@
     "semantic_hash": ""
   },
   "src/tests/integration/knowledge/test_commit_index_flow.py": {
-    "mtime": 1793194790.0929582,
-    "ast_hash": "af06cbbb5d79d11e102ee8692036f354",
+    "mtime": 1793197666.2602901,
+    "ast_hash": "e15c5e50b5ffb5b70f2bc22e80798460",
     "semantic_hash": ""
   },
   "src/tests/unitaries/ai/test_query_operation.py": {
@@ -4340,13 +4340,13 @@
     "semantic_hash": ""
   },
   "src/modules/ai/normalizer/services.py": {
-    "mtime": 1793194359.967286,
-    "ast_hash": "9f2df25c776efabcb6c97c74e72792de",
+    "mtime": 1793197580.3401353,
+    "ast_hash": "adfd3abde90548de0c3df449707336ff",
     "semantic_hash": ""
   },
   "src/tests/unitaries/ai/test_commit_normalizer.py": {
-    "mtime": 1793194403.0145464,
-    "ast_hash": "a8edfcdcf45c4ad85f2e8a6e1746635d",
+    "mtime": 1793197517.7072916,
+    "ast_hash": "b25e9dcfb8c33adf18f0ad76c125dc71",
     "semantic_hash": ""
   }
 }

@@ -54,6 +54,9 @@ AREA_MIN_SCORE = 0.2
 #: Diferencia mínima entre la mejor área y la siguiente.
 AREA_MIN_MARGIN = 0.05
 
+#: Llamadas al modelo en total, incluida la normalización inicial.
+MAX_NORMALIZATION_ATTEMPTS = 3
+
 #: Palabras que no aportan a la comparación de alcance.
 _STOPWORDS = {
     "para",
@@ -215,9 +218,12 @@ class KnowledgeCommitService(Service):
     ) -> ServiceResult[KnowledgeCommitPreparation]:
         """Normaliza el documento y comprueba su destino antes de escribir.
 
-        El modelo configurado reescribe solo la estructura. La categoría y el
-        área se resuelven aquí con las mismas reglas que el commit; si no hay
-        un área clara, se devuelven los candidatos y no se escribe nada.
+        El modelo configurado reescribe solo la estructura. Si su salida no
+        cumple OKF, se le devuelve el documento anterior con los motivos
+        estructurados, hasta ``MAX_NORMALIZATION_ATTEMPTS`` llamadas en
+        total. La categoría y el área se resuelven aquí con las mismas
+        reglas que el commit; si no hay un área clara, se devuelven los
+        candidatos y no se escribe nada.
         """
         if not content.strip():
             return None, ValidationFailedError("The document is empty.")
@@ -228,15 +234,34 @@ class KnowledgeCommitService(Service):
         if error:
             return None, error
 
-        document = normalization.content
         git = self._git_service()
         validator = ValidationService(git)
-        reasons = validator.validate_okf(document)
-        if reasons:
+        attempts = 1
+        issues = validator.validate_okf_detailed(normalization.content)
+
+        while issues and normalization.applied and attempts < MAX_NORMALIZATION_ATTEMPTS:
+            normalization, error = await self.CommitNormalizerService.normalize(
+                content,
+                previous=normalization.content,
+                issues=[issue.as_dict() for issue in issues],
+                db=db,
+            )
+            if error:
+                return None, error
+            attempts += 1
+            issues = validator.validate_okf_detailed(normalization.content)
+
+        if issues:
             return None, ValidationFailedError(
-                "The document does not satisfy OKF: " + ", ".join(reasons)
+                "The document does not satisfy OKF: "
+                + ", ".join(issue.reason for issue in issues),
+                details={
+                    "attempts": attempts,
+                    "validation_errors": [issue.as_dict() for issue in issues],
+                },
             )
 
+        document = normalization.content
         fields = read_frontmatter(document)
         document_type = fields.get("type", "")
         category = _category_for_type(document_type)

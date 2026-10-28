@@ -11,6 +11,7 @@ propuesta puede aplicarse.
 """
 
 import re
+from dataclasses import dataclass
 
 from ..errors import OkfValidationError
 from ..git.services import GitService
@@ -43,6 +44,40 @@ OKF_ALLOWED_TYPES = (
 _FRONTMATTER_PATTERN = re.compile(r"^---\s*\n(.*?)\n---\s*\n", re.DOTALL)
 
 
+@dataclass(frozen=True)
+class OKFValidationIssue:
+    """Motivo de rechazo OKF con el contexto que permite corregirlo.
+
+    ``code`` es estable e independiente del idioma. ``field``, ``expected``
+    y ``actual`` describen qué se esperaba y qué se recibió, para que quien
+    corrige —persona o modelo— sepa qué cambiar sin adivinar.
+    """
+
+    code: str
+    expected: str = ""
+    field: str = ""
+    actual: str = ""
+
+    @property
+    def reason(self) -> str:
+        """Código compatible con el contrato anterior de ``validate_okf``."""
+        suffix = self.field or self.actual
+        return f"{self.code}:{suffix}" if suffix else self.code
+
+    def as_dict(self) -> dict[str, str]:
+        """Diagnóstico serializable, sin campos vacíos."""
+        return {
+            key: value
+            for key, value in (
+                ("code", self.code),
+                ("field", self.field),
+                ("expected", self.expected),
+                ("actual", self.actual),
+            )
+            if value
+        }
+
+
 class ValidationService:
     """Valida una propuesta antes de que se escriba."""
 
@@ -51,27 +86,52 @@ class ValidationService:
 
     # --- Validaciones deterministas --------------------------------------
 
+    def validate_okf_detailed(self, content: str) -> list[OKFValidationIssue]:
+        """Diagnóstico estructurado del esquema OKF.
+
+        Devuelve un motivo por problema, con el campo y el valor recibido
+        cuando aplican. Preparar un commit usa estos motivos como
+        retroalimentación; nada de esto escribe.
+        """
+        if not _FRONTMATTER_PATTERN.match(content):
+            return [
+                OKFValidationIssue(
+                    code="okf_frontmatter_missing",
+                    expected="frontmatter delimited by ---",
+                )
+            ]
+
+        issues: list[OKFValidationIssue] = []
+        fields = read_frontmatter(content)
+        for field in OKF_REQUIRED_FIELDS:
+            if not fields.get(field):
+                issues.append(
+                    OKFValidationIssue(
+                        code="okf_field_missing",
+                        field=field,
+                        expected="non-empty value",
+                    )
+                )
+
+        doc_type = fields.get("type", "")
+        if doc_type and doc_type not in OKF_ALLOWED_TYPES:
+            issues.append(
+                OKFValidationIssue(
+                    code="okf_type_unknown",
+                    actual=doc_type,
+                    expected="one of: " + ", ".join(OKF_ALLOWED_TYPES),
+                )
+            )
+
+        return issues
+
     def validate_okf(self, content: str) -> list[str]:
         """Comprueba el esquema OKF del contenido propuesto.
 
         Devuelve la lista de motivos de rechazo; vacía significa que el
         esquema se cumple.
         """
-        reasons: list[str] = []
-        match = _FRONTMATTER_PATTERN.match(content)
-        if not match:
-            return ["okf_frontmatter_missing"]
-
-        fields = read_frontmatter(content)
-        for field in OKF_REQUIRED_FIELDS:
-            if not fields.get(field):
-                reasons.append(f"okf_field_missing:{field}")
-
-        doc_type = fields.get("type", "")
-        if doc_type and doc_type not in OKF_ALLOWED_TYPES:
-            reasons.append(f"okf_type_unknown:{doc_type}")
-
-        return reasons
+        return [issue.reason for issue in self.validate_okf_detailed(content)]
 
     def validate_area(self, path: str, content: str, area: str = "") -> list[str]:
         """Comprueba la correspondencia con el ``index.md`` del área.

@@ -214,6 +214,54 @@ class TestValidation:
         )
 
 
+class TestOkfDiagnostics:
+    def test_reports_missing_frontmatter_as_a_structured_issue(self, git):
+        issues = ValidationService(git).validate_okf_detailed("# Sin frontmatter\n")
+
+        assert [issue.code for issue in issues] == ["okf_frontmatter_missing"]
+        assert issues[0].expected == "frontmatter delimited by ---"
+        assert issues[0].reason == "okf_frontmatter_missing"
+
+    def test_reports_an_unclosed_frontmatter_as_missing(self, git):
+        issues = ValidationService(git).validate_okf_detailed(
+            "---\ntype: report\ntitle: A\ndescription: B\n\nCuerpo.\n"
+        )
+
+        assert [issue.code for issue in issues] == ["okf_frontmatter_missing"]
+
+    def test_reports_each_missing_required_field_with_its_name(self, git):
+        issues = ValidationService(git).validate_okf_detailed(
+            "---\ntype: report\n---\n\nContenido\n"
+        )
+
+        missing = [issue for issue in issues if issue.code == "okf_field_missing"]
+        assert [issue.field for issue in missing] == ["title", "description"]
+        assert all(issue.expected == "non-empty value" for issue in missing)
+        assert [issue.reason for issue in missing] == [
+            "okf_field_missing:title",
+            "okf_field_missing:description",
+        ]
+
+    def test_reports_an_unknown_type_with_the_received_value(self, git):
+        issues = ValidationService(git).validate_okf_detailed(
+            "---\ntype: invented\ntitle: A\ndescription: B\n---\n\nCuerpo.\n"
+        )
+
+        assert [issue.code for issue in issues] == ["okf_type_unknown"]
+        assert issues[0].actual == "invented"
+        assert issues[0].reason == "okf_type_unknown:invented"
+
+    def test_keeps_the_legacy_reason_codes(self, git):
+        validation = ValidationService(git)
+
+        assert validation.validate_okf(
+            "---\ntype: report\n---\n\nContenido\n"
+        ) == ["okf_field_missing:title", "okf_field_missing:description"]
+        assert validation.validate_okf("# Sin frontmatter\n") == [
+            "okf_frontmatter_missing"
+        ]
+
+
 class TestApplication:
     def test_the_application_produces_one_commit(self, git):
         proposal = ProposalService(git).propose("reports/daily.md", VALID_DOCUMENT)

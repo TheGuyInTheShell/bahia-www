@@ -231,7 +231,11 @@ class KnowledgeController(Controller):
             payload.content, db=db
         )
         if error:
-            return api_error(error, correlation_id(request))
+            return api_error(
+                error,
+                correlation_id(request),
+                details=getattr(error, "details", None),
+            )
         return KnowledgeCommitPrepareResponse(
             content=result.content,
             normalized=result.normalized,
@@ -275,7 +279,11 @@ class KnowledgeController(Controller):
             db=db,
         )
         if error:
-            return api_error(error, correlation_id(request))
+            return api_error(
+                error,
+                correlation_id(request),
+                details=getattr(error, "details", None),
+            )
         return KnowledgeCommitResponse(
             path=result.path,
             commit=result.commit,

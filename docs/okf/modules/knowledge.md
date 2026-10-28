@@ -75,7 +75,13 @@ Dos reglas de configuración, ambas desactivadas por defecto:
 referencias del corpus global con su procedencia. `POST
 /api/v1/knowledge/commit/prepare` normaliza el documento con el modelo de
 lenguaje configurado —sin alterar su significado— y comprueba el destino: si
-ninguna área encaja, devuelve los candidatos sin escribir. `POST
+ninguna área encaja, devuelve los candidatos sin escribir. Si la salida no
+cumple el esquema OKF, se devuelve al modelo el documento anterior con los
+motivos estructurados (`code`, `field`, `expected`, `actual`), hasta tres
+llamadas en total; al agotarlas responde `VALIDATION_FAILED` con
+`details.attempts` y `details.validation_errors`. Un tipo OKF válido que no
+sea una categoría promocionable no se repara: se rechaza con
+`CATEGORY_NOT_PROMOTABLE`. `POST
 /api/v1/knowledge/commit` confirma contenido OKF: resuelve la categoría por
 `type` y el área por los `index.md`, y devuelve path, commit y referencia sin
 aceptar una ruta del cliente. `GET` y `PUT /api/v1/knowledge/actor-profile`

@@ -18,5 +18,9 @@ class ValidationFailedError(KnowledgeError):
     message = "The request did not pass validation."
     code = "VALIDATION_FAILED"
 
+    def __init__(self, message: str | None = None, details: dict | None = None):
+        super().__init__(message)
+        self.details = details or {}
+
 
 ServiceResult = CoreServiceResult[T]

@@ -28,7 +28,7 @@ el código, no en el prompt.
 | `classifier` | Clasificación de intención con JEV SDK o adapter JSON de OpenRouter. |
 | `synthesis` | Síntesis de respuestas con Gemini. |
 | `embedding` | Proveedores locales y OpenRouter para embeddings. |
-| `normalizer` | Normaliza el documento de un commit con el modelo configurado, sin alterar su significado. |
+| `normalizer` | Normaliza el documento de un commit con el modelo configurado y lo repara con los errores OKF estructurados, sin alterar su significado. |
 | `configuration.py` | Configuración OpenRouter no secreta, tipada y persistida mediante Options; incluye el modelo del clasificador, el modelo de lenguaje para commits y los embeddings. |
 | `catalog.py` | Catálogo OpenRouter filtrado por capacidad, con el precio vigente de entrada y salida por millón de tokens. |
 | `tools` | Herramientas allowlisted y su alcance. |

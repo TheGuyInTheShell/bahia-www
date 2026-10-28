@@ -7,6 +7,7 @@ sigue siendo suya.
 """
 
 import json
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 import httpx
@@ -41,6 +42,15 @@ NORMALIZER_SYSTEM_PROMPT = (
     "existing content when they are missing; do not invent a new subject. "
     "Never wrap the document in code fences, never add commentary, and never "
     "claim the document was saved."
+)
+
+#: Instrucciones de una corrección. Solo estructura: el contenido no cambia.
+REPAIR_PROMPT = (
+    "Your previous document did not satisfy the OKF schema. "
+    "Correct only the listed problems and return the whole document again. "
+    "Keep the same facts, meaning and language as the original chat answer; "
+    "do not add, remove or rewrite information, and do not change the "
+    "document's subject. Problems: {issues}"
 )
 
 #: Contrato de salida estructurada del proveedor.
@@ -90,17 +100,20 @@ class CommitNormalizerProvider:
     def available(self) -> bool:
         return bool(self._api_key and self._model)
 
-    async def normalize(self, content: str) -> str:
+    async def normalize(
+        self,
+        content: str,
+        *,
+        previous: str = "",
+        issues: Sequence[Mapping[str, str]] = (),
+    ) -> str:
         if not self.available:
             raise ProviderUnavailableError("The commit normalizer is not configured.")
 
         payload = {
             "model": self._model,
             "temperature": 0,
-            "messages": [
-                {"role": "system", "content": NORMALIZER_SYSTEM_PROMPT},
-                {"role": "user", "content": content},
-            ],
+            "messages": self._messages(content, previous, issues),
             "response_format": NORMALIZER_RESPONSE_FORMAT,
         }
         try:
@@ -119,6 +132,33 @@ class CommitNormalizerProvider:
                 f"The commit normalizer rejected the request ({response.status_code})."
             )
         return self._parse(response)
+
+    @staticmethod
+    def _messages(
+        content: str,
+        previous: str,
+        issues: Sequence[Mapping[str, str]],
+    ) -> list[dict[str, str]]:
+        """Conversación del normalizador: la respuesta y, si toca, la corrección.
+
+        La corrección encadena el documento anterior y los motivos exactos,
+        así el modelo corrige lo que falló y no reescribe el contenido.
+        """
+        messages = [
+            {"role": "system", "content": NORMALIZER_SYSTEM_PROMPT},
+            {"role": "user", "content": content},
+        ]
+        if previous and issues:
+            messages.append({"role": "assistant", "content": previous})
+            messages.append(
+                {
+                    "role": "user",
+                    "content": REPAIR_PROMPT.format(
+                        issues=json.dumps(list(issues), ensure_ascii=False)
+                    ),
+                }
+            )
+        return messages
 
     async def _post(self, payload: dict) -> httpx.Response:
         headers = {
@@ -162,6 +202,9 @@ class CommitNormalizerService(Service):
     async def normalize(
         self,
         content: str,
+        *,
+        previous: str = "",
+        issues: Sequence[Mapping[str, str]] = (),
         db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[CommitNormalization]:
         config, error = await self.AIConfigurationService.get_openrouter_settings(
@@ -177,7 +220,7 @@ class CommitNormalizerService(Service):
             api_key=settings.OPENROUTER_API_KEY,
             model=config.commit_normalizer_model,
         )
-        document = await provider.normalize(content)
+        document = await provider.normalize(content, previous=previous, issues=issues)
         return (
             CommitNormalization(
                 content=document,

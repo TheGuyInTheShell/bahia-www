@@ -139,6 +139,99 @@ class TestPrepare:
         assert result.status == "ready"
 
 
+    @pytest.mark.asyncio
+    async def test_prepare_repairs_an_invalid_document_with_the_reported_issue(
+        self, tmp_path
+    ):
+        from unittest.mock import AsyncMock
+
+        from src.modules.ai.normalizer.services import CommitNormalization
+
+        git = build_git(tmp_path)
+        service = build_service(git, tmp_path)
+        invalid = "type: decision\ntitle: A\ndescription: B\n\nCuerpo."
+        service.CommitNormalizerService = AsyncMock()
+        service.CommitNormalizerService.normalize.side_effect = [
+            (CommitNormalization(content=invalid, model="vendor/normalizer", applied=True), None),
+            (CommitNormalization(content=DECISION, model="vendor/normalizer", applied=True), None),
+        ]
+
+        result, error = await service.prepare("texto del chat", db=None)
+
+        assert error is None
+        assert result.status == "ready"
+        calls = service.CommitNormalizerService.normalize.await_args_list
+        assert len(calls) == 2
+        assert calls[1].kwargs["previous"] == invalid
+        assert calls[1].kwargs["issues"][0]["code"] == "okf_frontmatter_missing"
+
+    @pytest.mark.asyncio
+    async def test_prepare_stops_after_three_attempts_and_writes_nothing(self, tmp_path):
+        from unittest.mock import AsyncMock
+
+        from src.modules.ai.normalizer.services import CommitNormalization
+
+        git = build_git(tmp_path)
+        service = build_service(git, tmp_path)
+        service.CommitNormalizerService = AsyncMock()
+        service.CommitNormalizerService.normalize.return_value = (
+            CommitNormalization(content="# Sin frontmatter\n", model="vendor/normalizer", applied=True),
+            None,
+        )
+        head = git.head_commit()
+
+        _result, error = await service.prepare("texto del chat", db=None)
+
+        assert error is not None
+        assert error.code == "VALIDATION_FAILED"
+        assert error.details["attempts"] == 3
+        assert error.details["validation_errors"][0]["code"] == "okf_frontmatter_missing"
+        assert service.CommitNormalizerService.normalize.await_count == 3
+        assert git.head_commit() == head
+
+    @pytest.mark.asyncio
+    async def test_prepare_does_not_repair_a_non_promotable_type(self, tmp_path):
+        from unittest.mock import AsyncMock
+
+        from src.modules.ai.normalizer.services import CommitNormalization
+
+        git = build_git(tmp_path)
+        service = build_service(git, tmp_path)
+        note = DECISION.replace("type: decision", "type: note")
+        service.CommitNormalizerService = AsyncMock()
+        service.CommitNormalizerService.normalize.return_value = (
+            CommitNormalization(content=note, model="vendor/normalizer", applied=True),
+            None,
+        )
+
+        _result, error = await service.prepare(note, db=None)
+
+        assert error is not None
+        assert error.code == "CATEGORY_NOT_PROMOTABLE"
+        assert service.CommitNormalizerService.normalize.await_count == 1
+
+    @pytest.mark.asyncio
+    async def test_prepare_without_a_model_reports_the_invalid_document(self, tmp_path):
+        from unittest.mock import AsyncMock
+
+        from src.modules.ai.normalizer.services import CommitNormalization
+
+        git = build_git(tmp_path)
+        service = build_service(git, tmp_path)
+        service.CommitNormalizerService = AsyncMock()
+        service.CommitNormalizerService.normalize.return_value = (
+            CommitNormalization(content="# Sin frontmatter\n", model="", applied=False),
+            None,
+        )
+
+        _result, error = await service.prepare("# Sin frontmatter\n", db=None)
+
+        assert error is not None
+        assert error.code == "VALIDATION_FAILED"
+        assert error.details["attempts"] == 1
+        assert service.CommitNormalizerService.normalize.await_count == 1
+
+
 class TestCommit:
     @pytest.mark.asyncio
     async def test_commits_into_the_area_that_matches_the_content(self, tmp_path):
