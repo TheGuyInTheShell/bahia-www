@@ -1,0 +1,188 @@
+"""Normalización de documentos de commit con el modelo de lenguaje configurado.
+
+El modelo solo reescribe la estructura: produce un documento OKF válido a
+partir del texto del chat sin añadir hechos. El backend valida después el
+resultado con reglas deterministas, y la resolución de categoría y área
+sigue siendo suya.
+"""
+
+import json
+from dataclasses import dataclass
+
+import httpx
+from fastapi import Depends
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from core.config.settings import settings
+from core.database import get_async_db
+from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
+from core.lib.decorators.injectable import injectable
+from core.lib.decorators.services import Services
+from core.lib.register.service import Service
+
+from ..configuration import AIConfigurationService
+from ..errors import (
+    InvalidProviderOutputError,
+    ProviderTimeoutError,
+    ProviderUnavailableError,
+    RateLimitedError,
+)
+
+#: Instrucciones del normalizador. Siempre en inglés.
+NORMALIZER_SYSTEM_PROMPT = (
+    "You convert a chat answer into one OKF Markdown document. "
+    "Preserve the author's meaning, language and facts exactly: never add, "
+    "remove or infer information, examples, names, numbers or claims. "
+    "You may only fix structure: place the YAML frontmatter inside the two "
+    "`---` delimiter lines, keep exactly one `type`, `title` and "
+    "`description` field, and use the body Markdown already present. "
+    "`type` must be one of: definition, workflow, job, report, decision, "
+    "artifact, note, guide, recipe. Derive `title` and `description` from the "
+    "existing content when they are missing; do not invent a new subject. "
+    "Never wrap the document in code fences, never add commentary, and never "
+    "claim the document was saved."
+)
+
+#: Contrato de salida estructurada del proveedor.
+NORMALIZER_RESPONSE_FORMAT = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "okf_document",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {"document": {"type": "string"}},
+            "required": ["document"],
+        },
+    },
+}
+
+
+@dataclass(frozen=True)
+class CommitNormalization:
+    """Documento listo para validar, con el modelo que lo produjo."""
+
+    content: str
+    model: str
+    applied: bool
+
+
+class CommitNormalizerProvider:
+    """Cliente mínimo de chat completions para normalizar un documento."""
+
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        api_key: str,
+        model: str,
+        client: httpx.AsyncClient | None = None,
+        timeout: float = 45.0,
+    ) -> None:
+        self._base_url = base_url.rstrip("/")
+        self._api_key = api_key
+        self._model = model
+        self._client = client
+        self._timeout = timeout
+
+    @property
+    def available(self) -> bool:
+        return bool(self._api_key and self._model)
+
+    async def normalize(self, content: str) -> str:
+        if not self.available:
+            raise ProviderUnavailableError("The commit normalizer is not configured.")
+
+        payload = {
+            "model": self._model,
+            "temperature": 0,
+            "messages": [
+                {"role": "system", "content": NORMALIZER_SYSTEM_PROMPT},
+                {"role": "user", "content": content},
+            ],
+            "response_format": NORMALIZER_RESPONSE_FORMAT,
+        }
+        try:
+            response = await self._post(payload)
+        except httpx.TimeoutException as exc:
+            raise ProviderTimeoutError("The commit normalizer timed out.") from exc
+        except httpx.HTTPError as exc:
+            raise ProviderUnavailableError(
+                "The commit normalizer is not reachable."
+            ) from exc
+
+        if response.status_code == 429:
+            raise RateLimitedError("The commit normalizer reached its rate limit.")
+        if response.status_code >= 400:
+            raise ProviderUnavailableError(
+                f"The commit normalizer rejected the request ({response.status_code})."
+            )
+        return self._parse(response)
+
+    async def _post(self, payload: dict) -> httpx.Response:
+        headers = {
+            "Authorization": f"Bearer {self._api_key}",
+            "Content-Type": "application/json",
+        }
+        if self._client:
+            return await self._client.post(
+                f"{self._base_url}/chat/completions", json=payload, headers=headers
+            )
+        async with httpx.AsyncClient(timeout=self._timeout) as client:
+            return await client.post(
+                f"{self._base_url}/chat/completions", json=payload, headers=headers
+            )
+
+    @staticmethod
+    def _parse(response: httpx.Response) -> str:
+        try:
+            payload = response.json()
+            content = payload["choices"][0]["message"]["content"]
+            document = json.loads(content)["document"]
+        except (KeyError, IndexError, TypeError, ValueError) as exc:
+            raise InvalidProviderOutputError(
+                "The commit normalizer did not return a document."
+            ) from exc
+        if not isinstance(document, str) or not document.strip():
+            raise InvalidProviderOutputError(
+                "The commit normalizer returned an empty document."
+            )
+        return document.strip()
+
+
+@Services(AIConfigurationService)
+class CommitNormalizerService(Service):
+    """Aplica el modelo configurado en Options al documento del commit."""
+
+    AIConfigurationService: AIConfigurationService
+
+    @injectable
+    @handle_service_errors
+    async def normalize(
+        self,
+        content: str,
+        db: AsyncSession = Depends(get_async_db),
+    ) -> ServiceResult[CommitNormalization]:
+        config, error = await self.AIConfigurationService.get_openrouter_settings(
+            db=db
+        )
+        if error:
+            return None, error
+        if not config.commit_normalizer_model:
+            return CommitNormalization(content=content, model="", applied=False), None
+
+        provider = CommitNormalizerProvider(
+            base_url=config.base_url,
+            api_key=settings.OPENROUTER_API_KEY,
+            model=config.commit_normalizer_model,
+        )
+        document = await provider.normalize(content)
+        return (
+            CommitNormalization(
+                content=document,
+                model=config.commit_normalizer_model,
+                applied=True,
+            ),
+            None,
+        )

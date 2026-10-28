@@ -116,6 +116,55 @@ class TestCommit:
             git.commit(["reports/daily.md"], "Nada que cambiar", context())
 
 
+class TestCommitBundle:
+    def test_commit_bundle_exposes_memo_diff_paths_and_trailers(self, git: GitService):
+        git.write_atomic("decisions/local.md", "---\ntype: decision\n---\n\nCuerpo\n")
+        result = git.commit(
+            ["decisions/local.md"],
+            "Decisión local",
+            CommitContext(user_id=1, user_label="Ana", operation_id="op-1"),
+        )
+
+        bundle = git.commit_bundle(result.commit)
+
+        assert bundle.memo == "Decisión local"
+        assert "Bah-ia-Operation" not in bundle.memo
+        assert bundle.paths == ("decisions/local.md",)
+        assert bundle.trailers["Bah-ia-Operation"] == "op-1"
+        assert "diff --git" in bundle.diff
+
+    def test_commit_bundle_returns_root_commit_diff(self, git: GitService):
+        git.write_atomic("reports/first.md", "# Primero\n")
+        result = git.commit(["reports/first.md"], "Primer informe", context())
+
+        bundle = git.commit_bundle(result.commit)
+
+        assert bundle.memo == "Primer informe"
+        assert bundle.paths == ("reports/first.md",)
+        assert "reports/first.md" in bundle.diff
+        assert "+# Primero" in bundle.diff
+
+    def test_merge_commit_bundle_uses_first_parent_diff(self, git: GitService):
+        git.write_atomic("reports/base.md", "uno\ndos\ntres\n")
+        git.commit(["reports/base.md"], "Base", context())
+        git._run("checkout", "-b", "feature")
+        git.write_atomic("reports/feature.md", "# Aportado\n")
+        git.commit(["reports/feature.md"], "Aporta feature", context())
+        git._run("checkout", "main")
+        git.write_atomic("reports/main.md", "# Principal\n")
+        git.commit(["reports/main.md"], "Trabajo en main", context())
+        git._run("merge", "--no-ff", "-m", "Merge feature", "feature")
+
+        merge_sha = git.head_commit()
+        bundle = git.commit_bundle(merge_sha)
+
+        assert bundle.memo == "Merge feature"
+        assert "reports/feature.md" in bundle.paths
+        assert "reports/main.md" not in bundle.paths
+        assert "diff --git" in bundle.diff
+        assert "# Aportado" in bundle.diff
+
+
 class TestAtomicWrite:
     def test_the_content_is_complete_after_the_write(self, git: GitService):
         git.write_atomic("reports/daily.md", "# Informe\ncontenido\n")

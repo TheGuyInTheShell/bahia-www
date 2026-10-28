@@ -10,6 +10,7 @@ MODELS = [
         "name": "Chat model",
         "architecture": {"input_modalities": ["text"], "output_modalities": ["text"]},
         "supported_parameters": ["response_format"],
+        "pricing": {"prompt": "0.000003", "completion": "0.000015"},
     },
     {
         "id": "baai/bge-m3",
@@ -67,6 +68,61 @@ async def test_catalog_search_is_case_insensitive_and_refresh_reloads_catalog():
 
     assert [model.id for model in result.data] == ["vendor/chat-model"]
     assert calls == 2
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_catalog_exposes_prices_per_million_tokens_for_the_selector():
+    async def handler(request):
+        return httpx.Response(200, json={"data": MODELS})
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    catalog = OpenRouterModelCatalog(client=client)
+
+    result = await catalog.list_models("commit-normalizer")
+
+    assert [model.id for model in result.data] == ["vendor/chat-model"]
+    assert result.data[0].input_price_per_million == 3.0
+    assert result.data[0].output_price_per_million == 15.0
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_catalog_reports_free_models_and_missing_prices_explicitly():
+    rows = [
+        {
+            "id": "free/model",
+            "name": "Free model",
+            "architecture": {"input_modalities": ["text"], "output_modalities": ["text"]},
+            "supported_parameters": ["structured_outputs"],
+            "pricing": {"prompt": "0", "completion": "0"},
+        },
+        {
+            "id": "vendor/chat-model",
+            "name": "Chat model",
+            "architecture": {"input_modalities": ["text"], "output_modalities": ["text"]},
+            "supported_parameters": ["response_format"],
+        },
+        {
+            "id": "typesafe/jev-1.13",
+            "name": "TypeSafe: Jev 1.13",
+            "architecture": {"input_modalities": ["text"], "output_modalities": ["decisions"]},
+            "supported_parameters": [],
+        },
+    ]
+
+    async def handler(request):
+        return httpx.Response(200, json={"data": rows})
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    catalog = OpenRouterModelCatalog(client=client)
+
+    result = await catalog.list_models("commit-normalizer")
+
+    assert result.data[0].input_price_per_million == 0.0
+    assert result.data[0].output_price_per_million == 0.0
+    assert result.data[1].input_price_per_million is None
+    assert result.data[1].output_price_per_million is None
     await client.aclose()
 
 

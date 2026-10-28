@@ -1,0 +1,93 @@
+import json
+
+import httpx
+import pytest
+
+from src.modules.ai.normalizer.services import CommitNormalizerProvider
+
+
+def document(**overrides) -> str:
+    payload = {
+        "document": (
+            "---\ntype: note\ntitle: Prueba\ndescription: Documento de prueba.\n---\n\nCuerpo."
+        )
+    }
+    payload.update(overrides)
+    return json.dumps(payload)
+
+
+@pytest.mark.asyncio
+async def test_normalizer_returns_the_document_from_the_structured_answer():
+    async def handler(request):
+        assert request.url.path.endswith("/chat/completions")
+        body = json.loads(request.content)
+        assert body["temperature"] == 0
+        assert body["response_format"]["type"] == "json_schema"
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": document()}}]},
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = CommitNormalizerProvider(
+        base_url="https://openrouter.ai/api/v1",
+        api_key="test-key",
+        model="vendor/normalizer",
+        client=client,
+    )
+
+    result = await provider.normalize("texto del chat")
+
+    assert result.startswith("---\ntype: note")
+    assert result.endswith("Cuerpo.")
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_normalizer_rejects_a_response_without_a_document():
+    async def handler(request):
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": "not json"}}]}
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = CommitNormalizerProvider(
+        base_url="https://openrouter.ai/api/v1",
+        api_key="test-key",
+        model="vendor/normalizer",
+        client=client,
+    )
+
+    with pytest.raises(Exception) as failure:
+        await provider.normalize("texto")
+
+    assert getattr(failure.value, "code", "") == "INVALID_PROVIDER_OUTPUT"
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_normalizer_reports_rate_limits_and_missing_configuration():
+    async def handler(request):
+        return httpx.Response(429)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = CommitNormalizerProvider(
+        base_url="https://openrouter.ai/api/v1",
+        api_key="test-key",
+        model="vendor/normalizer",
+        client=client,
+    )
+
+    with pytest.raises(Exception) as failure:
+        await provider.normalize("texto")
+    assert getattr(failure.value, "code", "") == "RATE_LIMITED"
+
+    unconfigured = CommitNormalizerProvider(
+        base_url="https://openrouter.ai/api/v1",
+        api_key="",
+        model="",
+    )
+    with pytest.raises(Exception) as missing:
+        await unconfigured.normalize("texto")
+    assert getattr(missing.value, "code", "") == "PROVIDER_UNAVAILABLE"
+    await client.aclose()

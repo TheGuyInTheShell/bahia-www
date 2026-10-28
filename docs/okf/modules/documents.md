@@ -98,3 +98,12 @@ petición que confirma el commit. Si la indexación falla, el documento
 permanece confirmado y el índice queda `stale`. Reindexar requiere una
 petición explícita y los resultados nunca se anuncian frescos antes de estar
 indexados.
+
+
+## Índice derivado de commits y manifiestos
+
+El índice Markdown y el índice de commits son proyecciones separadas del mismo historial Git. El primero indexa documentos canónicos; el segundo indexa `memo` y `diff` de cada commit y nunca se escribe en el repositorio.
+
+Un recurso no Markdown se representa con un manifiesto `.md` que declara `type`, `title`, `description` y un `resource` estable. El binario no se guarda en el corpus y el manifiesto no infiere análisis del recurso.
+
+La preparación de vectores antes del commit no es buscable. Solo después de confirmar Git se publica el índice Markdown y se indexan memo/diff. Un fallo de provider deja el índice afectado `stale`.

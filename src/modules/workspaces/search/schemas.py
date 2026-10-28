@@ -32,3 +32,15 @@ class SearchHitRead(BaseModel):
     score: float
     document_id: str = ""
     scope: str = "workspace"
+    source_kind: str = "document"
+    workspace_id: int | None = None
+    repo_ref: str = ""
+    commit_sha: str | None = None
+    index_status: str = "ready"
+
+
+class WorkspaceSearchResponse(BaseModel):
+    """Resultados y el tipo de recuperación que los produjo."""
+
+    retrieval: str = "lexical"
+    hits: list[SearchHitRead] = []

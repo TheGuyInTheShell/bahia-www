@@ -56,4 +56,9 @@ class ValidationFailedError(DocumentError):
     code = "VALIDATION_FAILED"
 
 
+class CommitFailedError(DocumentError):
+    message = "The commit could not be created."
+    code = "COMMIT_FAILED"
+
+
 ServiceResult = CoreServiceResult[T]

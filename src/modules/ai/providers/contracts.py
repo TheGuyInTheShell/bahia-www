@@ -256,3 +256,45 @@ def text_hash(text: str) -> str:
     import hashlib
 
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+# --- Selección de destinos autorizados --------------------------------------
+
+
+@dataclass(frozen=True)
+class AuthorizedDestination:
+    """Destino que el backend ha autorizado para esta petición."""
+
+    id: str
+    scope: str
+    repo_ref: str
+    workspace_id: int | None
+    category: str
+    area: str
+    description: str = ""
+
+
+@dataclass(frozen=True)
+class DestinationSelectionInput:
+    """Catálogo cerrado que el selector puede elegir."""
+
+    instruction: str
+    destinations: tuple[AuthorizedDestination, ...]
+    locale: str
+    operation_id: str
+
+
+@dataclass(frozen=True)
+class DestinationSelection:
+    """IDs elegidos del catálogo, con confianza y aclaración opcional."""
+
+    target_ids: tuple[str, ...] = field(default_factory=tuple)
+    confidence: float = 0.0
+    clarification: str | None = None
+
+
+class DestinationSelectorProvider(Protocol):
+    """Elige destinos del catálogo; nunca inventa IDs ni permisos."""
+
+    async def select_destinations(
+        self, input: DestinationSelectionInput
+    ) -> DestinationSelection: ...

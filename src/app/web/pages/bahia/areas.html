@@ -1,0 +1,95 @@
+{% extends "layouts/bahia.html" %}
+
+{% block content %}
+<div class="mb-4">
+  <h1 class="text-xl font-black tracking-tight">
+    {{ t('bahia.title.areas', 'Áreas', area='page') }}
+  </h1>
+  <p class="text-sm text-base-content/60">
+    {{ t('bahia.subtitle.areas', 'Cada área es una carpeta con su index.md', area='page') }}
+  </p>
+</div>
+
+{% if message %}
+<p class="alert alert-success text-sm mb-4" role="status">{{ message }}</p>
+{% endif %}
+{% if error_message %}
+<p class="alert alert-error text-sm mb-4" role="alert">{{ error_message }}</p>
+{% endif %}
+
+<div class="grid lg:grid-cols-3 gap-4">
+  <section class="card bg-base-100 border border-base-300 shadow-sm lg:col-span-2">
+    <div class="card-body p-4">
+      <h2 class="card-title text-sm">
+        <i data-lucide="folder-tree" class="size-4"></i>
+        {{ t('bahia.section.areas', 'Áreas existentes', area='page') }}
+      </h2>
+
+      {% if areas %}
+      <ul class="divide-y divide-base-200">
+        {% for area in areas %}
+        <li class="py-3">
+          <form method="post" action="/bahia/areas/{{ area.id }}" class="flex flex-wrap items-end gap-2">
+            <input type="hidden" name="category" value="{{ area.category }}">
+            <input type="hidden" name="slug" value="{{ area.slug }}">
+            <div class="flex-1 min-w-48">
+              <label class="label-text text-xs" for="title-{{ area.id }}">{{ t('bahia.field.title', 'Título', area='page') }}</label>
+              <input id="title-{{ area.id }}" name="title" value="{{ area.title }}" class="input input-bordered input-sm w-full" required>
+            </div>
+            <div class="flex-1 min-w-64">
+              <label class="label-text text-xs" for="description-{{ area.id }}">{{ t('bahia.field.description', 'Descripción', area='page') }}</label>
+              <input id="description-{{ area.id }}" name="description" value="{{ area.description }}" class="input input-bordered input-sm w-full" required>
+            </div>
+            <span class="badge badge-ghost font-mono text-xs">{{ area.index_path }}</span>
+            <button type="submit" class="btn btn-sm">
+              <i data-lucide="save" class="size-4"></i>
+              {{ t('bahia.action.save', 'Guardar', area='page') }}
+            </button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="text-sm text-base-content/50 py-8 text-center">
+        {{ t('bahia.empty.areas', 'Todavía no hay áreas', area='page') }}
+      </p>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="card bg-base-100 border border-base-300 shadow-sm">
+    <div class="card-body p-4">
+      <h2 class="card-title text-sm">
+        <i data-lucide="folder-plus" class="size-4"></i>
+        {{ t('bahia.section.new_area', 'Nueva área', area='page') }}
+      </h2>
+      <form method="post" action="/bahia/areas" class="flex flex-col gap-3">
+        <label class="form-control">
+          <span class="label-text text-xs mb-1">{{ t('bahia.field.category', 'Categoría', area='page') }}</span>
+          <select name="category" class="select select-bordered select-sm" required>
+            {% for category in ['definitions', 'workflows', 'jobs', 'reports', 'decisions', 'artifacts'] %}
+            <option value="{{ category }}" {% if form and form.category == category %}selected{% endif %}>{{ category }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="form-control">
+          <span class="label-text text-xs mb-1">{{ t('bahia.field.slug', 'Slug', area='page') }}</span>
+          <input name="slug" value="{{ form.slug if form else '' }}" class="input input-bordered input-sm" placeholder="sistemas" required>
+        </label>
+        <label class="form-control">
+          <span class="label-text text-xs mb-1">{{ t('bahia.field.title', 'Título', area='page') }}</span>
+          <input name="title" value="{{ form.title if form else '' }}" class="input input-bordered input-sm" required>
+        </label>
+        <label class="form-control">
+          <span class="label-text text-xs mb-1">{{ t('bahia.field.description', 'Descripción', area='page') }}</span>
+          <input name="description" value="{{ form.description if form else '' }}" class="input input-bordered input-sm" required>
+        </label>
+        <button type="submit" class="btn btn-sm">
+          <i data-lucide="plus" class="size-4"></i>
+          {{ t('bahia.action.create', 'Crear área', area='page') }}
+        </button>
+      </form>
+    </div>
+  </section>
+</div>
+{% endblock %}

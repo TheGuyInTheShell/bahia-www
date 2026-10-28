@@ -1,6 +1,6 @@
 """Schemas del servicio de lectura y búsqueda."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)
@@ -28,3 +28,29 @@ class SearchHit:
     score: float
     document_id: str = ""
     chunk_id: str = ""
+    source_kind: str = "document"
+    scope: str = "knowledge"
+    workspace_id: int | None = None
+    repo_ref: str = ""
+    commit_sha: str | None = None
+    index_status: str = "ready"
+
+
+@dataclass(frozen=True)
+class IndexedChunk:
+    """Fragmento vectorizado de un documento canónico."""
+
+    path: str
+    content_hash: str
+    commit: str
+    chunk_id: str
+    vector: tuple[float, ...]
+    index_status: str = "ready"
+
+
+@dataclass(frozen=True)
+class KnowledgeSearchResultSet:
+    """Resultados y el tipo de recuperación que los produjo."""
+
+    hits: list[SearchHit] = field(default_factory=list)
+    retrieval: str = "lexical"

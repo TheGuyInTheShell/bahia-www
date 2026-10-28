@@ -109,6 +109,7 @@ class TestMenu:
             "commands",
             "users",
             "files",
+            "areas",
         }
 
     def test_the_app_is_not_a_workspace_membership(self):

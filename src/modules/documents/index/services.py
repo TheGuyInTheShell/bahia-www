@@ -18,6 +18,7 @@ from ...ai.providers.contracts import EmbeddingInput
 from ..constants import INDEX_READY, INDEX_STALE
 from ..git.services import GitService
 from ..search.schemas import DocumentSummary
+from .prepared import PreparedDocumentIndex
 
 @dataclass(frozen=True)
 class IndexOutcome:
@@ -57,16 +58,38 @@ class IndexService:
         el documento ya está confirmado en Git y el índice queda
         desactualizado a propósito.
         """
+        prepared = await self.prepare_markdown(document, content)
+        return IndexOutcome(
+            document_id=document.id,
+            status=prepared.status,
+            chunks=len(prepared.chunks),
+            model_id=prepared.model_id,
+            model_version=prepared.model_version,
+            reason_codes=list(prepared.reason_codes),
+        )
+
+    async def prepare_markdown(
+        self, document: DocumentSummary, content: str
+    ) -> PreparedDocumentIndex:
+        """Calcula los vectores de un Markdown sin persistirlos.
+
+        El resultado no es buscable: solo la publicación posterior al commit
+        Git los escribe en el índice. Un fallo del provider devuelve el
+        estado ``stale`` en lugar de lanzar.
+        """
         from ...ai.errors import AIError
 
         provider = self._provider
         if not self._custom_provider and settings.OPENROUTER_API_KEY:
             configuration, error = await self.AIConfigurationService.get_openrouter_settings()
             if error or configuration is None:
-                return IndexOutcome(
+                return PreparedDocumentIndex(
+                    path=document.path,
                     document_id=document.id,
+                    content=content,
+                    content_hash=document.content_hash,
                     status=INDEX_STALE,
-                    reason_codes=[getattr(error, "code", "AI_CONFIGURATION_INVALID")],
+                    reason_codes=(getattr(error, "code", "AI_CONFIGURATION_INVALID"),),
                 )
             provider = configured_embedding_provider(configuration)
 
@@ -83,30 +106,47 @@ class IndexService:
             )
             provider.validate(vectors, len(texts))
         except AIError as exc:
-            return IndexOutcome(
+            return PreparedDocumentIndex(
+                path=document.path,
                 document_id=document.id,
+                content=content,
+                content_hash=document.content_hash,
                 status=INDEX_STALE,
-                chunks=0,
                 model_id=provider.model_id,
                 model_version=provider.model_version,
-                reason_codes=[exc.code],
+                dimensions=provider.dimensions,
+                reason_codes=(exc.code,),
             )
         except Exception:  # noqa: BLE001 — el fallo no revierte el commit
-            return IndexOutcome(
+            return PreparedDocumentIndex(
+                path=document.path,
                 document_id=document.id,
+                content=content,
+                content_hash=document.content_hash,
                 status=INDEX_STALE,
-                chunks=0,
                 model_id=provider.model_id,
                 model_version=provider.model_version,
-                reason_codes=["INDEX_FAILED"],
+                dimensions=provider.dimensions,
+                reason_codes=("INDEX_FAILED",),
             )
 
-        return IndexOutcome(
+        return PreparedDocumentIndex(
+            path=document.path,
             document_id=document.id,
+            content=content,
+            content_hash=document.content_hash,
             status=INDEX_READY,
-            chunks=len(vectors),
             model_id=provider.model_id,
             model_version=provider.model_version,
+            dimensions=provider.dimensions,
+            chunks=tuple(
+                {
+                    "chunk_id": vector.chunk_id,
+                    "chunk_text_hash": vector.chunk_text_hash,
+                    "vector": list(vector.values),
+                }
+                for vector in vectors
+            ),
         )
 
     def content_hash(self, content: str) -> str:

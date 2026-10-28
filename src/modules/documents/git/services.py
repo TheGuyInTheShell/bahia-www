@@ -44,11 +44,22 @@ from ..errors import (
     PathNotAllowedError,
     RevisionConflictError,
 )
-from .schemas import CommitContext, CommitResult, DiffResult, MergeResult
+from .schemas import CommitBundle, CommitContext, CommitResult, DiffResult, MergeResult
 
 #: Lock por repositorio: serializa los commits sobre el mismo árbol.
 _REPO_LOCKS: dict[str, threading.Lock] = {}
 _LOCKS_GUARD = threading.Lock()
+
+#: Trailers de auditoría que no forman parte del memo indexado.
+_TRAILER_NAMES = frozenset(
+    {
+        TRAILER_USER,
+        TRAILER_ACTOR,
+        TRAILER_SESSION,
+        TRAILER_OPERATION,
+        TRAILER_SOURCE,
+    }
+)
 
 
 def _lock_for(repo_id: str) -> threading.Lock:
@@ -278,6 +289,51 @@ class GitService:
     def _has_staged_changes(self) -> bool:
         result = self._run("diff", "--cached", "--name-only", check=False)
         return bool(result.stdout.strip())
+
+    # --- Contenido derivado de un commit ----------------------------------
+
+    def commit_bundle(self, commit_sha: str = "") -> CommitBundle:
+        """Memo, diff y rutas de un commit ya creado.
+
+        El memo es el mensaje sin los trailers de auditoría. El diff se
+        toma frente al primer parent, de modo que un merge commit muestra
+        lo que aportó la rama fusionada en lugar de un diff combinado vacío.
+        """
+        sha = (commit_sha or "").strip() or self.head_commit()
+        raw_message = self._run("show", "-s", "--format=%B", sha).stdout
+        memo, trailers = self._parse_trailers(raw_message)
+        diff = self._run(
+            "show",
+            "--root",
+            "--first-parent",
+            "--format=",
+            "--patch",
+            "--no-color",
+            "--find-renames",
+            sha,
+        ).stdout
+        changed = self._run(
+            "show", "--root", "--first-parent", "--name-only", "--format=", sha
+        ).stdout
+        paths = tuple(
+            sorted({line.strip() for line in changed.splitlines() if line.strip()})
+        )
+        return CommitBundle(
+            commit=sha, memo=memo, diff=diff, paths=paths, trailers=trailers
+        )
+
+    def _parse_trailers(self, raw_message: str) -> tuple[str, dict[str, str]]:
+        """Separa el memo del mensaje y la metadata de auditoría."""
+        memo_lines: list[str] = []
+        trailers: dict[str, str] = {}
+        for line in raw_message.splitlines():
+            name, separator, value = line.partition(":")
+            key = name.strip()
+            if separator and (key in _TRAILER_NAMES or key.startswith("Bah-ia-")):
+                trailers[key] = value.strip()
+                continue
+            memo_lines.append(line)
+        return "\n".join(memo_lines).strip(), trailers
 
     def _compose_message(self, message: str, context: CommitContext) -> str:
         """Mensaje con los trailers de auditoría.

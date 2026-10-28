@@ -1,20 +1,38 @@
-"""Búsqueda de solo lectura sobre el repositorio canónico global."""
+"""Búsqueda de solo lectura sobre el repositorio canónico global.
 
-from pathlib import Path
+La recuperación es semántica cuando hay provider configurado e índice
+compatible; si no, cae a búsqueda léxica y lo declara explícitamente. Los
+resultados de commit (memo y diff) se mezclan con los documentos por score.
+"""
+
+import hashlib
+
 from dataclasses import dataclass
+from pathlib import Path
 from uuid import uuid4
 
 from core.config.settings import settings
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
+from core.lib.decorators.repositories import Repositories
 from core.lib.register.service import Service
 
-from ...ai.providers.contracts import Source, SynthesisInput, SynthesisResult, resolve_language
+from ...ai.configuration import AIConfigurationService
+from ...ai.embedding.services import configured_embedding_provider, cosine_similarity
+from ...ai.providers.contracts import (
+    EmbeddingInput,
+    Source,
+    SynthesisInput,
+    SynthesisResult,
+    resolve_language,
+)
 from ...ai.synthesis.services import GeminiSynthesisProvider
-from ...documents.constants import KNOWLEDGE_CATEGORIES
+from ...documents.commit_index.search_repository import CommitIndexSearchRepository
+from ...documents.constants import KNOWLEDGE_CATEGORIES, SCOPE_KNOWLEDGE
 from ...documents.git.locator import RepositoryLocator
 from ...documents.git.services import GitService
-from ...documents.search.schemas import SearchHit
-from ...documents.search.services import DocumentService
+from ...documents.search.schemas import KnowledgeSearchResultSet, SearchHit
+from ...documents.search.services import DocumentService, excerpt_of, stable_reference
+from ..embedding.repository import KnowledgeEmbeddingRepository
 
 
 @dataclass(frozen=True)
@@ -34,40 +52,101 @@ def select_single_hit(hits: list[SearchHit]) -> tuple[list[SearchHit], bool]:
     return hits[:1], False
 
 
+@Repositories(KnowledgeEmbeddingRepository, CommitIndexSearchRepository)
 class KnowledgeSearchService(Service):
     """Busca en Knowledge global y conserva referencias Git de cada resultado."""
+
+    KnowledgeEmbeddingRepository: KnowledgeEmbeddingRepository
+    CommitIndexSearchRepository: CommitIndexSearchRepository
 
     def __init__(
         self,
         locator: RepositoryLocator | None = None,
         synthesis_provider=None,
+        provider=None,
+        configuration_service=None,
     ) -> None:
         super().__init__()
         self._locator = locator or RepositoryLocator()
         self._synthesis_provider = synthesis_provider or GeminiSynthesisProvider()
+        self._provider = provider
+        self._configuration = configuration_service or AIConfigurationService()
+
+    async def _semantic_provider(self):
+        if self._provider is not None:
+            return self._provider
+        if not settings.OPENROUTER_API_KEY:
+            return None
+        configuration, error = await self._configuration.get_openrouter_settings()
+        if error or configuration is None:
+            return None
+        return configured_embedding_provider(configuration)
+
+    def _git(self) -> GitService:
+        root = self._locator.resolve(self._locator.knowledge_ref())
+        return GitService(Path(root), repo_id=self._locator.knowledge_ref())
 
     @handle_service_errors
     async def search(
-        self, query: str, area: str | None = None, limit: int = 10
-    ) -> ServiceResult[list[SearchHit]]:
+        self,
+        query: str,
+        area: str | None = None,
+        limit: int = 10,
+        db=None,
+    ) -> ServiceResult[KnowledgeSearchResultSet]:
         if not query.strip():
-            return [], None
-        root = self._locator.resolve(self._locator.knowledge_ref())
-        git = GitService(Path(root), repo_id=self._locator.knowledge_ref())
+            return KnowledgeSearchResultSet(hits=[], retrieval="lexical"), None
+        git = self._git()
         if not git.is_repository():
-            return [], None
+            return KnowledgeSearchResultSet(hits=[], retrieval="lexical"), None
+
         area_slug = (area or "").strip()
         prefixes = (
             tuple(f"{category}/{area_slug}" for category in KNOWLEDGE_CATEGORIES)
             if area_slug
             else None
         )
-        hits = DocumentService(git).search_lexical(
+        lexical = DocumentService(git).search_lexical(
             query,
             prefixes=prefixes,
             limit=max(1, min(limit, 50)),
         )
-        return hits, None
+        lexical_hits = self._label(lexical, git.repo_id)
+
+        provider = await self._semantic_provider()
+        if provider is None or db is None:
+            return KnowledgeSearchResultSet(hits=lexical_hits, retrieval="lexical"), None
+
+        try:
+            query_vector = await self._embed_query(provider, query)
+            chunks = await self._embeddings().list_ready_chunks(
+                model_id=provider.model_id,
+                model_version=provider.model_version,
+                dimensions=provider.dimensions,
+                area=area_slug or None,
+                db=db,
+            )
+            commit_hits = await self._commit_search().search_similar(
+                query_vector,
+                scope=SCOPE_KNOWLEDGE,
+                repo_ref=git.repo_id,
+                workspace_id=None,
+                model_id=provider.model_id,
+                model_version=provider.model_version,
+                dimensions=provider.dimensions,
+                area=area_slug or None,
+                limit=limit,
+                db=db,
+            )
+        except Exception:  # noqa: BLE001 — sin índice compatible se degrada
+            return KnowledgeSearchResultSet(hits=lexical_hits, retrieval="lexical"), None
+
+        if not chunks and not commit_hits:
+            return KnowledgeSearchResultSet(hits=lexical_hits, retrieval="lexical"), None
+
+        document_hits = self._document_hits(git, query, query_vector, chunks)
+        merged = self._merge(document_hits + commit_hits, limit)
+        return KnowledgeSearchResultSet(hits=merged, retrieval="semantic"), None
 
     @handle_service_errors
     async def find(
@@ -76,11 +155,13 @@ class KnowledgeSearchService(Service):
         area: str | None = None,
         limit: int = 10,
         language: str | None = None,
+        db=None,
     ) -> ServiceResult[KnowledgeFindResult | None]:
         """Sintetiza una respuesta usando únicamente fuentes recuperadas."""
-        hits, error = await self.search(query, area=area, limit=limit)
+        result, error = await self.search(query, area=area, limit=limit, db=db)
         if error:
             return None, error
+        hits = result.hits if result else []
         if not hits:
             return None, None
         sources = tuple(
@@ -93,7 +174,7 @@ class KnowledgeSearchService(Service):
             )
             for hit in hits
         )
-        result = await self._synthesis_provider.generate(
+        result_set = await self._synthesis_provider.generate(
             SynthesisInput(
                 system_prompt=(
                     "Answer only from retrieved Knowledge sources. Cite every claim "
@@ -106,4 +187,87 @@ class KnowledgeSearchService(Service):
                 operation_id=uuid4().hex,
             )
         )
-        return KnowledgeFindResult(synthesis=result, sources=tuple(hits)), None
+        return KnowledgeFindResult(synthesis=result_set, sources=tuple(hits)), None
+
+    async def _embed_query(self, provider, query: str) -> tuple[float, ...]:
+        digest = hashlib.sha256(query.encode("utf-8")).hexdigest()
+        vectors = await provider.embed(
+            EmbeddingInput(
+                texts=(query,),
+                content_hash=digest,
+                model_version=provider.model_version,
+            )
+        )
+        return tuple(float(value) for value in vectors[0].values)
+
+    def _document_hits(self, git, query, query_vector, chunks) -> list[SearchHit]:
+        best: dict[str, SearchHit] = {}
+        excerpts: dict[str, str] = {}
+        for chunk in chunks:
+            score = cosine_similarity(tuple(query_vector), tuple(chunk.vector))
+            current = best.get(chunk.path)
+            if current is not None and score <= current.score:
+                continue
+            if chunk.path not in excerpts:
+                try:
+                    excerpts[chunk.path] = excerpt_of(git.read(chunk.path), query)
+                except Exception:  # noqa: BLE001 — documento ausente en el árbol actual
+                    excerpts[chunk.path] = ""
+            best[chunk.path] = SearchHit(
+                reference=stable_reference(chunk.path, chunk.content_hash),
+                path=chunk.path,
+                commit=chunk.commit,
+                excerpt=excerpts[chunk.path],
+                score=score,
+                document_id=stable_reference(chunk.path, chunk.content_hash),
+                chunk_id=chunk.chunk_id,
+                source_kind="document",
+                scope=SCOPE_KNOWLEDGE,
+                repo_ref=git.repo_id,
+                commit_sha=chunk.commit,
+                index_status=chunk.index_status,
+            )
+        return list(best.values())
+
+    def _merge(self, hits: list[SearchHit], limit: int) -> list[SearchHit]:
+        by_reference: dict[str, SearchHit] = {}
+        for hit in hits:
+            current = by_reference.get(hit.reference)
+            if current is None or hit.score > current.score:
+                by_reference[hit.reference] = hit
+        merged = sorted(by_reference.values(), key=lambda hit: (-hit.score, hit.path))
+        return merged[:limit]
+
+    def _label(self, hits: list[SearchHit], repo_ref: str) -> list[SearchHit]:
+        return [
+            SearchHit(
+                reference=hit.reference,
+                path=hit.path,
+                commit=hit.commit,
+                excerpt=hit.excerpt,
+                score=hit.score,
+                document_id=hit.document_id,
+                chunk_id=hit.chunk_id,
+                source_kind="document",
+                scope=SCOPE_KNOWLEDGE,
+                repo_ref=repo_ref,
+                index_status="ready",
+            )
+            for hit in hits
+        ]
+
+    def _embeddings(self) -> KnowledgeEmbeddingRepository:
+        repository = getattr(self, "KnowledgeEmbeddingRepository", None)
+        if repository is not None:
+            return repository
+        from core.lib.register.container import resolve
+
+        return resolve(KnowledgeEmbeddingRepository)
+
+    def _commit_search(self) -> CommitIndexSearchRepository:
+        repository = getattr(self, "CommitIndexSearchRepository", None)
+        if repository is not None:
+            return repository
+        from core.lib.register.container import resolve
+
+        return resolve(CommitIndexSearchRepository)

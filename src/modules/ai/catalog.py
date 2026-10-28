@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from core.config.settings import settings
 from .constants import DEFAULT_OPENROUTER_BASE_URL
 
-ModelCapability = Literal["classifier", "embedding", "jev-decision"]
+ModelCapability = Literal["classifier", "embedding", "jev-decision", "commit-normalizer"]
 
 
 class CatalogModel(BaseModel):
@@ -20,6 +20,8 @@ class CatalogModel(BaseModel):
     output_modalities: list[str]
     supported_parameters: list[str]
     compatible: bool
+    input_price_per_million: float | None = None
+    output_price_per_million: float | None = None
 
 
 class ModelCatalogResult(BaseModel):
@@ -113,6 +115,7 @@ class OpenRouterModelCatalog:
             architecture = row.get("architecture") or {}
             modalities = architecture.get("input_modalities") or []
             output_modalities = architecture.get("output_modalities") or []
+            pricing = row.get("pricing") or {}
             parsed.append(
                 CatalogModel(
                     id=row["id"],
@@ -129,6 +132,10 @@ class OpenRouterModelCatalog:
                             & set(row.get("supported_parameters") or [])
                         )
                     ),
+                    input_price_per_million=self._price_per_million(pricing, "prompt"),
+                    output_price_per_million=self._price_per_million(
+                        pricing, "completion"
+                    ),
                 )
             )
         self._cached_models = parsed
@@ -143,6 +150,17 @@ class OpenRouterModelCatalog:
                 response = await client.get(url, headers=headers)
         response.raise_for_status()
         return response
+
+    @staticmethod
+    def _price_per_million(pricing: dict, key: str) -> float | None:
+        """OpenRouter publica dólares por token; el panel muestra por millón."""
+        value = pricing.get(key)
+        if value in (None, ""):
+            return None
+        try:
+            return round(float(value) * 1_000_000, 6)
+        except (TypeError, ValueError):
+            return None
 
     @staticmethod
     def _supports(model: CatalogModel, capability: ModelCapability) -> bool:

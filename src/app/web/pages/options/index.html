@@ -32,6 +32,18 @@
       </fieldset>
 
       <fieldset class="space-y-3 rounded-box border border-base-300 p-4">
+        <legend class="px-2 font-medium">Modelo de lenguaje</legend>
+        <label class="form-control">
+          <span class="label">Buscar modelos con salida estructurada</span>
+          <input class="input input-bordered" id="commit-query" type="search" autocomplete="off">
+        </label>
+        <select class="select select-bordered w-full" name="commit_normalizer_model" id="commit-model">
+          <option value="">Sin modelo seleccionado</option>
+        </select>
+        <p class="text-sm text-base-content/70">Convierte la respuesta del chat en OKF válido antes de guardarla. El precio mostrado es el vigente en OpenRouter por millón de tokens.</p>
+      </fieldset>
+
+      <fieldset class="space-y-3 rounded-box border border-base-300 p-4">
         <legend class="px-2 font-medium">Embeddings</legend>
         <label class="form-control">
           <span class="label">Buscar modelos de embeddings</span>

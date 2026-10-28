@@ -1,6 +1,6 @@
 export {};
 
-type Capability = "classifier" | "embedding" | "jev-decision";
+type Capability = "classifier" | "embedding" | "jev-decision" | "commit-normalizer";
 type CatalogItem = {
   id: string;
   name: string;
@@ -9,10 +9,13 @@ type CatalogItem = {
   output_modalities: string[];
   supported_parameters: string[];
   compatible: boolean;
+  input_price_per_million: number | null;
+  output_price_per_million: number | null;
 };
 type OpenRouterSettings = {
   base_url: string;
   classifier_model: string | null;
+  commit_normalizer_model: string | null;
   embedding_model: string;
   embedding_version: string;
   embedding_dimensions: number;
@@ -45,9 +48,19 @@ async function loadSettings() {
   }
   await Promise.all([
     loadModels("classifier", "#classifier-query", "#classifier-model", settings.classifier_model),
+    loadModels("commit-normalizer", "#commit-query", "#commit-model", settings.commit_normalizer_model),
     loadModels("embedding", "#embedding-query", "#embedding-model", settings.embedding_model),
     loadModels("jev-decision", "#decision-query", "#decision-models", null),
   ]);
+}
+
+function priceLabel(model: CatalogItem): string {
+  const input = model.input_price_per_million;
+  const output = model.output_price_per_million;
+  if (input === null || output === null) return "precio no disponible";
+  if (input === 0 && output === 0) return "Gratis";
+  const amount = (value: number) => `$${value < 0.01 ? value.toFixed(4) : value.toFixed(2)}`;
+  return `${amount(input)} entrada · ${amount(output)} salida por 1M tokens`;
 }
 
 async function loadModels(
@@ -94,7 +107,7 @@ async function loadModels(
   for (const model of result.data) {
     const option = document.createElement("option");
     option.value = model.id;
-    option.textContent = `${model.name} — ${model.id}`;
+    option.textContent = `${model.name} — ${model.id} · ${priceLabel(model)}`;
     option.selected = model.id === selected;
     select.append(option);
   }
@@ -117,6 +130,7 @@ form?.addEventListener("submit", async (event) => {
     const settings = {
       ...values,
       classifier_model: values.classifier_model || null,
+      commit_normalizer_model: values.commit_normalizer_model || null,
       embedding_dimensions: Number(values.embedding_dimensions),
     };
     await request<OpenRouterSettings>("/api/v1/options/ai/openrouter", {
@@ -133,6 +147,7 @@ form?.addEventListener("submit", async (event) => {
 
 for (const [capability, query, select] of [
   ["classifier", "#classifier-query", "#classifier-model"],
+  ["commit-normalizer", "#commit-query", "#commit-model"],
   ["embedding", "#embedding-query", "#embedding-model"],
 ] as const) {
   document.querySelector<HTMLInputElement>(query)?.addEventListener("input", () => {
@@ -147,6 +162,7 @@ document.querySelector<HTMLButtonElement>("#refresh-models")?.addEventListener("
   try {
     await Promise.all([
       loadModels("classifier", "#classifier-query", "#classifier-model", document.querySelector<HTMLSelectElement>("#classifier-model")?.value ?? "", true),
+      loadModels("commit-normalizer", "#commit-query", "#commit-model", document.querySelector<HTMLSelectElement>("#commit-model")?.value ?? "", true),
       loadModels("embedding", "#embedding-query", "#embedding-model", document.querySelector<HTMLSelectElement>("#embedding-model")?.value ?? "", true),
       loadModels("jev-decision", "#decision-query", "#decision-models", null, true),
     ]);

@@ -37,6 +37,23 @@ class MergeResult:
 
 
 @dataclass(frozen=True)
+class CommitBundle:
+    """Contenido derivado de un commit ya creado.
+
+    ``memo`` es el mensaje sin los trailers de auditoría; ``diff`` es el
+    parche consolidado frente al primer parent y ``paths`` las rutas que
+    tocó el commit. Los trailers se conservan aparte para no duplicarlos
+    en el memo indexado.
+    """
+
+    commit: str
+    memo: str
+    diff: str
+    paths: tuple[str, ...]
+    trailers: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class CommitContext:
     """Procedencia de una mutación.
 

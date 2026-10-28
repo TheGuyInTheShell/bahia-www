@@ -16,18 +16,23 @@ from core.lib.decorators.services import Services
 from core.lib.register.service import Service
 
 from ..authorization.services import AuthorizationService
+from ..embedding.services import EmbeddingService
 from .constants import INDEX_READY, INDEX_STALE
-from .exceptions import DocumentNotFoundError, ValidationFailedError
+from .exceptions import DocumentNotFoundError
 from .repository import DocumentRepository
 from .schemas import DocumentRefRead
+from ...documents.git.locator import RepositoryLocator
+from ...documents.git.services import GitService
+from ...documents.index.services import IndexService
 from ...documents.search.schemas import DocumentSummary
 
 
 @Repositories(DocumentRepository)
-@Services(AuthorizationService)
+@Services(AuthorizationService, EmbeddingService)
 class DocumentRefService(Service):
     DocumentRepository: DocumentRepository
     AuthorizationService: AuthorizationService
+    EmbeddingService: EmbeddingService
 
     @injectable
     @handle_service_errors
@@ -148,32 +153,52 @@ class DocumentRefService(Service):
         if document is None or document.workspace_id != workspace_id:
             return None, DocumentNotFoundError()
 
-        if index_service is None:
-            return None, ValidationFailedError(
-                "No index service is available to reindex the document."
-            )
+        root = RepositoryLocator().resolve(document.git_repo_id)
+        git = GitService(root, repo_id=document.git_repo_id)
+        if not git.exists(document.path):
+            return None, DocumentNotFoundError()
+        content = git.read(document.path)
+        index_service = index_service or IndexService(git)
 
-        content = ""
+        content_hash = index_service.content_hash(content)
         summary = DocumentSummary(
             id=str(document.id),
             path=document.path,
             title=document.path,
             head_commit=document.head_commit,
-            content_hash=document.content_hash,
+            content_hash=content_hash,
             index_status=document.index_status,
         )
-        outcome = await index_service.index_document(summary, content)
+        prepared = await index_service.prepare_markdown(summary, content)
 
-        if outcome.fresh:
+        if prepared.ready:
+            _, error = await self.EmbeddingService.index_document(
+                document_ref_id=document.id,
+                content_hash=prepared.content_hash,
+                chunks=[
+                    {
+                        "chunk_id": chunk["chunk_id"],
+                        "chunk_text_hash": chunk["chunk_text_hash"],
+                        "vector": list(chunk["vector"]),
+                    }
+                    for chunk in prepared.chunks
+                ],
+                model_id=prepared.model_id,
+                model_version=prepared.model_version,
+                dimensions=prepared.dimensions,
+                db=db,
+            )
+            if error:
+                return None, error
             await self.DocumentRepository.update_index_status(
                 document_id, INDEX_READY, db=db
             )
 
         return {
             "document_id": document.id,
-            "status": outcome.status,
-            "model_id": outcome.model_id,
-            "model_version": outcome.model_version,
-            "chunks": outcome.chunks,
-            "reason_codes": outcome.reason_codes or [],
+            "status": prepared.status,
+            "model_id": prepared.model_id,
+            "model_version": prepared.model_version,
+            "chunks": len(prepared.chunks),
+            "reason_codes": list(prepared.reason_codes),
         }, None

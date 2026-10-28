@@ -17,6 +17,9 @@ from core.lib.register.repository import Repository
 from .constants import EMBEDDING_READY
 from .models import KnowledgeEmbedding
 from .schemas import KnowledgeEmbeddingRead
+from ..document.constants import INDEX_READY
+from ..document.models import KnowledgeDocumentRef
+from ...documents.search.schemas import IndexedChunk
 
 
 class KnowledgeEmbeddingRepository(Repository):
@@ -87,6 +90,50 @@ class KnowledgeEmbeddingRepository(Repository):
         if row is None:
             return None
         return self._to_schema(row)
+
+    @injectable
+    async def list_ready_chunks(
+        self,
+        model_id: str,
+        model_version: str,
+        dimensions: int,
+        area: str | None = None,
+        db: AsyncSession = Depends(get_async_db),
+    ) -> list[IndexedChunk]:
+        """Fragmentos buscables del corpus global con identidad exacta."""
+        stmt = (
+            select(KnowledgeEmbedding, KnowledgeDocumentRef)
+            .join(
+                KnowledgeDocumentRef,
+                KnowledgeDocumentRef.id == KnowledgeEmbedding.document_ref_id,
+            )
+            .where(
+                KnowledgeEmbedding.status == EMBEDDING_READY,
+                KnowledgeEmbedding.is_deleted.is_(False),
+                KnowledgeEmbedding.model_id == model_id,
+                KnowledgeEmbedding.model_version == model_version,
+                KnowledgeEmbedding.dimensions == dimensions,
+                KnowledgeDocumentRef.index_status == INDEX_READY,
+                KnowledgeDocumentRef.is_deleted.is_(False),
+            )
+        )
+        rows = (await db.execute(stmt)).all()
+        chunks: list[IndexedChunk] = []
+        for embedding, document in rows:
+            if area:
+                parts = document.path.split("/")
+                if len(parts) < 3 or parts[1] != area:
+                    continue
+            chunks.append(
+                IndexedChunk(
+                    path=document.path,
+                    content_hash=embedding.content_hash,
+                    commit=document.head_commit,
+                    chunk_id=embedding.chunk_id,
+                    vector=tuple(float(value) for value in embedding.vector),
+                )
+            )
+        return chunks
 
     def _to_schema(self, row) -> KnowledgeEmbeddingRead:
         return KnowledgeEmbeddingRead(

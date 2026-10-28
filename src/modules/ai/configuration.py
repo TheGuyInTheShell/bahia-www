@@ -26,6 +26,7 @@ from src.modules.workspaces.embedding.services import EmbeddingService
 DEFAULT_OPENROUTER_SETTINGS = {
     "base_url": DEFAULT_OPENROUTER_BASE_URL,
     "classifier_model": None,
+    "commit_normalizer_model": None,
     "embedding_model": DEFAULT_OPENROUTER_EMBEDDING_MODEL,
     "embedding_version": DEFAULT_OPENROUTER_EMBEDDING_VERSION,
     "embedding_dimensions": DEFAULT_OPENROUTER_EMBEDDING_DIMENSIONS,
@@ -37,6 +38,7 @@ class OpenRouterSettings(BaseModel):
 
     base_url: str = DEFAULT_OPENROUTER_SETTINGS["base_url"]
     classifier_model: str | None = None
+    commit_normalizer_model: str | None = None
     embedding_model: str = Field(
         default=DEFAULT_OPENROUTER_SETTINGS["embedding_model"], min_length=1
     )
@@ -47,7 +49,12 @@ class OpenRouterSettings(BaseModel):
         default=DEFAULT_OPENROUTER_EMBEDDING_DIMENSIONS, ge=1, le=65536, strict=True
     )
 
-    @field_validator("classifier_model", "embedding_model", "embedding_version")
+    @field_validator(
+        "classifier_model",
+        "commit_normalizer_model",
+        "embedding_model",
+        "embedding_version",
+    )
     @classmethod
     def validate_model_names(cls, value: str | None) -> str | None:
         if value is not None:
@@ -129,6 +136,7 @@ class AIConfigurationService(Service):
         )
         for field, capability in (
             ("classifier_model", "classifier"),
+            ("commit_normalizer_model", "commit-normalizer"),
             ("embedding_model", "embedding"),
         ):
             model_id = payload.get(field)

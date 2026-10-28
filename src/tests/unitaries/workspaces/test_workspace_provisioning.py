@@ -63,7 +63,7 @@ class FakeProvisioner:
         self.error = error
         self.calls = []
 
-    async def provision(self, repo_ref, title, user_id=0):
+    async def provision(self, repo_ref, title, user_id=0, db=None):
         self.calls.append((repo_ref, title, user_id))
         return [], self.error
 

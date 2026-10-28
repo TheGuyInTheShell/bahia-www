@@ -8,10 +8,20 @@ from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
 from core.lib.register.service import Service
 
 from ...documents.areas import area_index_content, area_index_path, is_valid_area_slug
-from ...documents.constants import CATEGORY_TYPES, KNOWLEDGE_SHARED_AREA
+from ...documents.commit_index.coordinator import CommitCoordinator, MarkdownChange
+from ...documents.commit_index.pipeline import (
+    KnowledgeMarkdownIndexer,
+    NullCommitIndexer,
+    NullMarkdownIndexer,
+)
+from ...documents.commit_index.services import CommitIndexService
+from ...documents.constants import CATEGORY_TYPES, KNOWLEDGE_SHARED_AREA, SCOPE_KNOWLEDGE
 from ...documents.git.locator import RepositoryLocator
 from ...documents.git.schemas import CommitContext
 from ...documents.git.services import GitService
+from ...documents.index.services import IndexService
+from ..document.services import KnowledgeDocumentService
+from ..embedding.services import KnowledgeEmbeddingService
 from ..exceptions import ValidationFailedError
 from .exceptions import AreaAlreadyExistsError, AreaNotFoundError
 
@@ -36,6 +46,25 @@ class KnowledgeAreaFolderService(Service):
         git.ensure_repository()
         return git
 
+    def _coordinator(self, git: GitService, db) -> CommitCoordinator:
+        if db is None:
+            return CommitCoordinator(
+                git=git,
+                markdown_indexer=NullMarkdownIndexer(),
+                commit_indexer=NullCommitIndexer(),
+            )
+        from core.lib.register.container import resolve
+
+        return CommitCoordinator(
+            git=git,
+            markdown_indexer=KnowledgeMarkdownIndexer(
+                IndexService(git),
+                resolve(KnowledgeDocumentService),
+                resolve(KnowledgeEmbeddingService),
+            ),
+            commit_indexer=CommitIndexService(),
+        )
+
     def _validate(self, category: str, slug: str) -> None:
         if category not in CATEGORY_TYPES:
             raise ValidationFailedError(f"Unknown knowledge category: {category}")
@@ -52,6 +81,7 @@ class KnowledgeAreaFolderService(Service):
         title: str,
         description: str,
         user_id: int = 0,
+        db=None,
     ) -> ServiceResult[str]:
         """Crea la carpeta, su índice y un commit por la operación."""
         self._validate(category, slug)
@@ -60,16 +90,25 @@ class KnowledgeAreaFolderService(Service):
         if git.exists(path):
             return None, AreaAlreadyExistsError()
 
-        git.write_atomic(path, area_index_content(category, title, description))
-        git.commit(
-            [path],
-            f"Create knowledge area {category}/{slug}",
-            CommitContext(
+        _, error = await self._coordinator(git, db).commit_content(
+            scope=SCOPE_KNOWLEDGE,
+            repo_ref=git.repo_id,
+            workspace_id=None,
+            changes=[
+                MarkdownChange(
+                    path, area_index_content(category, title, description)
+                )
+            ],
+            git_message=f"Create knowledge area {category}/{slug}",
+            context=CommitContext(
                 user_id=user_id,
                 user_label=str(user_id),
                 source="knowledge-area",
             ),
+            db=db,
         )
+        if error:
+            return None, error
         return path, None
 
     @handle_service_errors
@@ -80,6 +119,7 @@ class KnowledgeAreaFolderService(Service):
         title: str,
         description: str,
         user_id: int = 0,
+        db=None,
     ) -> ServiceResult[str]:
         """Actualiza el ``index.md`` de un área existente."""
         self._validate(category, slug)
@@ -88,14 +128,23 @@ class KnowledgeAreaFolderService(Service):
         if not git.exists(path):
             return None, AreaNotFoundError()
 
-        git.write_atomic(path, area_index_content(category, title, description))
-        git.commit(
-            [path],
-            f"Update knowledge area {category}/{slug}",
-            CommitContext(
+        _, error = await self._coordinator(git, db).commit_content(
+            scope=SCOPE_KNOWLEDGE,
+            repo_ref=git.repo_id,
+            workspace_id=None,
+            changes=[
+                MarkdownChange(
+                    path, area_index_content(category, title, description)
+                )
+            ],
+            git_message=f"Update knowledge area {category}/{slug}",
+            context=CommitContext(
                 user_id=user_id,
                 user_label=str(user_id),
                 source="knowledge-area",
             ),
+            db=db,
         )
+        if error:
+            return None, error
         return path, None

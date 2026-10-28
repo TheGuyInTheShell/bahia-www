@@ -9,6 +9,7 @@ class OpenRouterSettingsUpdate(BaseModel):
 
     base_url: str | None = None
     classifier_model: str | None = None
+    commit_normalizer_model: str | None = None
     embedding_model: str | None = None
     embedding_version: str | None = None
     embedding_dimensions: int | None = Field(default=None, ge=1, le=65536, strict=True)
@@ -17,6 +18,7 @@ class OpenRouterSettingsUpdate(BaseModel):
 class OpenRouterSettingsResponse(BaseModel):
     base_url: str
     classifier_model: str | None
+    commit_normalizer_model: str | None
     embedding_model: str
     embedding_version: str
     embedding_dimensions: int
@@ -30,6 +32,8 @@ class ModelCatalogItem(BaseModel):
     output_modalities: list[str]
     supported_parameters: list[str]
     compatible: bool
+    input_price_per_million: float | None = None
+    output_price_per_million: float | None = None
 
 
 class ModelCatalogResponse(BaseModel):
@@ -37,4 +41,4 @@ class ModelCatalogResponse(BaseModel):
     error: str | None = None
 
 
-ModelCapability = Literal["classifier", "embedding", "jev-decision"]
+ModelCapability = Literal["classifier", "embedding", "jev-decision", "commit-normalizer"]

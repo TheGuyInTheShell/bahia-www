@@ -27,11 +27,14 @@ def allow_options_page():
         Shield._resolvers.pop("Options administration", None)
 
 
-def test_options_page_renders_both_model_selectors(client, allow_options_page):
+def test_options_page_renders_every_model_selector(client, allow_options_page):
     response = client.get("/options")
 
     assert response.status_code == 200
     assert 'id="classifier-model"' in response.text
+    assert 'name="commit_normalizer_model"' in response.text
+    assert ">Modelo de lenguaje<" in response.text
+    assert 'id="commit-model"' in response.text
     assert 'id="embedding-model"' in response.text
     assert 'id="decision-models"' in response.text
     assert "/app-static/ts/index.js" in response.text
@@ -73,10 +76,12 @@ def test_openrouter_settings_api_returns_only_public_configuration(
     from src.modules.ai.configuration import AIConfigurationService
     from src.modules.ai.configuration import OpenRouterSettings
 
-    settings = OpenRouterSettings(classifier_model="vendor/chat-model")
-    service = resolve(AIConfigurationService)
+    settings = OpenRouterSettings(
+        classifier_model="vendor/chat-model",
+        commit_normalizer_model="vendor/normalizer",
+    )
     monkeypatch.setattr(
-        service,
+        AIConfigurationService,
         "get_openrouter_settings",
         AsyncMock(return_value=(settings, None)),
     )
@@ -85,6 +90,7 @@ def test_openrouter_settings_api_returns_only_public_configuration(
     assert response.status_code == 200
     assert response.json()["base_url"] == "https://openrouter.ai/api/v1"
     assert response.json()["classifier_model"] == "vendor/chat-model"
+    assert response.json()["commit_normalizer_model"] == "vendor/normalizer"
     assert "OPENROUTER_API_KEY" not in response.text
 
 
@@ -96,9 +102,8 @@ def test_openrouter_settings_api_passes_only_the_typed_update_fields(
     from src.modules.ai.configuration import OpenRouterSettings
 
     settings = OpenRouterSettings(embedding_dimensions=768)
-    service = resolve(AIConfigurationService)
     update = AsyncMock(return_value=(settings, None))
-    monkeypatch.setattr(service, "update_openrouter_settings", update)
+    monkeypatch.setattr(AIConfigurationService, "update_openrouter_settings", update)
     csrf_token = client.app.state.csrf.generate_token()
     client.cookies.set("csrf_token", csrf_token)
     response = client.put(
@@ -173,15 +178,17 @@ def test_model_catalog_api_returns_typed_capability_metadata(
                 output_modalities=["decisions"],
                 supported_parameters=[],
                 compatible=False,
+                input_price_per_million=3.0,
+                output_price_per_million=15.0,
             )
         ]
     )
-    service = resolve(AIConfigurationService)
     monkeypatch.setattr(
-        service,
+        AIConfigurationService,
         "list_models",
         AsyncMock(return_value=(catalog, None)),
     )
+
     response = client.get(
         "/api/v1/options/ai/models?capability=jev-decision&q=jev"
     )
@@ -189,3 +196,5 @@ def test_model_catalog_api_returns_typed_capability_metadata(
     assert response.status_code == 200
     assert response.json()["data"][0]["output_modalities"] == ["decisions"]
     assert response.json()["data"][0]["compatible"] is False
+    assert response.json()["data"][0]["input_price_per_million"] == 3.0
+    assert response.json()["data"][0]["output_price_per_million"] == 15.0

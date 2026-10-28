@@ -16,9 +16,11 @@ from core.lib.register import Controller
 from core.security.guards import guard
 from core.security.shield import Shield
 
-from src.api.utils.auth import correlation_id, current_user_id
+from src.api.utils.auth import active_locale, correlation_id, current_user_id
 from src.api.utils.errors import api_error
 from src.api.knowledge.types import (
+    KnowledgeCommitPrepareRequest,
+    KnowledgeCommitPrepareResponse,
     KnowledgeCommitRequest,
     KnowledgeCommitResponse,
     KnowledgeSearchRequest,
@@ -29,6 +31,9 @@ from src.modules.knowledge.area.services import KnowledgeAreaService
 from src.modules.knowledge.actor.schemas import KnowledgeActorWrite
 from src.modules.knowledge.actor.services import KnowledgeActorService
 from src.modules.knowledge.commit.services import KnowledgeCommitService
+from src.modules.documents.commit_index.reindex import CommitIndexReindexService
+from src.modules.ai.operations.services import QueryOperationService
+from src.api.operations.types import QueryOperationRequest, QueryOperationResponse
 from src.modules.knowledge.document.services import KnowledgeDocumentService
 from src.modules.knowledge.search.services import KnowledgeSearchService
 from src.modules.knowledge.search.services import select_single_hit
@@ -43,6 +48,8 @@ from src.modules.users.services import UsersService
     KnowledgeActorService,
     KnowledgeCommitService,
     KnowledgeSearchService,
+    CommitIndexReindexService,
+    QueryOperationService,
 )
 class KnowledgeController(Controller):
     UsersService: UsersService
@@ -51,6 +58,8 @@ class KnowledgeController(Controller):
     KnowledgeActorService: KnowledgeActorService
     KnowledgeCommitService: KnowledgeCommitService
     KnowledgeSearchService: KnowledgeSearchService
+    CommitIndexReindexService: CommitIndexReindexService
+    QueryOperationService: QueryOperationService
 
     @Get("/actor-profile")
     @Shield.need(
@@ -200,6 +209,47 @@ class KnowledgeController(Controller):
             return api_error(error, correlation_id(request))
         return result
 
+    @Post("/commit/prepare")
+    @guard.rate_limit(
+        requests=settings.RATE_LIMIT_SEARCH_REQUESTS,
+        window=settings.RATE_LIMIT_SEARCH_WINDOW,
+    )
+    @Shield.need(
+        name="knowledge.documents.write",
+        action="write",
+        type="endpoint",
+        description="Normaliza un documento y resuelve su destino antes de confirmarlo.",
+    )
+    async def prepare_commit(
+        self,
+        request: Request,
+        payload: KnowledgeCommitPrepareRequest,
+        db: AsyncSession = Depends(get_async_db),
+    ):
+        await current_user_id(request, self.UsersService, db)
+        result, error = await self.KnowledgeCommitService.prepare(
+            payload.content, db=db
+        )
+        if error:
+            return api_error(error, correlation_id(request))
+        return KnowledgeCommitPrepareResponse(
+            content=result.content,
+            normalized=result.normalized,
+            model=result.model,
+            status=result.status,
+            category=result.category,
+            area=result.area,
+            candidates=[
+                {
+                    "category": candidate.category,
+                    "area": candidate.area,
+                    "score": candidate.score,
+                }
+                for candidate in result.candidates
+            ],
+            message=result.message,
+        )
+
     @Post("/commit")
     @guard.rate_limit(
         requests=settings.RATE_LIMIT_SEARCH_REQUESTS,
@@ -222,6 +272,7 @@ class KnowledgeController(Controller):
             payload.content,
             user_id=user_id,
             operation_id=payload.operation_id,
+            db=db,
         )
         if error:
             return api_error(error, correlation_id(request))
@@ -231,6 +282,80 @@ class KnowledgeController(Controller):
             reference=result.reference,
             category=result.category,
             area=result.area,
+            document_index_status=result.document_index_status,
+            commit_artifact_status=result.commit_artifact_status,
+        )
+
+    @Post("/commits/{commit_sha}/reindex")
+    @Shield.need(
+        name="knowledge.commits.reindex",
+        action="write",
+        type="endpoint",
+        description="Reindexa memo y diff de un commit confirmado en Knowledge.",
+    )
+    async def reindex_commit(
+        self,
+        request: Request,
+        commit_sha: str,
+        db: AsyncSession = Depends(get_async_db),
+    ):
+        await current_user_id(request, self.UsersService, db)
+        result, error = await self.CommitIndexReindexService.reindex_commit(
+            scope="knowledge",
+            repo_ref=settings.KNOWLEDGE_REPO_REF,
+            workspace_id=None,
+            commit_sha=commit_sha,
+            db=db,
+        )
+        if error:
+            return api_error(error, correlation_id(request))
+        return result
+
+    @Post("/query-operations")
+    @guard.rate_limit(
+        requests=settings.RATE_LIMIT_SEARCH_REQUESTS,
+        window=settings.RATE_LIMIT_SEARCH_WINDOW,
+    )
+    @Shield.need(
+        name="knowledge.query.execute",
+        action="read",
+        type="endpoint",
+        description="Consulta explícita sobre destinos autorizados de Knowledge.",
+    )
+    async def query_operation(
+        self,
+        request: Request,
+        payload: QueryOperationRequest,
+        db: AsyncSession = Depends(get_async_db),
+    ):
+        user_id = await current_user_id(request, self.UsersService, db)
+        result, error = await self.QueryOperationService.execute(
+            user_id=user_id,
+            instruction=payload.instruction,
+            workspace_id=None,
+            operation_id=payload.operation_id,
+            locale=active_locale(request),
+            db=db,
+        )
+        if error:
+            return api_error(error, correlation_id(request))
+        return QueryOperationResponse(
+            status=result.status,
+            answer=result.answer,
+            citations=list(result.citations),
+            destinations=[
+                {
+                    "id": destination.id,
+                    "scope": destination.scope,
+                    "repo_ref": destination.repo_ref,
+                    "workspace_id": destination.workspace_id,
+                    "category": destination.category,
+                    "area": destination.area,
+                }
+                for destination in result.destinations
+            ],
+            hits=list(result.hits),
+            clarification=result.clarification,
         )
 
     @Post("/search")
@@ -253,13 +378,13 @@ class KnowledgeController(Controller):
         await current_user_id(request, self.UsersService, db)
         if payload.mode == "find":
             summary, error = await self.KnowledgeSearchService.find(
-                payload.query, area=payload.area, limit=payload.limit
+                payload.query, area=payload.area, limit=payload.limit, db=db
             )
             if error:
                 return api_error(error, correlation_id(request))
             return KnowledgeSearchResponse(
                 scope="global",
-                retrieval="lexical",
+                retrieval="semantic" if summary else "lexical",
                 ambiguous=False,
                 hits=list(summary.sources) if summary else [],
                 summary=summary.synthesis.text if summary else None,
@@ -267,18 +392,18 @@ class KnowledgeController(Controller):
             )
 
         result, error = await self.KnowledgeSearchService.search(
-            payload.query, area=payload.area, limit=payload.limit
+            payload.query, area=payload.area, limit=payload.limit, db=db
         )
         if error:
             return api_error(error, correlation_id(request))
         ambiguous = False
         if payload.mode == "search:one":
-            result, ambiguous = select_single_hit(result)
+            result.hits, ambiguous = select_single_hit(result.hits)
         return KnowledgeSearchResponse(
             scope="global",
-            retrieval="lexical",
+            retrieval=result.retrieval,
             ambiguous=ambiguous,
-            hits=result,
+            hits=result.hits,
         )
 
     @Get("/documents/{document_id}")

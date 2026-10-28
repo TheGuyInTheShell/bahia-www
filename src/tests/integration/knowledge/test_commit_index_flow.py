@@ -1,0 +1,293 @@
+"""Flujo E2E: commit, índice memo/diff y búsqueda con citas.
+
+Usa un repositorio temporal, una base SQLite en memoria y un provider
+determinista. No depende del corpus ni de la base local.
+"""
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from main import app
+
+CONTENT = (
+    "---\ntype: decision\ntitle: Local vector index\n"
+    "description: Decision about the SQLite vector index and Git rebuild.\n---\n\n"
+    "The vector index is stored in SQLite and rebuilt from Git.\n"
+)
+
+
+class DeterministicProvider:
+    model_id = "test/model"
+    model_version = "1"
+    dimensions = 2
+
+    def chunk(self, text, content_hash):
+        parts = [text[index : index + 400] for index in range(0, len(text), 400)] or [""]
+        return [(f"{content_hash[:8]}-{index}", part) for index, part in enumerate(parts)]
+
+    async def embed(self, input):
+        from src.modules.ai.providers.contracts import Vector, text_hash
+
+        return [
+            Vector(
+                chunk_id=f"{input.content_hash[:8]}-{index}",
+                chunk_text_hash=text_hash(text),
+                values=(1.0, 0.0),
+                model_id=self.model_id,
+                model_version=self.model_version,
+                dimensions=self.dimensions,
+            )
+            for index, text in enumerate(input.texts)
+        ]
+
+    def validate(self, vectors, expected):
+        assert len(vectors) == expected
+
+
+@pytest.fixture
+def knowledge_api_client(tmp_path, monkeypatch):
+    from core.config.settings import settings
+    from core.database import get_async_db
+    from core.security.shield.provider import ResolverProvider
+    from core.security.shield.shield import Shield
+    from src.modules.documents.areas import area_index_content
+    from src.modules.documents.commit_index.models import (
+        CommitIndexEmbedding,
+        CommitIndexRecord,
+    )
+    from src.modules.documents.git.schemas import CommitContext
+    from src.modules.documents.git.services import GitService
+    from src.modules.knowledge.document.models import KnowledgeDocumentRef
+    from src.modules.knowledge.embedding.models import KnowledgeEmbedding
+    from src.modules.users.services import UsersService
+
+    provider = DeterministicProvider()
+    repos = tmp_path / "repos"
+    monkeypatch.setattr(settings, "WORKSPACE_REPOS_ROOT", repos)
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "")
+    monkeypatch.setattr(settings, "KNOWLEDGE_REPO_REF", "knowledge")
+
+    import src.modules.documents.index.services as index_module
+    import src.modules.documents.commit_index.services as commit_module
+    import src.modules.knowledge.search.services as search_module
+    from core.lib.register.container import reset
+
+    reset()
+
+    for module in (index_module, commit_module):
+        monkeypatch.setattr(
+            module, "configured_embedding_provider", lambda *args, **kwargs: provider
+        )
+
+    async def semantic_provider(self):
+        return provider
+
+    monkeypatch.setattr(
+        search_module.KnowledgeSearchService, "_semantic_provider", semantic_provider
+    )
+
+    git = GitService(repos / "knowledge", repo_id="knowledge")
+    git.ensure_repository()
+    index_path = "decisions/sistemas/index.md"
+    git.write_atomic(
+        index_path,
+        area_index_content(
+            "decisions",
+            "Sistemas",
+            "Decisions about the vector index stored in SQLite and rebuilt from Git.",
+        ),
+    )
+    git.commit(
+        [index_path], "Seed area", CommitContext(user_id=1, user_label="Test")
+    )
+
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'app.db'}")
+    tables = (
+        KnowledgeDocumentRef.__table__,
+        KnowledgeEmbedding.__table__,
+        CommitIndexRecord.__table__,
+        CommitIndexEmbedding.__table__,
+    )
+
+    async def prepare_database():
+        async with engine.begin() as connection:
+            for table in tables:
+                await connection.run_sync(table.create)
+
+    import asyncio
+
+    asyncio.run(prepare_database())
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def override_db():
+        async with session_factory() as session:
+            yield session
+
+    async def fake_current_user(self, token, db=None):
+        return type("User", (), {"id": 1})(), None
+
+    monkeypatch.setattr(UsersService, "get_current_user_api", fake_current_user)
+    app.dependency_overrides[get_async_db] = override_db
+
+    class AllowAll(ResolverProvider):
+        def resolve(self, *args, **kwargs):
+            return True
+
+    contexts = ("Knowledge API", "Workspaces API")
+    originals = {context: Shield._resolvers.get(context) for context in contexts}
+    for context in contexts:
+        Shield._resolvers[context] = AllowAll()
+
+    with TestClient(app, client=("127.0.0.1", 50021), follow_redirects=True) as client:
+        yield type(
+            "KnowledgeApi",
+            (),
+            {
+                "client": client,
+                "git": git,
+                "headers": {"Authorization": "Bearer test"},
+            },
+        )()
+
+    for context, original in originals.items():
+        if original:
+            Shield._resolvers[context] = original
+        else:
+            Shield._resolvers.pop(context, None)
+    app.dependency_overrides.pop(get_async_db, None)
+    asyncio.run(engine.dispose())
+
+
+def test_prepare_normalizes_and_reports_the_destination_without_writing(
+    knowledge_api_client, monkeypatch
+):
+    from unittest.mock import AsyncMock
+
+    from src.modules.ai.normalizer.services import (
+        CommitNormalization,
+        CommitNormalizerService,
+    )
+
+    monkeypatch.setattr(
+        CommitNormalizerService,
+        "normalize",
+        AsyncMock(
+            return_value=(
+                CommitNormalization(
+                    content=CONTENT, model="vendor/normalizer", applied=True
+                ),
+                None,
+            )
+        ),
+    )
+    client = knowledge_api_client.client
+    head = knowledge_api_client.git.head_commit()
+
+    response = client.post(
+        "/api/v1/knowledge/commit/prepare",
+        json={"content": "texto sin estructura"},
+        headers=knowledge_api_client.headers,
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["status"] == "ready"
+    assert body["normalized"] is True
+    assert body["model"] == "vendor/normalizer"
+    assert body["area"] == "sistemas"
+    assert body["content"] == CONTENT
+    assert knowledge_api_client.git.head_commit() == head
+
+
+def test_prepare_returns_candidates_when_no_area_matches(knowledge_api_client, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from src.modules.ai.normalizer.services import (
+        CommitNormalization,
+        CommitNormalizerService,
+    )
+
+    unrelated = (
+        "---\ntype: decision\ntitle: Reuniones internas\n"
+        "description: Notas sobre personas y oficinas.\n---\n\n"
+        "Notas sobre personas, oficinas y reuniones internas.\n"
+    )
+    monkeypatch.setattr(
+        CommitNormalizerService,
+        "normalize",
+        AsyncMock(
+            return_value=(
+                CommitNormalization(
+                    content=unrelated, model="vendor/normalizer", applied=True
+                ),
+                None,
+            )
+        ),
+    )
+    client = knowledge_api_client.client
+
+    response = client.post(
+        "/api/v1/knowledge/commit/prepare",
+        json={"content": "texto sin estructura"},
+        headers=knowledge_api_client.headers,
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["status"] == "unknown_area"
+    assert body["area"] == ""
+    assert body["candidates"]
+
+
+def test_commit_memo_and_diff_are_searchable_and_citable(knowledge_api_client):
+    client = knowledge_api_client.client
+    commit = client.post(
+        "/api/v1/knowledge/commit",
+        json={"content": CONTENT, "operation_id": "e2e-commit-index-1"},
+        headers=knowledge_api_client.headers,
+    )
+    assert commit.status_code == 200, commit.text
+    body = commit.json()
+    assert body["document_index_status"] == "ready"
+    assert body["commit_artifact_status"] == "ready"
+    search = client.post(
+        "/api/v1/knowledge/search",
+        json={"query": "decision", "limit": 10},
+        headers=knowledge_api_client.headers,
+    )
+    assert search.status_code == 200, search.text
+    hits = search.json()["hits"]
+    assert {hit["source_kind"] for hit in hits} >= {"commit_memo", "commit_diff"}
+    expected_prefix = f"commit:knowledge:knowledge:{body['commit']}:"
+    assert any(hit["reference"].startswith(expected_prefix) for hit in hits)
+
+
+def test_a_provider_failure_keeps_the_commit_and_marks_the_index_stale(
+    knowledge_api_client, monkeypatch
+):
+    from src.modules.documents.commit_index.services import CommitIndexService
+
+    class FailingProvider(DeterministicProvider):
+        async def embed(self, input):
+            raise RuntimeError("provider down")
+
+    monkeypatch.setattr(
+        "src.modules.documents.commit_index.services.configured_embedding_provider",
+        lambda *args, **kwargs: FailingProvider(),
+    )
+    client = knowledge_api_client.client
+    commit = client.post(
+        "/api/v1/knowledge/commit",
+        json={
+            "content": CONTENT.replace("Local vector index", "Stale index decision"),
+            "operation_id": "e2e-commit-index-2",
+        },
+        headers=knowledge_api_client.headers,
+    )
+
+    assert commit.status_code == 200, commit.text
+    body = commit.json()
+    assert body["commit"]
+    assert body["commit_artifact_status"] == "stale"
+

@@ -20,15 +20,19 @@ class RepositoryLocator:
     """Resuelve referencias de repositorio dentro de la raíz del corpus."""
 
     def __init__(self, root: Path | None = None, knowledge_ref: str | None = None):
-        self._root = Path(root) if root is not None else settings.WORKSPACE_REPOS_ROOT
-        self._knowledge_ref = (
-            knowledge_ref if knowledge_ref is not None else settings.KNOWLEDGE_REPO_REF
-        )
+        self._root_override = Path(root) if root is not None else None
+        self._knowledge_ref_override = knowledge_ref
 
     @property
     def root(self) -> Path:
-        """Raíz física de los repositorios del corpus."""
-        return self._root
+        """Raíz física de los repositorios del corpus.
+
+        Se lee de la configuración en el momento de uso: un servicio puede
+        construirse antes de que el entorno de ejecución esté resuelto.
+        """
+        if self._root_override is not None:
+            return self._root_override
+        return Path(settings.WORKSPACE_REPOS_ROOT)
 
     def resolve(self, repo_ref: str) -> Path:
         """Raíz física del repositorio referenciado.
@@ -44,17 +48,17 @@ class RepositoryLocator:
         if ".." in Path(candidate).parts:
             raise PathNotAllowedError("The repository reference escapes the corpus.")
 
-        if candidate == self._knowledge_ref:
-            resolved = self._root / self._knowledge_ref
+        if candidate == self.knowledge_ref():
+            resolved = self.root / self.knowledge_ref()
         elif candidate.startswith(WORKSPACE_REF_PREFIX):
             slug = candidate[len(WORKSPACE_REF_PREFIX) :]
             if not slug or "/" in slug:
                 raise PathNotAllowedError("The repository reference is not declared.")
-            resolved = self._root / slug
+            resolved = self.root / slug
         else:
             raise PathNotAllowedError("The repository reference is not declared.")
 
-        root = self._root.resolve()
+        root = self.root.resolve()
         try:
             target = resolved.resolve()
         except OSError as exc:  # pragma: no cover — ruta no resoluble
@@ -71,4 +75,6 @@ class RepositoryLocator:
 
     def knowledge_ref(self) -> str:
         """Referencia lógica del repositorio global de Knowledge."""
-        return self._knowledge_ref
+        if self._knowledge_ref_override is not None:
+            return self._knowledge_ref_override
+        return settings.KNOWLEDGE_REPO_REF

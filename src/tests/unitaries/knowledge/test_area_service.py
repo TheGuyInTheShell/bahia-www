@@ -44,7 +44,7 @@ class FakeFolderService:
         self.created = None
 
     async def create_area_folder(
-        self, category, slug, title, description, user_id=0
+        self, category, slug, title, description, user_id=0, db=None
     ):
         self.created = (category, slug, title, description, user_id)
         return f"{category}/{slug}/index.md", None

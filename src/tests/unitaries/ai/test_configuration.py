@@ -20,6 +20,7 @@ def test_default_openrouter_settings_include_the_api_root_and_embedding_model():
     assert settings.model_dump() == DEFAULT_OPENROUTER_SETTINGS
     assert settings.base_url == "https://openrouter.ai/api/v1"
     assert settings.classifier_model is None
+    assert settings.commit_normalizer_model is None
     assert (settings.embedding_model, settings.embedding_version, settings.embedding_dimensions) == (
         "baai/bge-m3", "1", 1024
     )
@@ -142,6 +143,67 @@ async def test_update_rejects_an_unverified_decision_model_as_classifier():
 
     result, error = await service.update_openrouter_settings(
         {"classifier_model": "typesafe/jev-1.13"}, db=AsyncMock()
+    )
+
+    assert result is None
+    assert error is not None
+    repository.update_option.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_update_accepts_a_compatible_commit_normalizer_model():
+    from src.modules.ai.catalog import CatalogModel, ModelCatalogResult
+
+    option = type(
+        "Option", (), {"value": json.dumps(DEFAULT_OPENROUTER_SETTINGS), "id": 1}
+    )()
+    repository = AsyncMock()
+    repository.get_or_create.return_value = option
+    repository.get_by_context_and_name.return_value = option
+    service = AIConfigurationService()
+    service.OptionsRepository = repository
+    service.list_models = AsyncMock(
+        return_value=(
+            ModelCatalogResult(
+                data=[
+                    CatalogModel(
+                        id="vendor/chat-model",
+                        name="Chat model",
+                        input_modalities=["text"],
+                        output_modalities=["text"],
+                        supported_parameters=["response_format"],
+                        compatible=True,
+                    )
+                ]
+            ),
+            None,
+        )
+    )
+
+    result, error = await service.update_openrouter_settings(
+        {"commit_normalizer_model": "vendor/chat-model"}, db=AsyncMock()
+    )
+
+    assert error is None
+    assert result.commit_normalizer_model == "vendor/chat-model"
+    assert service.list_models.await_args.args[0] == "commit-normalizer"
+
+
+@pytest.mark.asyncio
+async def test_update_rejects_a_commit_normalizer_model_outside_the_catalog():
+    from src.modules.ai.catalog import ModelCatalogResult
+
+    option = type(
+        "Option", (), {"value": json.dumps(DEFAULT_OPENROUTER_SETTINGS), "id": 1}
+    )()
+    repository = AsyncMock()
+    repository.get_or_create.return_value = option
+    service = AIConfigurationService()
+    service.OptionsRepository = repository
+    service.list_models = AsyncMock(return_value=(ModelCatalogResult(data=[]), None))
+
+    result, error = await service.update_openrouter_settings(
+        {"commit_normalizer_model": "vendor/unknown"}, db=AsyncMock()
     )
 
     assert result is None

@@ -82,7 +82,7 @@ class WorkspaceService(Service):
 
         repo_ref = f"workspace/{slug}"
         _, provision_error = await self.WorkspaceCorpusProvisioner.provision(
-            repo_ref, title, user_id=owner_user_id
+            repo_ref, title, user_id=owner_user_id, db=db
         )
         if provision_error:
             return None, provision_error

@@ -59,6 +59,86 @@ def build_service(git: GitService, tmp_path: Path) -> KnowledgeCommitService:
     )
 
 
+class TestPrepare:
+    @pytest.mark.asyncio
+    async def test_prepare_normalizes_and_resolves_the_destination(self, tmp_path):
+        from unittest.mock import AsyncMock
+
+        from src.modules.ai.normalizer.services import CommitNormalization
+
+        git = build_git(tmp_path)
+        service = build_service(git, tmp_path)
+        service.CommitNormalizerService = AsyncMock()
+        service.CommitNormalizerService.normalize.return_value = (
+            CommitNormalization(
+                content=DECISION,
+                model="vendor/normalizer",
+                applied=True,
+            ),
+            None,
+        )
+
+        result, error = await service.prepare("texto del chat", db=None)
+
+        assert error is None
+        assert result.status == "ready"
+        assert result.area == "sistemas"
+        assert result.content == DECISION
+        assert result.normalized is True
+        assert result.model == "vendor/normalizer"
+
+    @pytest.mark.asyncio
+    async def test_prepare_returns_candidates_and_writes_nothing_without_an_area(
+        self, tmp_path
+    ):
+        from unittest.mock import AsyncMock
+
+        from src.modules.ai.normalizer.services import CommitNormalization
+
+        git = build_git(tmp_path)
+        service = build_service(git, tmp_path)
+        content = (
+            "---\ntype: decision\ntitle: Reuniones internas\n"
+            "description: Notas sobre personas y oficinas.\n---\n\n"
+            "# Reuniones internas\n\n"
+            "Notas sobre personas, oficinas y reuniones internas.\n"
+        )
+        service.CommitNormalizerService = AsyncMock()
+        service.CommitNormalizerService.normalize.return_value = (
+            CommitNormalization(content=content, model="vendor/normalizer", applied=True),
+            None,
+        )
+        head = git.head_commit()
+
+        result, error = await service.prepare(content, db=None)
+
+        assert error is None
+        assert result.status == "unknown_area"
+        assert result.area == ""
+        assert result.candidates
+        assert git.head_commit() == head
+
+    @pytest.mark.asyncio
+    async def test_prepare_keeps_the_document_when_no_model_is_configured(self, tmp_path):
+        from unittest.mock import AsyncMock
+
+        from src.modules.ai.normalizer.services import CommitNormalization
+
+        git = build_git(tmp_path)
+        service = build_service(git, tmp_path)
+        service.CommitNormalizerService = AsyncMock()
+        service.CommitNormalizerService.normalize.return_value = (
+            CommitNormalization(content=DECISION, model="", applied=False),
+            None,
+        )
+
+        result, error = await service.prepare(DECISION, db=None)
+
+        assert error is None
+        assert result.normalized is False
+        assert result.status == "ready"
+
+
 class TestCommit:
     @pytest.mark.asyncio
     async def test_commits_into_the_area_that_matches_the_content(self, tmp_path):

@@ -16,6 +16,9 @@ from core.lib.register.repository import Repository
 from .constants import EMBEDDING_READY, EMBEDDING_STALE
 from .models import Embedding
 from .schemas import EmbeddingRead
+from ..document.constants import INDEX_READY
+from ..document.models import DocumentRef
+from ...documents.search.schemas import IndexedChunk
 
 
 class EmbeddingRepository(Repository):
@@ -101,6 +104,49 @@ class EmbeddingRepository(Repository):
         if row is None:
             return None
         return self._to_schema(row)
+
+    @injectable
+    async def list_ready_chunks(
+        self,
+        workspace_id: int,
+        model_id: str,
+        model_version: str,
+        dimensions: int,
+        area: str | None = None,
+        db: AsyncSession = Depends(get_async_db),
+    ) -> list[IndexedChunk]:
+        """Fragmentos buscables de un Workspace, nunca de otro."""
+        stmt = (
+            select(Embedding, DocumentRef)
+            .join(DocumentRef, DocumentRef.id == Embedding.document_ref_id)
+            .where(
+                Embedding.status == EMBEDDING_READY,
+                Embedding.is_deleted.is_(False),
+                Embedding.model_id == model_id,
+                Embedding.model_version == model_version,
+                Embedding.dimensions == dimensions,
+                DocumentRef.workspace_id == workspace_id,
+                DocumentRef.index_status == INDEX_READY,
+                DocumentRef.is_deleted.is_(False),
+            )
+        )
+        rows = (await db.execute(stmt)).all()
+        chunks: list[IndexedChunk] = []
+        for embedding, document in rows:
+            if area:
+                parts = document.path.split("/")
+                if len(parts) < 3 or parts[1] != area:
+                    continue
+            chunks.append(
+                IndexedChunk(
+                    path=document.path,
+                    content_hash=embedding.content_hash,
+                    commit=document.head_commit,
+                    chunk_id=embedding.chunk_id,
+                    vector=tuple(float(value) for value in embedding.vector),
+                )
+            )
+        return chunks
 
     def _to_schema(self, row) -> EmbeddingRead:
         return EmbeddingRead(

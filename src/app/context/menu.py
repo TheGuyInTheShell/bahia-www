@@ -155,6 +155,17 @@ class BahiaChildren:
             ("name", "Archivos"),
         ],
     )
+    areas = Shield.can(
+        "bahia.areas",
+        "read",
+        "ui",
+        description="Áreas de conocimiento y su índice",
+        meta=[
+            ("icon", "folder-plus"),
+            ("route", "/bahia/areas"),
+            ("name", "Áreas"),
+        ],
+    )
 
 
 # ---------------------------------------------------------------------------

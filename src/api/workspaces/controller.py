@@ -23,9 +23,13 @@ from core.security.shield import Shield
 from src.api.utils.auth import active_locale, correlation_id, current_user_id
 from src.api.utils.errors import api_error
 from src.api.workspaces.types import OperationReject
+from src.api.operations.types import QueryOperationRequest, QueryOperationResponse
+from src.modules.ai.operations.services import QueryOperationService
 from src.modules.users.services import UsersService
 from src.modules.workspaces.actor.schemas import ActorProfileWrite
 from src.modules.workspaces.actor.services import ActorService
+from src.modules.workspaces.authorization.services import AuthorizationService
+from src.modules.documents.commit_index.reindex import CommitIndexReindexService
 from src.modules.workspaces.document.services import DocumentRefService
 from src.modules.workspaces.invitation.schemas import InvitationCreate
 from src.modules.workspaces.invitation.services import InvitationService
@@ -34,7 +38,7 @@ from src.modules.workspaces.membership.services import MembershipService
 from src.modules.workspaces.message.schemas import MessageCreate
 from src.modules.workspaces.message.services import MessageService
 from src.modules.workspaces.operation.services import OperationService
-from src.modules.workspaces.search.schemas import SearchRequest
+from src.modules.workspaces.search.schemas import SearchRequest, SearchHitRead, WorkspaceSearchResponse
 from src.modules.workspaces.search.services import SearchService
 from src.modules.workspaces.session.schemas import ChatSessionCreate
 from src.modules.workspaces.session.services import SessionService
@@ -54,6 +58,9 @@ from src.modules.workspaces.workspace.services import WorkspaceService
     OperationService,
     DocumentRefService,
     SearchService,
+    AuthorizationService,
+    CommitIndexReindexService,
+    QueryOperationService,
 )
 class WorkspacesController(Controller):
     UsersService: UsersService
@@ -66,6 +73,9 @@ class WorkspacesController(Controller):
     OperationService: OperationService
     DocumentRefService: DocumentRefService
     SearchService: SearchService
+    AuthorizationService: AuthorizationService
+    CommitIndexReindexService: CommitIndexReindexService
+    QueryOperationService: QueryOperationService
 
     # --- Ciclo de vida del workspace ---------------------------------------
 
@@ -595,6 +605,40 @@ class WorkspacesController(Controller):
             return api_error(error, correlation_id(request))
         return result
 
+    @Post("/{workspace_id}/commits/{commit_sha}/reindex")
+    @Shield.need(
+        name="workspaces.documents.write",
+        action="update",
+        type="endpoint",
+        description="Reindexa memo y diff de un commit del Workspace.",
+    )
+    async def reindex_commit(
+        self,
+        request: Request,
+        workspace_id: int,
+        commit_sha: str,
+        db: AsyncSession = Depends(get_async_db),
+    ):
+        user_id = await current_user_id(request, self.UsersService, db)
+        _, error = await self.AuthorizationService.resolve_capabilities(
+            workspace_id, user_id, db=db
+        )
+        if error:
+            return api_error(error, correlation_id(request))
+        workspace, error = await self.WorkspaceService.get_workspace(workspace_id)
+        if error:
+            return api_error(error, correlation_id(request))
+        result, error = await self.CommitIndexReindexService.reindex_commit(
+            scope="workspace",
+            repo_ref=workspace.repo_ref,
+            workspace_id=workspace_id,
+            commit_sha=commit_sha,
+            db=db,
+        )
+        if error:
+            return api_error(error, correlation_id(request))
+        return result
+
     @Post("/{workspace_id}/search")
     @guard.rate_limit(
         requests=settings.RATE_LIMIT_SEARCH_REQUESTS,
@@ -620,10 +664,78 @@ class WorkspacesController(Controller):
             query=payload.query,
             area=payload.area,
             limit=payload.limit,
+            db=db,
         )
         if error:
             return api_error(error, correlation_id(request))
-        return result
+        return WorkspaceSearchResponse(
+            retrieval=result.retrieval,
+            hits=[
+                SearchHitRead(
+                    reference=hit.reference,
+                    path=hit.path,
+                    commit=hit.commit,
+                    excerpt=hit.excerpt,
+                    score=hit.score,
+                    document_id=hit.document_id,
+                    scope=hit.scope,
+                    source_kind=hit.source_kind,
+                    workspace_id=hit.workspace_id,
+                    repo_ref=hit.repo_ref,
+                    commit_sha=hit.commit_sha,
+                    index_status=hit.index_status,
+                )
+                for hit in result.hits
+            ],
+        )
+
+    @Post("/{workspace_id}/query-operations")
+    @guard.rate_limit(
+        requests=settings.RATE_LIMIT_SEARCH_REQUESTS,
+        window=settings.RATE_LIMIT_SEARCH_WINDOW,
+    )
+    @Shield.need(
+        name="workspaces.query.execute",
+        action="read",
+        type="endpoint",
+        description="Consulta explícita sobre destinos autorizados del Workspace.",
+    )
+    async def query_operation(
+        self,
+        request: Request,
+        workspace_id: int,
+        payload: QueryOperationRequest,
+        db: AsyncSession = Depends(get_async_db),
+    ):
+        user_id = await current_user_id(request, self.UsersService, db)
+        result, error = await self.QueryOperationService.execute(
+            user_id=user_id,
+            instruction=payload.instruction,
+            workspace_id=workspace_id,
+            operation_id=payload.operation_id,
+            locale=active_locale(request),
+            db=db,
+        )
+        if error:
+            return api_error(error, correlation_id(request))
+        return QueryOperationResponse(
+            status=result.status,
+            answer=result.answer,
+            citations=list(result.citations),
+            destinations=[
+                {
+                    "id": destination.id,
+                    "scope": destination.scope,
+                    "repo_ref": destination.repo_ref,
+                    "workspace_id": destination.workspace_id,
+                    "category": destination.category,
+                    "area": destination.area,
+                }
+                for destination in result.destinations
+            ],
+            hits=list(result.hits),
+            clarification=result.clarification,
+        )
 
     # --- Operaciones --------------------------------------------------------
 

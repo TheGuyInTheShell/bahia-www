@@ -105,6 +105,7 @@ class KnowledgeAreaService(Service):
             title=payload.title,
             description=payload.description,
             user_id=user_id,
+            db=db,
         )
         if error:
             return None, error
@@ -139,6 +140,7 @@ class KnowledgeAreaService(Service):
             title=payload.title,
             description=payload.description,
             user_id=user_id,
+            db=db,
         )
         if error:
             return None, error

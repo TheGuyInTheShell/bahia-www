@@ -14,6 +14,20 @@ class AreaCandidate:
 
 
 @dataclass(frozen=True)
+class KnowledgeCommitPreparation:
+    """Documento normalizado, con su destino resuelto o pendiente de aclaración."""
+
+    content: str
+    normalized: bool
+    model: str
+    status: str
+    category: str
+    area: str
+    candidates: tuple[AreaCandidate, ...] = ()
+    message: str = ""
+
+
+@dataclass(frozen=True)
 class KnowledgeCommitResult:
     """Resultado verificable de un commit a Knowledge."""
 
@@ -22,3 +36,6 @@ class KnowledgeCommitResult:
     reference: str
     category: str
     area: str
+    document_index_status: str = "stale"
+    commit_artifact_status: str = "stale"
+    artifacts: tuple = ()

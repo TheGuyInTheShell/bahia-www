@@ -73,6 +73,9 @@ Dos reglas de configuración, ambas desactivadas por defecto:
 
 `/api/v1/knowledge` expone el catálogo de áreas, sus índices y las
 referencias del corpus global con su procedencia. `POST
+/api/v1/knowledge/commit/prepare` normaliza el documento con el modelo de
+lenguaje configurado —sin alterar su significado— y comprueba el destino: si
+ninguna área encaja, devuelve los candidatos sin escribir. `POST
 /api/v1/knowledge/commit` confirma contenido OKF: resuelve la categoría por
 `type` y el área por los `index.md`, y devuelve path, commit y referencia sin
 aceptar una ruta del cliente. `GET` y `PUT /api/v1/knowledge/actor-profile`
@@ -88,3 +91,8 @@ elige el `user_id`.
 | `knowledge_relations` | `KnowledgeRelation` |
 | `knowledge_embeddings` | `KnowledgeEmbedding` |
 | `knowledge_actor_profiles` | `KnowledgeActorProfile` |
+
+
+## Índice de commits
+
+Cada commit confirmado en el repositorio canónico produce dos registros derivados —`memo` y un único `diff` consolidado— en tablas propias, separadas del índice Markdown. No se escriben en Git. La clave única es `(repo_ref, commit_sha, kind)` y el scope distingue `knowledge` de `workspace`. Un commit repetido en otro repositorio no colisiona. El memo indexado excluye los trailers `Bah-ia-*`; el diff conserva todos los parches y puede ocupar varios chunks vectoriales sin dejar de ser un solo registro. Un fallo de embeddings deja el registro `stale` y no revierte el commit. La reindexación explícita reconstruye desde `content_md` y es idempotente.

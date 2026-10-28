@@ -34,6 +34,29 @@ class KnowledgeCommitResponse(BaseModel):
     reference: str
     category: str
     area: str
+    document_index_status: str = "stale"
+    commit_artifact_status: str = "stale"
+
+
+class KnowledgeCommitAreaCandidate(BaseModel):
+    category: str
+    area: str
+    score: float
+
+
+class KnowledgeCommitPrepareRequest(BaseModel):
+    content: str = Field(min_length=1, max_length=200_000)
+
+
+class KnowledgeCommitPrepareResponse(BaseModel):
+    content: str
+    normalized: bool
+    model: str
+    status: str
+    category: str
+    area: str
+    candidates: list[KnowledgeCommitAreaCandidate] = Field(default_factory=list)
+    message: str = ""
 
 
 class KnowledgeSearchResponse(BaseModel):
