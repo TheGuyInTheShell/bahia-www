@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config.settings import settings
 from core.database import get_async_db
+from core.lib.debug import preview, trace
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
 from core.lib.decorators.injectable import injectable
 from core.lib.decorators.services import Services
@@ -119,6 +120,13 @@ class CommitNormalizerProvider:
             "messages": self._messages(content, previous, issues, allowed_types),
             "response_format": NORMALIZER_RESPONSE_FORMAT,
         }
+        trace(
+            "normalizer.request",
+            model=self._model,
+            repair=bool(previous and issues),
+            issue_codes=[issue.get("code", "") for issue in issues],
+            allowed_types=list(allowed_types),
+        )
         try:
             response = await self._post(payload)
         except httpx.TimeoutException as exc:
@@ -134,7 +142,52 @@ class CommitNormalizerProvider:
             raise ProviderUnavailableError(
                 f"The commit normalizer rejected the request ({response.status_code})."
             )
+        if settings.DEBUG_TRACE:
+            trace("normalizer.response", **self._diagnostics(response))
         return self._parse(response)
+
+    @staticmethod
+    def _diagnostics(response: httpx.Response) -> dict:
+        """Forma de la respuesta del proveedor, sin credenciales ni documentos completos."""
+        limit = settings.DEBUG_TRACE_CHARS
+        fields: dict = {"status": response.status_code}
+        try:
+            payload = response.json()
+        except ValueError:
+            fields["body_preview"] = preview(response.text, limit=limit)
+            return fields
+        if not isinstance(payload, dict):
+            fields["payload_type"] = type(payload).__name__
+            return fields
+
+        fields["top_keys"] = sorted(payload)
+        fields["model"] = payload.get("model", "")
+        choices = payload.get("choices")
+        fields["choice_count"] = len(choices) if isinstance(choices, list) else 0
+        choice = choices[0] if isinstance(choices, list) and choices else {}
+        if not isinstance(choice, dict):
+            choice = {}
+        fields["finish_reason"] = choice.get("finish_reason", "")
+        message = choice.get("message") or {}
+        if not isinstance(message, dict):
+            message = {}
+        fields["message_keys"] = sorted(message)
+
+        content = message.get("content")
+        fields["content_type"] = (
+            "string"
+            if isinstance(content, str)
+            else "null"
+            if content is None
+            else type(content).__name__
+        )
+        if isinstance(content, str):
+            fields["content_length"] = len(content)
+            fields["content_preview"] = preview(content, limit=limit)
+        refusal = message.get("refusal")
+        if refusal:
+            fields["refusal"] = preview(str(refusal), limit=limit)
+        return fields
 
     @staticmethod
     def _messages(
@@ -194,10 +247,19 @@ class CommitNormalizerProvider:
             content = payload["choices"][0]["message"]["content"]
             document = json.loads(content)["document"]
         except (KeyError, IndexError, TypeError, ValueError) as exc:
+            trace(
+                "normalizer.invalid_output",
+                **CommitNormalizerProvider._diagnostics(response),
+                reason=str(exc),
+            )
             raise InvalidProviderOutputError(
                 "The commit normalizer did not return a document."
             ) from exc
         if not isinstance(document, str) or not document.strip():
+            trace(
+                "normalizer.empty_document",
+                **CommitNormalizerProvider._diagnostics(response),
+            )
             raise InvalidProviderOutputError(
                 "The commit normalizer returned an empty document."
             )

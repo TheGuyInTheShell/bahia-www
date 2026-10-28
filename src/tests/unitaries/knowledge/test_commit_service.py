@@ -630,3 +630,74 @@ class TestCommit:
         assert error is not None
         assert error.code == "AREA_NOT_FOUND"
         assert git.head_commit() == head
+
+class TestDebugLogs:
+    @pytest.mark.asyncio
+    async def test_prepare_logs_each_destination_stage(
+        self, tmp_path, debug_messages, monkeypatch
+    ):
+        from core.config.settings import settings
+
+        monkeypatch.setattr(settings, "DEBUG_TRACE", True)
+        git = build_git(tmp_path)
+        service = build_service(git, tmp_path)
+
+        await service.prepare(DECISION, db=None)
+
+        joined = "\n".join(debug_messages)
+        assert "commit.prepare.request" in joined
+        assert "commit.prepare.normalized" in joined
+        assert "commit.prepare.type" in joined
+        assert "commit.prepare.area" in joined
+        assert "commit.prepare.ready" in joined
+
+    @pytest.mark.asyncio
+    async def test_prepare_logs_the_clarification_reason(
+        self, tmp_path, debug_messages, monkeypatch
+    ):
+        from core.config.settings import settings
+
+        monkeypatch.setattr(settings, "DEBUG_TRACE", True)
+        git = build_git(tmp_path)
+        service = build_service(
+            git, tmp_path, FakeClassifier(area_confidence=0.2)
+        )
+
+        await service.prepare(DECISION, db=None)
+
+        joined = "\n".join(debug_messages)
+        assert '"clarification": true' in joined
+        assert "commit.prepare.ready" not in joined
+
+    @pytest.mark.asyncio
+    async def test_prepare_is_silent_when_the_flag_is_off(
+        self, tmp_path, debug_messages, monkeypatch
+    ):
+        from core.config.settings import settings
+
+        monkeypatch.setattr(settings, "DEBUG_TRACE", False)
+        git = build_git(tmp_path)
+        service = build_service(git, tmp_path)
+
+        await service.prepare(DECISION, db=None)
+
+        assert debug_messages == []
+
+    @pytest.mark.asyncio
+    async def test_commit_logs_the_validated_destination(
+        self, tmp_path, debug_messages, monkeypatch
+    ):
+        from core.config.settings import settings
+
+        monkeypatch.setattr(settings, "DEBUG_TRACE", True)
+        git = build_git(tmp_path)
+        service = build_service(git, tmp_path)
+
+        await service.commit(
+            DECISION, 7, "op-1", document_type="decision", area="sistemas"
+        )
+
+        joined = "\n".join(debug_messages)
+        assert "commit.destination" in joined
+        assert '"area": "sistemas"' in joined
+        assert "commit.committed" in joined

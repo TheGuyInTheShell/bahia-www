@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config.settings import settings
 from core.database import get_async_db
+from core.lib.debug import bind_correlation, reset_correlation
 from core.lib.decorators import Get, Post, Put
 from core.lib.decorators.services import Services
 from core.lib.register import Controller
@@ -241,40 +242,45 @@ class KnowledgeController(Controller):
         db: AsyncSession = Depends(get_async_db),
     ):
         await current_user_id(request, self.UsersService, db)
-        result, error = await self.KnowledgeCommitService.prepare(
-            payload.content,
-            document_type=payload.type,
-            area=payload.area,
-            db=db,
-        )
-        if error:
-            return api_error(
-                error,
-                correlation_id(request),
-                details=getattr(error, "details", None),
+        correlation = correlation_id(request)
+        token = bind_correlation(correlation)
+        try:
+            result, error = await self.KnowledgeCommitService.prepare(
+                payload.content,
+                document_type=payload.type,
+                area=payload.area,
+                db=db,
             )
-        return KnowledgeCommitPrepareResponse(
-            content=result.content,
-            normalized=result.normalized,
-            model=result.model,
-            status=result.status,
-            category=result.category,
-            area=result.area,
-            type=result.document_type,
-            needs=result.needs,
-            type_confidence=result.type_confidence,
-            area_confidence=result.area_confidence,
-            type_choices=list(result.type_choices),
-            area_choices=[
-                {
-                    "category": choice.category,
-                    "area": choice.area,
-                    "description": choice.description,
-                }
-                for choice in result.area_choices
-            ],
-            message=result.message,
-        )
+            if error:
+                return api_error(
+                    error,
+                    correlation,
+                    details=getattr(error, "details", None),
+                )
+            return KnowledgeCommitPrepareResponse(
+                content=result.content,
+                normalized=result.normalized,
+                model=result.model,
+                status=result.status,
+                category=result.category,
+                area=result.area,
+                type=result.document_type,
+                needs=result.needs,
+                type_confidence=result.type_confidence,
+                area_confidence=result.area_confidence,
+                type_choices=list(result.type_choices),
+                area_choices=[
+                    {
+                        "category": choice.category,
+                        "area": choice.area,
+                        "description": choice.description,
+                    }
+                    for choice in result.area_choices
+                ],
+                message=result.message,
+            )
+        finally:
+            reset_correlation(token)
 
     @Post("/commit")
     @guard.rate_limit(
@@ -294,29 +300,34 @@ class KnowledgeController(Controller):
         db: AsyncSession = Depends(get_async_db),
     ):
         user_id = await current_user_id(request, self.UsersService, db)
-        result, error = await self.KnowledgeCommitService.commit(
-            payload.content,
-            user_id=user_id,
-            operation_id=payload.operation_id,
-            document_type=payload.type,
-            area=payload.area,
-            db=db,
-        )
-        if error:
-            return api_error(
-                error,
-                correlation_id(request),
-                details=getattr(error, "details", None),
+        correlation = correlation_id(request)
+        token = bind_correlation(correlation)
+        try:
+            result, error = await self.KnowledgeCommitService.commit(
+                payload.content,
+                user_id=user_id,
+                operation_id=payload.operation_id,
+                document_type=payload.type,
+                area=payload.area,
+                db=db,
             )
-        return KnowledgeCommitResponse(
-            path=result.path,
-            commit=result.commit,
-            reference=result.reference,
-            category=result.category,
-            area=result.area,
-            document_index_status=result.document_index_status,
-            commit_artifact_status=result.commit_artifact_status,
-        )
+            if error:
+                return api_error(
+                    error,
+                    correlation,
+                    details=getattr(error, "details", None),
+                )
+            return KnowledgeCommitResponse(
+                path=result.path,
+                commit=result.commit,
+                reference=result.reference,
+                category=result.category,
+                area=result.area,
+                document_index_status=result.document_index_status,
+                commit_artifact_status=result.commit_artifact_status,
+            )
+        finally:
+            reset_correlation(token)
 
     @Post("/commits/{commit_sha}/reindex")
     @Shield.need(

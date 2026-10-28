@@ -103,6 +103,12 @@ class Settings(BaseSettings):
     JEV_MODEL: str = ""
     CLASSIFIER_MIN_CONFIDENCE: float = 0.6
 
+    # Trazas de depuración. Apagadas por defecto: cuando se activan,
+    # registran los eventos de un flujo con su correlación y, si el evento
+    # incluye contenido, un extracto acotado por DEBUG_TRACE_CHARS.
+    DEBUG_TRACE: bool = False
+    DEBUG_TRACE_CHARS: int = 500
+
     # Consulta operativa explícita: topes fijados por el backend.
     MAX_QUERY_DESTINATIONS: int = 4
     MAX_QUERY_RESULTS: int = 20

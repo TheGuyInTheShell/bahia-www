@@ -5,7 +5,7 @@ description: Arquitectura por capas de una aplicación FastAPI con auto-registro
 resource: main.py
 tags: [architecture, layers, modules, domain, api, ui, lifecycle, shield]
 status: stable
-generated: { by: cline/cline, at: 2026-10-20T00:00:00Z }
+generated: { by: opencode/deepseek-v4.1-flash, at: 2026-10-28T00:00:00Z }
 sources:
   - id: main
     resource: main.py
@@ -128,6 +128,16 @@ mediante `Shield.can(...)`.
 
 El codebase contiene **130 llamadas declarativas** a `Shield.need`, `Shield.can`
 y `Shield.socket`.
+
+## Trazas de depuración
+
+`core/lib/debug/` ofrece `trace(event, **fields)` para seguir un flujo sin
+acoplarlo a un dominio. Con `DEBUG_TRACE=true` cada evento se registra con sus
+campos y el `correlation_id` activo; la capa HTTP liga ese identificador al de
+la petición y al sobre de error. `DEBUG_TRACE_CHARS` acota el extracto que
+`preview()` devuelve cuando el evento incluye contenido. Ambas variables están
+apagadas por defecto: sin `DEBUG_TRACE` la llamada no escribe nada, así que
+permanece en el código y se activa solo cuando hace falta depurar.
 
 ## Lifecycle
 

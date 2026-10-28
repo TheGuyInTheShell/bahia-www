@@ -10,6 +10,7 @@ import hashlib
 import re
 
 from core.config.settings import settings
+from core.lib.debug import trace
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
 from core.lib.decorators.services import Services
 from core.lib.register.service import Service
@@ -225,10 +226,21 @@ class KnowledgeCommitService(Service):
         if not content.strip():
             return None, ValidationFailedError("The document is empty.")
 
+        trace(
+            "commit.prepare.request",
+            has_type=document_type is not None,
+            has_area=area is not None,
+            content_chars=len(content),
+        )
         normalization, error = await self.CommitNormalizerService.normalize(
             content, allowed_types=PROMOTABLE_TYPES, db=db
         )
         if error:
+            trace(
+                "commit.prepare.failed",
+                stage="normalize",
+                code=getattr(error, "code", ""),
+            )
             return None, error
 
         git = self._git_service()
@@ -264,6 +276,13 @@ class KnowledgeCommitService(Service):
                 break
 
         if issues:
+            trace(
+                "commit.prepare.normalized",
+                applied=normalization.applied,
+                model=normalization.model,
+                attempts=attempts,
+                issue_codes=[issue.code for issue in issues],
+            )
             return None, ValidationFailedError(
                 "The document does not satisfy OKF: "
                 + ", ".join(issue.reason for issue in issues),
@@ -273,6 +292,13 @@ class KnowledgeCommitService(Service):
                 },
             )
 
+        trace(
+            "commit.prepare.normalized",
+            applied=normalization.applied,
+            model=normalization.model,
+            attempts=attempts,
+            issue_codes=[],
+        )
         document = normalization.content
 
         if document_type is not None:
@@ -282,6 +308,12 @@ class KnowledgeCommitService(Service):
                 )
             chosen_type = document_type
             type_confidence = 1.0
+            trace(
+                "commit.prepare.type",
+                source="request",
+                choice=chosen_type,
+                confidence=type_confidence,
+            )
         else:
             type_result = await self._classifier.classify_type(
                 document, locale=locale
@@ -291,6 +323,13 @@ class KnowledgeCommitService(Service):
                     "The classifier chose a type outside the promotable catalog."
                 )
             if type_result.confidence < settings.CLASSIFIER_MIN_CONFIDENCE:
+                trace(
+                    "commit.prepare.type",
+                    source="jev",
+                    choice=type_result.choice,
+                    confidence=type_result.confidence,
+                    clarification=True,
+                )
                 return (
                     self._clarification(
                         normalization,
@@ -305,6 +344,13 @@ class KnowledgeCommitService(Service):
                 )
             chosen_type = type_result.choice
             type_confidence = type_result.confidence
+            trace(
+                "commit.prepare.type",
+                source="jev",
+                choice=chosen_type,
+                confidence=type_confidence,
+                clarification=False,
+            )
 
         category = _category_for_type(chosen_type)
         if not category or category not in PROMOTABLE_CATEGORIES:
@@ -324,8 +370,15 @@ class KnowledgeCommitService(Service):
                 )
             chosen_area = area
             area_confidence = 1.0
+            trace(
+                "commit.prepare.area",
+                source="request",
+                choice=chosen_area,
+                confidence=area_confidence,
+            )
         else:
             if not choices:
+                trace("commit.prepare.area", source="jev", unconfigured=True)
                 return None, AreaUnconfiguredError()
             area_result = await self._classifier.classify_area(
                 document,
@@ -338,6 +391,13 @@ class KnowledgeCommitService(Service):
                     "The classifier chose an area outside the supplied catalog."
                 )
             if area_result.confidence < settings.CLASSIFIER_MIN_CONFIDENCE:
+                trace(
+                    "commit.prepare.area",
+                    source="jev",
+                    choice=area_result.choice,
+                    confidence=area_result.confidence,
+                    clarification=True,
+                )
                 return (
                     self._clarification(
                         normalization,
@@ -353,6 +413,20 @@ class KnowledgeCommitService(Service):
                 )
             chosen_area = area_result.choice
             area_confidence = area_result.confidence
+            trace(
+                "commit.prepare.area",
+                source="jev",
+                choice=chosen_area,
+                confidence=area_confidence,
+                clarification=False,
+            )
+
+        trace(
+            "commit.prepare.ready",
+            category=category,
+            area=chosen_area,
+            document_type=chosen_type,
+        )
 
         return (
             KnowledgeCommitPreparation(
@@ -417,12 +491,19 @@ class KnowledgeCommitService(Service):
         if read_frontmatter(git.read(index_path)).get("type") != document_type:
             return None, AreaNotFoundError()
 
+        trace(
+            "commit.destination",
+            document_type=document_type,
+            category=category,
+            area=area,
+        )
         title = fields.get("title", "")
         path = f"{category}/{area}/{slugify_title(title)}.md"
         content_hash = hashlib.sha256(content.encode("utf-8")).hexdigest()
         existing = git.find_commit_for_operation(operation_id)
         if existing:
             if git.exists(path) and git.read(path) == content:
+                trace("commit.committed", path=path, commit=existing, reused=True)
                 return KnowledgeCommitResult(
                     path=path,
                     commit=existing,
@@ -430,6 +511,7 @@ class KnowledgeCommitService(Service):
                     category=category,
                     area=area,
                 ), None
+            trace("commit.conflict", path=path, commit=existing)
             return None, CommitConflictError()
 
         path = self._unique_path(git, path)
@@ -448,7 +530,15 @@ class KnowledgeCommitService(Service):
             db=db,
         )
         if error:
+            trace("commit.failed", code=getattr(error, "code", ""))
             return None, error
+        trace(
+            "commit.committed",
+            path=path,
+            commit=outcome.commit_sha,
+            document_index_status=outcome.document_index_status,
+            commit_artifact_status=outcome.commit_artifact_status,
+        )
         return KnowledgeCommitResult(
             path=path,
             commit=outcome.commit_sha,

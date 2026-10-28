@@ -76,6 +76,23 @@ def mock_db() -> AsyncMock:
     return db
 
 
+@pytest.fixture
+def debug_messages():
+    """Captura los mensajes de loguru emitidos durante la prueba."""
+    from loguru import logger
+
+    captured: list[str] = []
+    handler_id = logger.add(
+        lambda message: captured.append(message.record["message"]),
+        level="DEBUG",
+        format="{message}",
+    )
+    try:
+        yield captured
+    finally:
+        logger.remove(handler_id)
+
+
 @pytest.fixture(autouse=True)
 def clean_registry():
     """Ensure Shield registry is fresh for every test."""
