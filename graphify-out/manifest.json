@@ -565,8 +565,8 @@
     "semantic_hash": ""
   },
   "main.py": {
-    "mtime": 1793063391.1560614,
-    "ast_hash": "2431b24e8064ab3ccc5afefa78f8563d",
+    "mtime": 1793212711.1371589,
+    "ast_hash": "5d568bac28ac832d9d5244f5467efe9d",
     "semantic_hash": ""
   },
   "nodemon.json": {
@@ -3335,8 +3335,8 @@
     "semantic_hash": ""
   },
   "docs/okf/architecture.md": {
-    "mtime": 1793210359.5107076,
-    "ast_hash": "a02228ceda79cd72d5aaca962f32ca50",
+    "mtime": 1793212754.0156233,
+    "ast_hash": "709b272e2ac87837c24bbd111f1c32de",
     "semantic_hash": ""
   },
   "docs/okf/concepts.md": {
@@ -4370,8 +4370,8 @@
     "semantic_hash": ""
   },
   "core/lib/debug/__init__.py": {
-    "mtime": 1793210449.0448868,
-    "ast_hash": "9c63be003242cbe1f0490e71f8d67d24",
+    "mtime": 1793212706.0756814,
+    "ast_hash": "251a0afae958d5bab29180c9a54c52cd",
     "semantic_hash": ""
   },
   "core/lib/debug/trace.py": {
@@ -4382,6 +4382,16 @@
   "src/tests/unitaries/ai/test_debug_trace.py": {
     "mtime": 1793210188.6787612,
     "ast_hash": "f80ea6c2be55b7c67185d25dfa2d0611",
+    "semantic_hash": ""
+  },
+  "core/lib/debug/middleware.py": {
+    "mtime": 1793212877.2349463,
+    "ast_hash": "f390453dad250662b2671abde8dfd175",
+    "semantic_hash": ""
+  },
+  "src/tests/unitaries/test_request_trace.py": {
+    "mtime": 1793212884.6859467,
+    "ast_hash": "f0fee173e6a9405284c457e4e68a4db8",
     "semantic_hash": ""
   }
 }
