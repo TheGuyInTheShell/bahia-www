@@ -452,3 +452,129 @@ class TestPrepare:
         assert error.code == "VALIDATION_FAILED"
         assert error.details["attempts"] == 1
         assert service.CommitNormalizerService.normalize.await_count == 1
+
+
+class TestCommit:
+    @pytest.mark.asyncio
+    async def test_commit_writes_into_the_prepared_destination(self, tmp_path):
+        git = build_git(tmp_path)
+        service = build_service(git, tmp_path)
+
+        result, error = await service.commit(
+            DECISION,
+            user_id=7,
+            operation_id="op-1",
+            document_type="decision",
+            area="sistemas",
+        )
+
+        assert error is None
+        assert result.path == "decisions/sistemas/almacen-vectorial-local.md"
+        assert result.commit
+        assert git.exists(result.path)
+        assert result.reference.startswith(result.path)
+
+    @pytest.mark.asyncio
+    async def test_a_repeated_operation_returns_the_same_commit(self, tmp_path):
+        git = build_git(tmp_path)
+        service = build_service(git, tmp_path)
+
+        first, error = await service.commit(
+            DECISION, 7, "op-1", document_type="decision", area="sistemas"
+        )
+        head = git.head_commit()
+        second, second_error = await service.commit(
+            DECISION, 7, "op-1", document_type="decision", area="sistemas"
+        )
+
+        assert error is None
+        assert second_error is None
+        assert second.commit == first.commit
+        assert git.head_commit() == head
+
+    @pytest.mark.asyncio
+    async def test_commit_requires_a_destination(self, tmp_path):
+        git = build_git(tmp_path)
+        service = build_service(git, tmp_path)
+        head = git.head_commit()
+
+        _result, error = await service.commit(DECISION, 7, "op-1")
+
+        assert error is not None
+        assert error.code == "VALIDATION_FAILED"
+        assert git.head_commit() == head
+
+    @pytest.mark.asyncio
+    async def test_an_unknown_type_is_rejected(self, tmp_path):
+        git = build_git(tmp_path)
+        service = build_service(git, tmp_path)
+        content = DECISION.replace("type: decision", "type: invented")
+
+        _result, error = await service.commit(
+            content, 7, "op-1", document_type="decision", area="sistemas"
+        )
+
+        assert error is not None
+        assert error.code == "VALIDATION_FAILED"
+
+    @pytest.mark.asyncio
+    async def test_a_job_is_not_promotable(self, tmp_path):
+        git = build_git(tmp_path)
+        service = build_service(git, tmp_path)
+        content = DECISION.replace("type: decision", "type: job")
+
+        _result, error = await service.commit(
+            content, 7, "op-1", document_type="job", area="sistemas"
+        )
+
+        assert error is not None
+        assert error.code == "CATEGORY_NOT_PROMOTABLE"
+
+    @pytest.mark.asyncio
+    async def test_a_type_that_does_not_match_the_document_is_rejected(self, tmp_path):
+        git = build_git(tmp_path)
+        service = build_service(git, tmp_path)
+        head = git.head_commit()
+
+        _result, error = await service.commit(
+            DECISION, 7, "op-1", document_type="artifact", area="sistemas"
+        )
+
+        assert error is not None
+        assert error.code == "VALIDATION_FAILED"
+        assert git.head_commit() == head
+
+    @pytest.mark.asyncio
+    async def test_an_area_outside_the_category_is_rejected(self, tmp_path):
+        git = build_git(tmp_path)
+        service = build_service(git, tmp_path)
+        head = git.head_commit()
+
+        _result, error = await service.commit(
+            DECISION, 7, "op-1", document_type="decision", area="inexistente"
+        )
+
+        assert error is not None
+        assert error.code == "AREA_NOT_FOUND"
+        assert git.head_commit() == head
+
+    @pytest.mark.asyncio
+    async def test_an_area_whose_index_declares_another_type_is_rejected(self, tmp_path):
+        git = build_git(tmp_path)
+        path = "decisions/otra/index.md"
+        git.write_atomic(path, area_index_content("artifacts", "Otra", "Otro alcance."))
+        git.commit(
+            [path],
+            "Área inconsistente",
+            CommitContext(user_id=1, user_label="Test", operation_id="seed-2"),
+        )
+        service = build_service(git, tmp_path)
+        head = git.head_commit()
+
+        _result, error = await service.commit(
+            DECISION, 7, "op-1", document_type="decision", area="otra"
+        )
+
+        assert error is not None
+        assert error.code == "AREA_NOT_FOUND"
+        assert git.head_commit() == head

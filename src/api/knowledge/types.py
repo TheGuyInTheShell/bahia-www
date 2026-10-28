@@ -26,6 +26,8 @@ class KnowledgeSearchRequest(BaseModel):
 class KnowledgeCommitRequest(BaseModel):
     content: str = Field(min_length=1, max_length=200_000)
     operation_id: str = Field(min_length=1, max_length=80)
+    type: str = Field(min_length=1, max_length=40)
+    area: str = Field(min_length=1, max_length=80)
 
 
 class KnowledgeCommitResponse(BaseModel):

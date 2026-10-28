@@ -4,16 +4,6 @@ from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
-class AreaCandidate:
-    """Área que podría recibir el documento, con su afinidad léxica."""
-
-    category: str
-    area: str
-    path: str
-    score: float
-
-
-@dataclass(frozen=True)
 class AreaChoice:
     """Área existente ofrecida como opción de destino, con su alcance."""
 

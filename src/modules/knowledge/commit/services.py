@@ -38,24 +38,17 @@ from ..document.services import KnowledgeDocumentService
 from ..embedding.services import KnowledgeEmbeddingService
 from ..exceptions import ValidationFailedError
 from .classifier import KnowledgeCommitClassifier
+from .constants import PROMOTABLE_TYPES
 from .exceptions import (
-    AreaAmbiguousError,
     AreaNotFoundError,
     CategoryNotPromotableError,
     CommitConflictError,
 )
 from .schemas import (
-    AreaCandidate,
     AreaChoice,
     KnowledgeCommitPreparation,
     KnowledgeCommitResult,
 )
-
-#: Afinidad mínima para aceptar un área sin preguntar.
-AREA_MIN_SCORE = 0.2
-
-#: Diferencia mínima entre la mejor área y la siguiente.
-AREA_MIN_MARGIN = 0.05
 
 #: Llamadas al modelo en total, incluida la normalización inicial.
 MAX_NORMALIZATION_ATTEMPTS = 3
@@ -65,51 +58,13 @@ MAX_NORMALIZATION_ATTEMPTS = 3
 #: perder texto significa que el modelo reescribió o truncó el documento.
 PRESERVATION_RATIO = 0.8
 
-#: Tipos que pueden terminar en una categoría promocionable de Knowledge.
-from .constants import PROMOTABLE_TYPES
-
 
 def _content_weight(text: str) -> int:
     """Caracteres con contenido: ignora espacios, saltos y marcas de formato."""
     return len("".join(text.split()))
 
-#: Palabras que no aportan a la comparación de alcance.
-_STOPWORDS = {
-    "para",
-    "porque",
-    "como",
-    "cuando",
-    "desde",
-    "entre",
-    "sobre",
-    "todos",
-    "todas",
-    "este",
-    "esta",
-    "estos",
-    "estas",
-    "with",
-    "from",
-    "that",
-    "this",
-    "these",
-    "those",
-    "into",
-    "document",
-    "contenido",
-}
 
-_WORD_PATTERN = re.compile(r"[a-z0-9áéíóúñü]+")
 _FRONTMATTER_PATTERN = re.compile(r"^---\s*\n.*?\n---\s*\n", re.DOTALL)
-
-
-def _tokens(text: str) -> set[str]:
-    body = _FRONTMATTER_PATTERN.sub("", text)
-    return {
-        token
-        for token in _WORD_PATTERN.findall(body.lower())
-        if len(token) >= 4 and token not in _STOPWORDS
-    }
 
 
 def _category_for_type(document_type: str) -> str:
@@ -180,54 +135,6 @@ class KnowledgeCommitService(Service):
         git = GitService(root, repo_id=self._locator.knowledge_ref())
         git.ensure_repository()
         return git
-
-    def _areas(
-        self,
-        git: GitService,
-        category: str,
-        document_type: str,
-        content: str,
-    ) -> list[AreaCandidate]:
-        content_tokens = _tokens(content)
-        candidates: list[AreaCandidate] = []
-        for path in git.list_documents(category):
-            parts = path.split("/")
-            if len(parts) != 3 or parts[2] != "index.md":
-                continue
-            index_content = git.read(path)
-            fields = read_frontmatter(index_content)
-            if fields.get("type") != document_type:
-                continue
-            index_tokens = _tokens(index_content)
-            overlap = len(content_tokens & index_tokens)
-            score = overlap / max(1, len(content_tokens))
-            candidates.append(
-                AreaCandidate(
-                    category=category,
-                    area=parts[1],
-                    path=path,
-                    score=score,
-                )
-            )
-        candidates.sort(key=lambda candidate: (-candidate.score, candidate.area))
-        return candidates
-
-    def _resolve_area(
-        self,
-        git: GitService,
-        category: str,
-        document_type: str,
-        content: str,
-    ) -> tuple[AreaCandidate | None, list[AreaCandidate]]:
-        candidates = self._areas(git, category, document_type, content)
-        if not candidates or candidates[0].score < AREA_MIN_SCORE:
-            return None, candidates
-        if (
-            len(candidates) > 1
-            and candidates[0].score - candidates[1].score < AREA_MIN_MARGIN
-        ):
-            return None, candidates
-        return candidates[0], candidates
 
     def _area_choices(self, git: GitService, category: str) -> tuple[AreaChoice, ...]:
         """Áreas existentes de la categoría, con el alcance de su índice."""
@@ -466,9 +373,11 @@ class KnowledgeCommitService(Service):
         content: str,
         user_id: int,
         operation_id: str = "",
+        document_type: str = "",
+        area: str = "",
         db=None,
     ) -> ServiceResult[KnowledgeCommitResult]:
-        """Resuelve el destino, valida y crea un commit por operación."""
+        """Valida el destino preparado y crea un commit por operación."""
         if not content.strip():
             return None, ValidationFailedError("The document is empty.")
 
@@ -480,22 +389,28 @@ class KnowledgeCommitService(Service):
                 "The document does not satisfy OKF: " + ", ".join(reasons)
             )
 
+        if not document_type or not area:
+            return None, ValidationFailedError("The commit destination is required.")
+        if document_type not in PROMOTABLE_TYPES:
+            return None, CategoryNotPromotableError()
+
         fields = read_frontmatter(content)
-        document_type = fields.get("type", "")
+        if fields.get("type", "") != document_type:
+            return None, ValidationFailedError(
+                "The document type does not match the destination type."
+            )
         category = _category_for_type(document_type)
         if not category or category not in PROMOTABLE_CATEGORIES:
             return None, CategoryNotPromotableError()
 
-        area, candidates = self._resolve_area(
-            git, category, document_type, content
-        )
-        if area is None:
-            if candidates and candidates[0].score >= AREA_MIN_SCORE:
-                return None, AreaAmbiguousError()
+        index_path = f"{category}/{area}/index.md"
+        if not git.exists(index_path):
+            return None, AreaNotFoundError()
+        if read_frontmatter(git.read(index_path)).get("type") != document_type:
             return None, AreaNotFoundError()
 
         title = fields.get("title", "")
-        path = f"{category}/{area.area}/{slugify_title(title)}.md"
+        path = f"{category}/{area}/{slugify_title(title)}.md"
         content_hash = hashlib.sha256(content.encode("utf-8")).hexdigest()
         existing = git.find_commit_for_operation(operation_id)
         if existing:
@@ -505,7 +420,7 @@ class KnowledgeCommitService(Service):
                     commit=existing,
                     reference=stable_reference(path, content_hash),
                     category=category,
-                    area=area.area,
+                    area=area,
                 ), None
             return None, CommitConflictError()
 
@@ -515,7 +430,7 @@ class KnowledgeCommitService(Service):
             repo_ref=git.repo_id,
             workspace_id=None,
             changes=[MarkdownChange(path, content)],
-            git_message=f"Commit {document_type} to {category}/{area.area}",
+            git_message=f"Commit {document_type} to {category}/{area}",
             context=CommitContext(
                 user_id=user_id,
                 user_label=str(user_id),
@@ -531,7 +446,7 @@ class KnowledgeCommitService(Service):
             commit=outcome.commit_sha,
             reference=stable_reference(path, content_hash),
             category=category,
-            area=area.area,
+            area=area,
             document_index_status=outcome.document_index_status,
             commit_artifact_status=outcome.commit_artifact_status,
             artifacts=outcome.artifacts,

@@ -353,7 +353,12 @@ def test_commit_memo_and_diff_are_searchable_and_citable(knowledge_api_client):
     client = knowledge_api_client.client
     commit = client.post(
         "/api/v1/knowledge/commit",
-        json={"content": CONTENT, "operation_id": "e2e-commit-index-1"},
+        json={
+            "content": CONTENT,
+            "operation_id": "e2e-commit-index-1",
+            "type": "decision",
+            "area": "sistemas",
+        },
         headers=knowledge_api_client.headers,
     )
     assert commit.status_code == 200, commit.text
@@ -391,6 +396,8 @@ def test_a_provider_failure_keeps_the_commit_and_marks_the_index_stale(
         json={
             "content": CONTENT.replace("Local vector index", "Stale index decision"),
             "operation_id": "e2e-commit-index-2",
+            "type": "decision",
+            "area": "sistemas",
         },
         headers=knowledge_api_client.headers,
     )

@@ -298,6 +298,8 @@ class KnowledgeController(Controller):
             payload.content,
             user_id=user_id,
             operation_id=payload.operation_id,
+            document_type=payload.type,
+            area=payload.area,
             db=db,
         )
         if error:
