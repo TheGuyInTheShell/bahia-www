@@ -1280,8 +1280,8 @@
     "semantic_hash": ""
   },
   "src/api/knowledge/controller.py": {
-    "mtime": 1793206619.9401062,
-    "ast_hash": "87379a291e42f0f05c26d3ed7743e229",
+    "mtime": 1793207963.8533306,
+    "ast_hash": "ee70cef3cf5aa65f383224cf50944992",
     "semantic_hash": ""
   },
   "src/api/openapi/controller.py": {
@@ -1345,8 +1345,8 @@
     "semantic_hash": ""
   },
   "src/api/utils/errors.py": {
-    "mtime": 1793063391.2042973,
-    "ast_hash": "5e1d61b51900dd7bc7fdef0591f56b9d",
+    "mtime": 1793207963.8533306,
+    "ast_hash": "d733946b57b1f9471e006ec064753f9b",
     "semantic_hash": ""
   },
   "src/api/workspaces/controller.py": {
@@ -3405,8 +3405,8 @@
     "semantic_hash": ""
   },
   "docs/okf/modules/knowledge.md": {
-    "mtime": 1793197755.7423522,
-    "ast_hash": "bc3a8bd4763d1674decb2f3e968389bd",
+    "mtime": 1793207959.002031,
+    "ast_hash": "92c5b2969ad108a885a4e57ad02e143b",
     "semantic_hash": ""
   },
   "docs/okf/modules/media.md": {
@@ -3790,8 +3790,8 @@
     "semantic_hash": ""
   },
   "src/api/knowledge/types.py": {
-    "mtime": 1793206619.9401062,
-    "ast_hash": "aaeb1436ca692213f056b4c4f091ff4e",
+    "mtime": 1793207963.8533306,
+    "ast_hash": "c29539b7ecd5874e391c3fb60efbce44",
     "semantic_hash": ""
   },
   "src/modules/ai/classifier/openrouter.py": {
@@ -4165,8 +4165,8 @@
     "semantic_hash": ""
   },
   "src/modules/knowledge/commit/exceptions.py": {
-    "mtime": 1793065101.2907004,
-    "ast_hash": "5c9e8aa24e9a08dd320e9408b44acc36",
+    "mtime": 1793207790.4010172,
+    "ast_hash": "6935ded000e9fd6f43972479b01fa14b",
     "semantic_hash": ""
   },
   "src/modules/knowledge/commit/schemas.py": {
@@ -4175,13 +4175,13 @@
     "semantic_hash": ""
   },
   "src/modules/knowledge/commit/services.py": {
-    "mtime": 1793206615.2419024,
-    "ast_hash": "c3605af32f32287e3ee87dd3b648dcdb",
+    "mtime": 1793207809.341293,
+    "ast_hash": "1409208ff393cbd601756cb1241ef6d3",
     "semantic_hash": ""
   },
   "src/tests/unitaries/knowledge/test_commit_service.py": {
-    "mtime": 1793206545.997426,
-    "ast_hash": "9dfb14426252b90ee85ab8276605f10b",
+    "mtime": 1793207809.341293,
+    "ast_hash": "4fdc7cb7cbd6013eedead8192422e492",
     "semantic_hash": ""
   },
   "core/migrations/versions/c3f1a9d4e572_commit_index_records.py": {
