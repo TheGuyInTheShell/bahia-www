@@ -139,6 +139,12 @@ la petición y al sobre de error. `DEBUG_TRACE_CHARS` acota el extracto que
 apagadas por defecto: sin `DEBUG_TRACE` la llamada no escribe nada, así que
 permanece en el código y se activa solo cuando hace falta depurar.
 
+`RequestTraceMiddleware` registra siempre las peticiones que no encuentran ruta
+(404/405) y las de health que no responden 2xx, con método, ruta, `Host`,
+origen, `User-Agent` y estado. Es la evidencia para localizar un cliente o una
+probe mal configurados aunque las rutas del servidor sean correctas. Las demás
+peticiones solo se registran con `DEBUG_TRACE=true`.
+
 ## Lifecycle
 
 `src/lifespan/` contiene tres módulos de lifecycle:

@@ -1,5 +1,6 @@
 """Trazas de depuración activables por configuración."""
 
+from .middleware import RequestTraceMiddleware
 from .trace import (
     bind_correlation,
     current_correlation,
@@ -9,6 +10,7 @@ from .trace import (
 )
 
 __all__ = [
+    "RequestTraceMiddleware",
     "bind_correlation",
     "current_correlation",
     "preview",

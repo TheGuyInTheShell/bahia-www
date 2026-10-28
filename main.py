@@ -21,6 +21,7 @@ from core.lib.hooks.lifespan import on_app_init
 from core.lib.register.plugin_loader import load_lifespan_modules
 from core.lib.register.wrapper_openapi import get_wrapper_openapi
 from core.config.settings import settings
+from core.lib.debug import RequestTraceMiddleware
 from core.lib.i18n import I18nMiddleware, get_i18n_runtime, i18n_context_processor
 from src.lifespan.system_personalization import personalization_context_processor
 
@@ -91,6 +92,8 @@ def init_shield_permissions(app: FastAPI):
 # Initial load of extensions (e.g. Middlewares)
 load_extensions(app)
 app.add_middleware(I18nMiddleware, runtime=get_i18n_runtime())
+# Último en añadirse: envuelve al resto y ve el estado final de cada petición.
+app.add_middleware(RequestTraceMiddleware)
 
 
 # ---------------------------------------------------------------------------
