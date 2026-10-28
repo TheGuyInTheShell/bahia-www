@@ -2085,8 +2085,8 @@
     "semantic_hash": ""
   },
   "src/modules/documents/proposal/validation.py": {
-    "mtime": 1793197471.1689465,
-    "ast_hash": "9f7a4f341a5db3b9a315ed9a8c14d81e",
+    "mtime": 1793198489.534007,
+    "ast_hash": "9221dec64a059e4f9e6bed11039d1c2f",
     "semantic_hash": ""
   },
   "src/modules/documents/search/__init__.py": {
@@ -2100,8 +2100,8 @@
     "semantic_hash": ""
   },
   "src/modules/documents/search/services.py": {
-    "mtime": 1793063391.3595479,
-    "ast_hash": "8e1e5a8be299954d154d3dffb42cf914",
+    "mtime": 1793198489.534007,
+    "ast_hash": "d85677b865bebe777477b24648cf8dca",
     "semantic_hash": ""
   },
   "src/modules/knowledge/__init__.py": {
@@ -3055,8 +3055,8 @@
     "semantic_hash": ""
   },
   "src/tests/unitaries/documents/test_document_services.py": {
-    "mtime": 1793197419.5351348,
-    "ast_hash": "d37bf92f1e439d5c0d490fc0a0594235",
+    "mtime": 1793198420.3600135,
+    "ast_hash": "2cfe9b4c37f944b1d970429c1a90c307",
     "semantic_hash": ""
   },
   "src/tests/unitaries/documents/test_git_service.py": {
@@ -4175,13 +4175,13 @@
     "semantic_hash": ""
   },
   "src/modules/knowledge/commit/services.py": {
-    "mtime": 1793197595.718611,
-    "ast_hash": "666db87768fc7078cbcbfcb4ce430483",
+    "mtime": 1793198520.4005284,
+    "ast_hash": "b7042b0e678a8de820cdfaf99347be2d",
     "semantic_hash": ""
   },
   "src/tests/unitaries/knowledge/test_commit_service.py": {
-    "mtime": 1793197524.762656,
-    "ast_hash": "fe338b4b4bb344c9518ded13c69fb8cc",
+    "mtime": 1793198427.760511,
+    "ast_hash": "a74a4e6315ebef705afe68ac2435f97d",
     "semantic_hash": ""
   },
   "core/migrations/versions/c3f1a9d4e572_commit_index_records.py": {
@@ -4340,13 +4340,13 @@
     "semantic_hash": ""
   },
   "src/modules/ai/normalizer/services.py": {
-    "mtime": 1793197580.3401353,
-    "ast_hash": "adfd3abde90548de0c3df449707336ff",
+    "mtime": 1793198506.8821301,
+    "ast_hash": "c655ad7d69a1a5fc0a78484179266810",
     "semantic_hash": ""
   },
   "src/tests/unitaries/ai/test_commit_normalizer.py": {
-    "mtime": 1793197517.7072916,
-    "ast_hash": "b25e9dcfb8c33adf18f0ad76c125dc71",
+    "mtime": 1793198432.3395739,
+    "ast_hash": "e14933d7274e1b3a17d5945ea8c951cf",
     "semantic_hash": ""
   }
 }

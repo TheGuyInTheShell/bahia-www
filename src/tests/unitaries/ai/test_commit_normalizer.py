@@ -78,6 +78,38 @@ async def test_repair_prompt_carries_the_original_document_and_the_issues():
 
 
 @pytest.mark.asyncio
+async def test_repair_prompt_names_the_types_the_destination_accepts():
+    captured = {}
+
+    async def handler(request):
+        captured["messages"] = json.loads(request.content)["messages"]
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": document()}}]},
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = CommitNormalizerProvider(
+        base_url="https://openrouter.ai/api/v1",
+        api_key="test-key",
+        model="vendor/normalizer",
+        client=client,
+    )
+
+    await provider.normalize(
+        "texto del chat",
+        previous="---\ntype: analysis\n---\n",
+        issues=[{"code": "okf_type_unknown", "actual": "analysis"}],
+        allowed_types=("decision", "report"),
+    )
+
+    repair = captured["messages"][3]["content"]
+    assert "decision, report" in repair
+    assert "Do not change `type`" in repair
+    await client.aclose()
+
+
+@pytest.mark.asyncio
 async def test_normalizer_rejects_a_response_without_a_document():
     async def handler(request):
         return httpx.Response(

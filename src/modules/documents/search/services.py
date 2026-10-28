@@ -19,7 +19,7 @@ from .schemas import DocumentSummary, SearchHit
 #: Frontmatter OKF mínimo que exige el contrato.
 OKF_REQUIRED_FIELDS = ("type", "title", "description")
 
-_FRONTMATTER_PATTERN = re.compile(r"^---\s*\n(.*?)\n---\s*\n", re.DOTALL)
+_FRONTMATTER_PATTERN = re.compile(r"^---\s*\n(.*?)\n---[ \t]*(?:\n|$)", re.DOTALL)
 
 
 def read_frontmatter(content: str) -> dict[str, str]:

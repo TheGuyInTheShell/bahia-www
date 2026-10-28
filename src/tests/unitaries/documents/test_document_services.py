@@ -21,6 +21,7 @@ from src.modules.documents.proposal.services import ProposalService
 from src.modules.documents.proposal.validation import ValidationService
 from src.modules.documents.search.services import (
     DocumentService,
+    read_frontmatter,
     stable_reference,
 )
 
@@ -250,6 +251,14 @@ class TestOkfDiagnostics:
         assert [issue.code for issue in issues] == ["okf_type_unknown"]
         assert issues[0].actual == "invented"
         assert issues[0].reason == "okf_type_unknown:invented"
+
+    def test_accepts_a_document_that_is_only_frontmatter(self, git):
+        content = "---\ntype: report\ntitle: A\ndescription: B\n---"
+
+        issues = ValidationService(git).validate_okf_detailed(content)
+
+        assert issues == []
+        assert read_frontmatter(content)["title"] == "A"
 
     def test_keeps_the_legacy_reason_codes(self, git):
         validation = ValidationService(git)

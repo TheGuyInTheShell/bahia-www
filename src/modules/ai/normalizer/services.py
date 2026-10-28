@@ -50,7 +50,9 @@ REPAIR_PROMPT = (
     "Correct only the listed problems and return the whole document again. "
     "Keep the same facts, meaning and language as the original chat answer; "
     "do not add, remove or rewrite information, and do not change the "
-    "document's subject. Problems: {issues}"
+    "document's subject. Do not change `type` unless the problem is an "
+    "unsupported type; if you must change it, use one of: {types}. "
+    "Problems: {issues}"
 )
 
 #: Contrato de salida estructurada del proveedor.
@@ -106,6 +108,7 @@ class CommitNormalizerProvider:
         *,
         previous: str = "",
         issues: Sequence[Mapping[str, str]] = (),
+        allowed_types: Sequence[str] = (),
     ) -> str:
         if not self.available:
             raise ProviderUnavailableError("The commit normalizer is not configured.")
@@ -113,7 +116,7 @@ class CommitNormalizerProvider:
         payload = {
             "model": self._model,
             "temperature": 0,
-            "messages": self._messages(content, previous, issues),
+            "messages": self._messages(content, previous, issues, allowed_types),
             "response_format": NORMALIZER_RESPONSE_FORMAT,
         }
         try:
@@ -138,6 +141,7 @@ class CommitNormalizerProvider:
         content: str,
         previous: str,
         issues: Sequence[Mapping[str, str]],
+        allowed_types: Sequence[str],
     ) -> list[dict[str, str]]:
         """Conversación del normalizador: la respuesta y, si toca, la corrección.
 
@@ -154,7 +158,8 @@ class CommitNormalizerProvider:
                 {
                     "role": "user",
                     "content": REPAIR_PROMPT.format(
-                        issues=json.dumps(list(issues), ensure_ascii=False)
+                        types=", ".join(allowed_types) or "the types already listed",
+                        issues=json.dumps(list(issues), ensure_ascii=False),
                     ),
                 }
             )
@@ -205,6 +210,7 @@ class CommitNormalizerService(Service):
         *,
         previous: str = "",
         issues: Sequence[Mapping[str, str]] = (),
+        allowed_types: Sequence[str] = (),
         db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[CommitNormalization]:
         config, error = await self.AIConfigurationService.get_openrouter_settings(
@@ -220,7 +226,9 @@ class CommitNormalizerService(Service):
             api_key=settings.OPENROUTER_API_KEY,
             model=config.commit_normalizer_model,
         )
-        document = await provider.normalize(content, previous=previous, issues=issues)
+        document = await provider.normalize(
+            content, previous=previous, issues=issues, allowed_types=allowed_types
+        )
         return (
             CommitNormalization(
                 content=document,

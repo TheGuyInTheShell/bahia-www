@@ -30,7 +30,7 @@ from ...documents.git.locator import RepositoryLocator
 from ...documents.git.schemas import CommitContext
 from ...documents.git.services import GitService
 from ...documents.index.services import IndexService
-from ...documents.proposal.validation import ValidationService
+from ...documents.proposal.validation import OKFValidationIssue, ValidationService
 from ...documents.search.services import read_frontmatter, stable_reference
 from ...ai.normalizer.services import CommitNormalizerService
 from ..document.services import KnowledgeDocumentService
@@ -56,6 +56,21 @@ AREA_MIN_MARGIN = 0.05
 
 #: Llamadas al modelo en total, incluida la normalización inicial.
 MAX_NORMALIZATION_ATTEMPTS = 3
+
+#: Proporción mínima del contenido que una corrección debe conservar.
+#: Una reparación de formato solo añade delimitadores y metadatos, así que
+#: perder texto significa que el modelo reescribió o truncó el documento.
+PRESERVATION_RATIO = 0.8
+
+#: Tipos que pueden terminar en una categoría promocionable de Knowledge.
+PROMOTABLE_TYPES = tuple(
+    CATEGORY_TYPES[category] for category in PROMOTABLE_CATEGORIES
+)
+
+
+def _content_weight(text: str) -> int:
+    """Caracteres con contenido: ignora espacios, saltos y marcas de formato."""
+    return len("".join(text.split()))
 
 #: Palabras que no aportan a la comparación de alcance.
 _STOPWORDS = {
@@ -238,18 +253,33 @@ class KnowledgeCommitService(Service):
         validator = ValidationService(git)
         attempts = 1
         issues = validator.validate_okf_detailed(normalization.content)
+        baseline = _content_weight(normalization.content)
 
         while issues and normalization.applied and attempts < MAX_NORMALIZATION_ATTEMPTS:
             normalization, error = await self.CommitNormalizerService.normalize(
                 content,
                 previous=normalization.content,
                 issues=[issue.as_dict() for issue in issues],
+                allowed_types=PROMOTABLE_TYPES,
                 db=db,
             )
             if error:
                 return None, error
             attempts += 1
             issues = validator.validate_okf_detailed(normalization.content)
+            if _content_weight(normalization.content) < baseline * PRESERVATION_RATIO:
+                issues = [
+                    *issues,
+                    OKFValidationIssue(
+                        code="okf_content_lost",
+                        expected=(
+                            f"at least {int(PRESERVATION_RATIO * 100)}% of the "
+                            "first document's content"
+                        ),
+                        actual=f"{_content_weight(normalization.content)} characters",
+                    ),
+                ]
+                break
 
         if issues:
             return None, ValidationFailedError(

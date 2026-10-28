@@ -211,6 +211,67 @@ class TestPrepare:
         assert service.CommitNormalizerService.normalize.await_count == 1
 
     @pytest.mark.asyncio
+    async def test_prepare_rejects_a_repair_that_loses_the_content(self, tmp_path):
+        from unittest.mock import AsyncMock
+
+        from src.modules.ai.normalizer.services import CommitNormalization
+
+        git = build_git(tmp_path)
+        service = build_service(git, tmp_path)
+        body = "El índice vectorial se guarda en SQLite y se reconstruye desde Git."
+        broken = (
+            "---\ntype: decision\ntitle: Almacén vectorial local\n---\n\n"
+            f"# Almacén vectorial local\n\n{body}\n"
+        )
+        truncated = "---\ntype: decision\ntitle: Almacén vectorial local\ndescription: Resumen.\n---\n"
+        service.CommitNormalizerService = AsyncMock()
+        service.CommitNormalizerService.normalize.side_effect = [
+            (CommitNormalization(content=broken, model="vendor/normalizer", applied=True), None),
+            (CommitNormalization(content=truncated, model="vendor/normalizer", applied=True), None),
+        ]
+        head = git.head_commit()
+
+        _result, error = await service.prepare("texto del chat", db=None)
+
+        assert error is not None
+        assert error.code == "VALIDATION_FAILED"
+        assert error.details["validation_errors"][0]["code"] == "okf_content_lost"
+        assert service.CommitNormalizerService.normalize.await_count == 2
+        assert git.head_commit() == head
+
+    @pytest.mark.asyncio
+    async def test_prepare_tells_the_repair_which_types_it_may_use(self, tmp_path):
+        from unittest.mock import AsyncMock
+
+        from src.modules.ai.normalizer.services import CommitNormalization
+
+        git = build_git(tmp_path)
+        service = build_service(git, tmp_path)
+        service.CommitNormalizerService = AsyncMock()
+        service.CommitNormalizerService.normalize.side_effect = [
+            (
+                CommitNormalization(
+                    content="---\ntype: analysis\ntitle: A\ndescription: B\n---\n\nCuerpo.",
+                    model="vendor/normalizer",
+                    applied=True,
+                ),
+                None,
+            ),
+            (
+                CommitNormalization(content=DECISION, model="vendor/normalizer", applied=True),
+                None,
+            ),
+        ]
+
+        result, error = await service.prepare("texto del chat", db=None)
+
+        assert error is None
+        assert result.status == "ready"
+        allowed = service.CommitNormalizerService.normalize.await_args.kwargs["allowed_types"]
+        assert "decision" in allowed
+        assert "note" not in allowed
+
+    @pytest.mark.asyncio
     async def test_prepare_without_a_model_reports_the_invalid_document(self, tmp_path):
         from unittest.mock import AsyncMock
 
