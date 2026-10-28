@@ -9,6 +9,7 @@ claramente ganadora, no se escribe nada y se devuelven los candidatos.
 import hashlib
 import re
 
+from core.config.settings import settings
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
 from core.lib.decorators.services import Services
 from core.lib.register.service import Service
@@ -36,6 +37,7 @@ from ...ai.normalizer.services import CommitNormalizerService
 from ..document.services import KnowledgeDocumentService
 from ..embedding.services import KnowledgeEmbeddingService
 from ..exceptions import ValidationFailedError
+from .classifier import KnowledgeCommitClassifier
 from .exceptions import (
     AreaAmbiguousError,
     AreaNotFoundError,
@@ -44,6 +46,7 @@ from .exceptions import (
 )
 from .schemas import (
     AreaCandidate,
+    AreaChoice,
     KnowledgeCommitPreparation,
     KnowledgeCommitResult,
 )
@@ -116,6 +119,18 @@ def _category_for_type(document_type: str) -> str:
     return ""
 
 
+_TYPE_FIELD = re.compile(r"^type:.*$", re.MULTILINE)
+
+
+def _with_document_type(content: str, document_type: str) -> str:
+    """Ajusta el ``type`` del frontmatter al que clasificó JEV."""
+    match = _FRONTMATTER_PATTERN.match(content)
+    if not match:
+        return content
+    head = _TYPE_FIELD.sub(f"type: {document_type}", content[: match.end()], count=1)
+    return head + content[match.end() :]
+
+
 @Services(KnowledgeDocumentService, KnowledgeEmbeddingService, CommitNormalizerService)
 class KnowledgeCommitService(Service):
     """Resuelve el destino y confirma un documento en Knowledge."""
@@ -128,10 +143,12 @@ class KnowledgeCommitService(Service):
         self,
         git: GitService | None = None,
         locator: RepositoryLocator | None = None,
+        classifier: KnowledgeCommitClassifier | None = None,
     ) -> None:
         super().__init__()
         self._git = git
         self._locator = locator or RepositoryLocator()
+        self._classifier = classifier or KnowledgeCommitClassifier()
 
     def _coordinator(self, git: GitService, db) -> CommitCoordinator:
         """Coordina commit e índices; sin base solo se confirma Git."""
@@ -212,6 +229,28 @@ class KnowledgeCommitService(Service):
             return None, candidates
         return candidates[0], candidates
 
+    def _area_choices(self, git: GitService, category: str) -> tuple[AreaChoice, ...]:
+        """Áreas existentes de la categoría, con el alcance de su índice."""
+        choices: list[AreaChoice] = []
+        for path in git.list_documents(category):
+            parts = path.split("/")
+            if len(parts) != 3 or parts[2] != "index.md":
+                continue
+            fields = read_frontmatter(git.read(path))
+            if fields.get("type") != CATEGORY_TYPES[category]:
+                continue
+            choices.append(
+                AreaChoice(
+                    category=category,
+                    area=parts[1],
+                    description=(
+                        fields.get("description", "") or fields.get("title", "")
+                    ),
+                )
+            )
+        choices.sort(key=lambda choice: choice.area)
+        return tuple(choices)
+
     def _unique_path(self, git: GitService, path: str) -> str:
         if not git.exists(path):
             return path
@@ -223,20 +262,55 @@ class KnowledgeCommitService(Service):
             candidate = f"{stem}-{index}.{suffix}"
         return candidate
 
+    def _clarification(
+        self,
+        normalization,
+        *,
+        document: str,
+        document_type: str,
+        category: str,
+        confidence: float,
+        type_choices: tuple[str, ...] = (),
+        area_choices: tuple[AreaChoice, ...] = (),
+    ) -> KnowledgeCommitPreparation:
+        needs = "type" if type_choices else "area"
+        return KnowledgeCommitPreparation(
+            content=document,
+            normalized=normalization.applied,
+            model=normalization.model,
+            status="needs_clarification",
+            needs=needs,
+            category=category,
+            area="",
+            document_type=document_type,
+            type_confidence=confidence if needs == "type" else 0.0,
+            area_confidence=confidence if needs == "area" else 0.0,
+            type_choices=type_choices,
+            area_choices=area_choices,
+            message=(
+                "The document type needs clarification."
+                if needs == "type"
+                else "The Knowledge area needs clarification."
+            ),
+        )
+
     @handle_service_errors
     async def prepare(
         self,
         content: str,
+        *,
+        document_type: str | None = None,
+        area: str | None = None,
+        locale: str = "",
         db=None,
     ) -> ServiceResult[KnowledgeCommitPreparation]:
-        """Normaliza el documento y comprueba su destino antes de escribir.
+        """Normaliza el documento y clasifica su destino antes de escribir.
 
-        El modelo configurado reescribe solo la estructura. Si su salida no
-        cumple OKF, se le devuelve el documento anterior con los motivos
-        estructurados, hasta ``MAX_NORMALIZATION_ATTEMPTS`` llamadas en
-        total. La categoría y el área se resuelven aquí con las mismas
-        reglas que el commit; si no hay un área clara, se devuelven los
-        candidatos y no se escribe nada.
+        El modelo configurado reescribe solo la estructura. Después JEV
+        clasifica el tipo entre los promocionables y el área entre las que
+        existen en esa categoría. Una certeza por debajo de
+        ``CLASSIFIER_MIN_CONFIDENCE`` no escribe: devuelve las opciones para
+        que la persona aclare el destino.
         """
         if not content.strip():
             return None, ValidationFailedError("The document is empty.")
@@ -290,34 +364,80 @@ class KnowledgeCommitService(Service):
             )
 
         document = normalization.content
-        fields = read_frontmatter(document)
-        document_type = fields.get("type", "")
-        category = _category_for_type(document_type)
+
+        if document_type is not None:
+            if document_type not in PROMOTABLE_TYPES:
+                return None, ValidationFailedError(
+                    "The requested type is not promotable."
+                )
+            chosen_type = document_type
+            type_confidence = 1.0
+        else:
+            type_result = await self._classifier.classify_type(
+                document, locale=locale
+            )
+            if type_result.confidence < settings.CLASSIFIER_MIN_CONFIDENCE:
+                return (
+                    self._clarification(
+                        normalization,
+                        document=document,
+                        document_type="",
+                        category="",
+                        confidence=type_result.confidence,
+                        type_choices=PROMOTABLE_TYPES,
+                    ),
+                    None,
+                )
+            chosen_type = type_result.choice
+            type_confidence = type_result.confidence
+
+        category = _category_for_type(chosen_type)
         if not category or category not in PROMOTABLE_CATEGORIES:
             return None, CategoryNotPromotableError()
 
-        area, candidates = self._resolve_area(
-            git, category, document_type, document
-        )
-        if area is None:
-            ambiguous = bool(candidates) and candidates[0].score >= AREA_MIN_SCORE
-            return (
-                KnowledgeCommitPreparation(
-                    content=document,
-                    normalized=normalization.applied,
-                    model=normalization.model,
-                    status="ambiguous" if ambiguous else "unknown_area",
-                    category=category,
-                    area="",
-                    candidates=tuple(candidates),
-                    message=(
-                        "More than one Knowledge area matches the document."
-                        if ambiguous
-                        else "No Knowledge area matches the document."
+        document = _with_document_type(document, chosen_type)
+        choices = self._area_choices(git, category)
+
+        if area is not None:
+            if area not in {choice.area for choice in choices}:
+                return None, ValidationFailedError(
+                    "The requested area does not belong to the classified category."
+                )
+            chosen_area = area
+            area_confidence = 1.0
+        else:
+            if not choices:
+                return (
+                    self._clarification(
+                        normalization,
+                        document=document,
+                        document_type=chosen_type,
+                        category=category,
+                        confidence=0.0,
+                        area_choices=(),
                     ),
-                ),
-                None,
+                    None,
+                )
+            area_result = await self._classifier.classify_area(
+                document,
+                category=category,
+                areas=choices,
+                locale=locale,
             )
+            if area_result.confidence < settings.CLASSIFIER_MIN_CONFIDENCE:
+                return (
+                    self._clarification(
+                        normalization,
+                        document=document,
+                        document_type=chosen_type,
+                        category=category,
+                        confidence=area_result.confidence,
+                        area_choices=choices,
+                    ),
+                    None,
+                )
+            chosen_area = area_result.choice
+            area_confidence = area_result.confidence
 
         return (
             KnowledgeCommitPreparation(
@@ -326,8 +446,11 @@ class KnowledgeCommitService(Service):
                 model=normalization.model,
                 status="ready",
                 category=category,
-                area=area.area,
-                candidates=tuple(candidates),
+                area=chosen_area,
+                document_type=chosen_type,
+                type_confidence=type_confidence,
+                area_confidence=area_confidence,
+                area_choices=choices,
             ),
             None,
         )

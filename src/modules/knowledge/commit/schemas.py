@@ -32,7 +32,12 @@ class KnowledgeCommitPreparation:
     status: str
     category: str
     area: str
-    candidates: tuple[AreaCandidate, ...] = ()
+    document_type: str = ""
+    needs: str = ""
+    type_confidence: float = 0.0
+    area_confidence: float = 0.0
+    type_choices: tuple[str, ...] = ()
+    area_choices: tuple[AreaChoice, ...] = ()
     message: str = ""
 
 

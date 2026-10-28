@@ -38,14 +38,16 @@ class KnowledgeCommitResponse(BaseModel):
     commit_artifact_status: str = "stale"
 
 
-class KnowledgeCommitAreaCandidate(BaseModel):
+class KnowledgeCommitAreaChoice(BaseModel):
     category: str
     area: str
-    score: float
+    description: str
 
 
 class KnowledgeCommitPrepareRequest(BaseModel):
     content: str = Field(min_length=1, max_length=200_000)
+    type: str | None = Field(default=None, max_length=40)
+    area: str | None = Field(default=None, max_length=80)
 
 
 class KnowledgeCommitPrepareResponse(BaseModel):
@@ -55,7 +57,12 @@ class KnowledgeCommitPrepareResponse(BaseModel):
     status: str
     category: str
     area: str
-    candidates: list[KnowledgeCommitAreaCandidate] = Field(default_factory=list)
+    type: str = ""
+    needs: str = ""
+    type_confidence: float = 0.0
+    area_confidence: float = 0.0
+    type_choices: list[str] = Field(default_factory=list)
+    area_choices: list[KnowledgeCommitAreaChoice] = Field(default_factory=list)
     message: str = ""
 
 

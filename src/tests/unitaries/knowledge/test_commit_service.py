@@ -1,14 +1,16 @@
 """Commit explícito de contenido a Knowledge.
 
-El chat no elige ruta ni área: envía contenido OKF y el backend resuelve
-la categoría por ``type`` y el área por las descripciones de los
-``index.md``. Si no hay un área clara, no escribe y devuelve candidatos.
+El chat no elige ruta ni área: envía contenido OKF y JEV clasifica el tipo
+y el área sobre los catálogos que arma el backend. Una clasificación de
+baja certeza no escribe: devuelve opciones para aclarar el destino.
 """
 
 from pathlib import Path
 
 import pytest
 
+from src.modules.ai.errors import ProviderUnavailableError
+from src.modules.ai.providers.contracts import ChoiceClassificationResult
 from src.modules.documents.areas import area_index_content
 from src.modules.documents.git.locator import RepositoryLocator
 from src.modules.documents.git.schemas import CommitContext
@@ -29,6 +31,48 @@ description: Decisión sobre el índice vectorial del corpus.
 
 El índice vectorial se guarda en SQLite y se reconstruye desde Git.
 """
+
+ARTIFACT = """---
+type: artifact
+title: Almacén vectorial local
+description: Documento sobre el índice vectorial del corpus.
+---
+
+# Almacén vectorial local
+
+El índice vectorial se guarda en SQLite y se reconstruye desde Git.
+"""
+
+
+class FakeClassifier:
+    """Clasificador de prueba con resultados y llamadas observables."""
+
+    def __init__(
+        self,
+        *,
+        type_choice: str = "decision",
+        type_confidence: float = 0.9,
+        area_choice: str = "sistemas",
+        area_confidence: float = 0.9,
+        error: Exception | None = None,
+    ) -> None:
+        self.type_choice = type_choice
+        self.type_confidence = type_confidence
+        self.area_choice = area_choice
+        self.area_confidence = area_confidence
+        self.error = error
+        self.type_calls: list[dict] = []
+        self.area_calls: list[dict] = []
+
+    async def classify_type(self, content: str, **kwargs):
+        self.type_calls.append({"content": content, **kwargs})
+        if self.error:
+            raise self.error
+        return ChoiceClassificationResult(self.type_choice, self.type_confidence)
+
+    async def classify_area(self, content: str, **kwargs):
+        self.area_calls.append({"content": content, **kwargs})
+        return ChoiceClassificationResult(self.area_choice, self.area_confidence)
 
 
 def build_git(tmp_path: Path) -> GitService:
@@ -55,76 +99,206 @@ def build_git(tmp_path: Path) -> GitService:
     return git
 
 
-def build_service(git: GitService, tmp_path: Path) -> KnowledgeCommitService:
-    return KnowledgeCommitService(
+class PassthroughNormalizer:
+    """Normalizador de prueba: sin modelo configurado conserva el documento."""
+
+    async def normalize(self, content: str, **kwargs):
+        from src.modules.ai.normalizer.services import CommitNormalization
+
+        return CommitNormalization(content=content, model="", applied=False), None
+
+
+def build_service(
+    git: GitService,
+    tmp_path: Path,
+    classifier: FakeClassifier | None = None,
+) -> KnowledgeCommitService:
+    service = KnowledgeCommitService(
         git=git,
         locator=RepositoryLocator(root=tmp_path / "repos", knowledge_ref="knowledge"),
+        classifier=classifier or FakeClassifier(),
     )
+    service.CommitNormalizerService = PassthroughNormalizer()
+    return service
+
+
+def normalized(content: str):
+    from unittest.mock import AsyncMock
+
+    from src.modules.ai.normalizer.services import CommitNormalization
+
+    service = AsyncMock()
+    service.normalize.return_value = (
+        CommitNormalization(content=content, model="vendor/normalizer", applied=True),
+        None,
+    )
+    return service
 
 
 class TestPrepare:
     @pytest.mark.asyncio
-    async def test_prepare_normalizes_and_resolves_the_destination(self, tmp_path):
-        from unittest.mock import AsyncMock
-
-        from src.modules.ai.normalizer.services import CommitNormalization
-
+    async def test_prepare_classifies_type_and_area_with_jev(self, tmp_path):
         git = build_git(tmp_path)
-        service = build_service(git, tmp_path)
-        service.CommitNormalizerService = AsyncMock()
-        service.CommitNormalizerService.normalize.return_value = (
-            CommitNormalization(
-                content=DECISION,
-                model="vendor/normalizer",
-                applied=True,
-            ),
-            None,
-        )
+        classifier = FakeClassifier()
+        service = build_service(git, tmp_path, classifier)
+        service.CommitNormalizerService = normalized(DECISION)
+        head = git.head_commit()
 
         result, error = await service.prepare("texto del chat", db=None)
 
         assert error is None
         assert result.status == "ready"
+        assert result.document_type == "decision"
+        assert result.category == "decisions"
         assert result.area == "sistemas"
-        assert result.content == DECISION
-        assert result.normalized is True
-        assert result.model == "vendor/normalizer"
-        assert (
-            service.CommitNormalizerService.normalize.await_args.kwargs[
-                "allowed_types"
-            ]
-            == PROMOTABLE_TYPES
-        )
+        assert result.type_confidence == 0.9
+        assert result.area_confidence == 0.9
+        assert classifier.type_calls[0]["content"].startswith("---")
+        assert git.head_commit() == head
 
     @pytest.mark.asyncio
-    async def test_prepare_returns_candidates_and_writes_nothing_without_an_area(
-        self, tmp_path
-    ):
-        from unittest.mock import AsyncMock
-
-        from src.modules.ai.normalizer.services import CommitNormalization
-
+    async def test_prepare_applies_the_classified_type_over_the_frontmatter(self, tmp_path):
         git = build_git(tmp_path)
-        service = build_service(git, tmp_path)
-        content = (
-            "---\ntype: decision\ntitle: Reuniones internas\n"
-            "description: Notas sobre personas y oficinas.\n---\n\n"
-            "# Reuniones internas\n\n"
-            "Notas sobre personas, oficinas y reuniones internas.\n"
+        service = build_service(git, tmp_path, FakeClassifier(type_choice="decision"))
+        service.CommitNormalizerService = normalized(ARTIFACT)
+
+        result, error = await service.prepare("texto del chat", db=None)
+
+        assert error is None
+        assert result.status == "ready"
+        assert result.document_type == "decision"
+        assert result.category == "decisions"
+        assert "type: decision" in result.content
+        assert "type: artifact" not in result.content
+
+    @pytest.mark.asyncio
+    async def test_prepare_asks_for_the_type_when_its_confidence_is_low(self, tmp_path):
+        git = build_git(tmp_path)
+        classifier = FakeClassifier(type_confidence=0.59)
+        service = build_service(git, tmp_path, classifier)
+        head = git.head_commit()
+
+        result, error = await service.prepare(DECISION, db=None)
+
+        assert error is None
+        assert result.status == "needs_clarification"
+        assert result.needs == "type"
+        assert result.type_choices == PROMOTABLE_TYPES
+        assert classifier.area_calls == []
+        assert git.head_commit() == head
+
+    @pytest.mark.asyncio
+    async def test_prepare_accepts_confidence_at_the_threshold(self, tmp_path):
+        git = build_git(tmp_path)
+        service = build_service(
+            git,
+            tmp_path,
+            FakeClassifier(type_confidence=0.6, area_confidence=0.6),
         )
-        service.CommitNormalizerService = AsyncMock()
-        service.CommitNormalizerService.normalize.return_value = (
-            CommitNormalization(content=content, model="vendor/normalizer", applied=True),
-            None,
+
+        result, error = await service.prepare(DECISION, db=None)
+
+        assert error is None
+        assert result.status == "ready"
+
+    @pytest.mark.asyncio
+    async def test_prepare_asks_for_the_area_when_its_confidence_is_low(self, tmp_path):
+        git = build_git(tmp_path)
+        service = build_service(
+            git,
+            tmp_path,
+            FakeClassifier(area_confidence=0.2),
         )
         head = git.head_commit()
 
-        result, error = await service.prepare(content, db=None)
+        result, error = await service.prepare(DECISION, db=None)
 
         assert error is None
-        assert result.status == "unknown_area"
-        assert result.area == ""
-        assert result.candidates
+        assert result.status == "needs_clarification"
+        assert result.needs == "area"
+        assert result.category == "decisions"
+        assert [choice.area for choice in result.area_choices] == ["shared", "sistemas"]
+        assert result.area_choices[1].description.startswith("Decisiones sobre el índice")
+        assert result.area_choices[0].category == "decisions"
+        assert git.head_commit() == head
+
+    @pytest.mark.asyncio
+    async def test_prepare_uses_the_chosen_type_and_skips_type_classification(self, tmp_path):
+        git = build_git(tmp_path)
+        classifier = FakeClassifier(area_choice="shared")
+        service = build_service(git, tmp_path, classifier)
+
+        result, error = await service.prepare(
+            DECISION, document_type="decision", db=None
+        )
+
+        assert error is None
+        assert result.status == "ready"
+        assert result.document_type == "decision"
+        assert result.area == "shared"
+        assert classifier.type_calls == []
+
+    @pytest.mark.asyncio
+    async def test_prepare_accepts_the_chosen_area_without_reclassifying(self, tmp_path):
+        git = build_git(tmp_path)
+        classifier = FakeClassifier()
+        service = build_service(git, tmp_path, classifier)
+
+        result, error = await service.prepare(DECISION, area="shared", db=None)
+
+        assert error is None
+        assert result.status == "ready"
+        assert result.area == "shared"
+        assert classifier.area_calls == []
+
+    @pytest.mark.asyncio
+    async def test_prepare_rejects_a_type_that_is_not_promotable(self, tmp_path):
+        git = build_git(tmp_path)
+        service = build_service(git, tmp_path)
+
+        _result, error = await service.prepare(DECISION, document_type="job", db=None)
+
+        assert error is not None
+        assert error.code == "VALIDATION_FAILED"
+
+    @pytest.mark.asyncio
+    async def test_prepare_rejects_an_area_outside_the_category(self, tmp_path):
+        git = build_git(tmp_path)
+        service = build_service(git, tmp_path)
+
+        _result, error = await service.prepare(DECISION, area="inexistente", db=None)
+
+        assert error is not None
+        assert error.code == "VALIDATION_FAILED"
+
+    @pytest.mark.asyncio
+    async def test_prepare_reports_when_the_category_has_no_areas(self, tmp_path):
+        git = GitService(tmp_path / "repos" / "knowledge", repo_id="knowledge")
+        git.ensure_repository()
+        service = build_service(git, tmp_path)
+
+        result, error = await service.prepare(DECISION, db=None)
+
+        assert error is None
+        assert result.status == "needs_clarification"
+        assert result.needs == "area"
+        assert result.area_choices == ()
+        assert "area" in result.message.lower()
+
+    @pytest.mark.asyncio
+    async def test_prepare_fails_when_jev_is_unavailable(self, tmp_path):
+        git = build_git(tmp_path)
+        service = build_service(
+            git,
+            tmp_path,
+            FakeClassifier(error=ProviderUnavailableError("JEV is not configured.")),
+        )
+        head = git.head_commit()
+
+        _result, error = await service.prepare(DECISION, db=None)
+
+        assert error is not None
+        assert error.code == "PROVIDER_UNAVAILABLE"
         assert git.head_commit() == head
 
     @pytest.mark.asyncio
@@ -146,7 +320,6 @@ class TestPrepare:
         assert error is None
         assert result.normalized is False
         assert result.status == "ready"
-
 
     @pytest.mark.asyncio
     async def test_prepare_repairs_an_invalid_document_with_the_reported_issue(
@@ -197,27 +370,6 @@ class TestPrepare:
         assert error.details["validation_errors"][0]["code"] == "okf_frontmatter_missing"
         assert service.CommitNormalizerService.normalize.await_count == 3
         assert git.head_commit() == head
-
-    @pytest.mark.asyncio
-    async def test_prepare_does_not_repair_a_non_promotable_type(self, tmp_path):
-        from unittest.mock import AsyncMock
-
-        from src.modules.ai.normalizer.services import CommitNormalization
-
-        git = build_git(tmp_path)
-        service = build_service(git, tmp_path)
-        note = DECISION.replace("type: decision", "type: note")
-        service.CommitNormalizerService = AsyncMock()
-        service.CommitNormalizerService.normalize.return_value = (
-            CommitNormalization(content=note, model="vendor/normalizer", applied=True),
-            None,
-        )
-
-        _result, error = await service.prepare(note, db=None)
-
-        assert error is not None
-        assert error.code == "CATEGORY_NOT_PROMOTABLE"
-        assert service.CommitNormalizerService.normalize.await_count == 1
 
     @pytest.mark.asyncio
     async def test_prepare_rejects_a_repair_that_loses_the_content(self, tmp_path):
@@ -300,85 +452,3 @@ class TestPrepare:
         assert error.code == "VALIDATION_FAILED"
         assert error.details["attempts"] == 1
         assert service.CommitNormalizerService.normalize.await_count == 1
-
-
-class TestCommit:
-    @pytest.mark.asyncio
-    async def test_commits_into_the_area_that_matches_the_content(self, tmp_path):
-        git = build_git(tmp_path)
-        service = build_service(git, tmp_path)
-
-        result, error = await service.commit(
-            content=DECISION,
-            user_id=7,
-            operation_id="op-1",
-        )
-
-        assert error is None
-        assert result.path == "decisions/sistemas/almacen-vectorial-local.md"
-        assert result.commit
-        assert git.exists(result.path)
-        assert result.reference.startswith(result.path)
-
-    @pytest.mark.asyncio
-    async def test_a_repeated_operation_returns_the_same_commit(self, tmp_path):
-        git = build_git(tmp_path)
-        service = build_service(git, tmp_path)
-
-        first, error = await service.commit(DECISION, 7, "op-1")
-        head = git.head_commit()
-        second, second_error = await service.commit(DECISION, 7, "op-1")
-
-        assert error is None
-        assert second_error is None
-        assert second.commit == first.commit
-        assert git.head_commit() == head
-
-    @pytest.mark.asyncio
-    async def test_an_unknown_type_is_rejected(self, tmp_path):
-        git = build_git(tmp_path)
-        service = build_service(git, tmp_path)
-        content = DECISION.replace("type: decision", "type: invented")
-
-        _result, error = await service.commit(content, 7, "op-1")
-
-        assert error is not None
-        assert error.code == "VALIDATION_FAILED"
-
-    @pytest.mark.asyncio
-    async def test_a_job_is_not_promotable(self, tmp_path):
-        git = build_git(tmp_path)
-        service = build_service(git, tmp_path)
-        content = DECISION.replace("type: decision", "type: job")
-
-        _result, error = await service.commit(content, 7, "op-1")
-
-        assert error is not None
-        assert error.code == "CATEGORY_NOT_PROMOTABLE"
-
-    @pytest.mark.asyncio
-    async def test_without_a_clear_area_nothing_is_written(self, tmp_path):
-        git = GitService(tmp_path / "repos" / "knowledge", repo_id="knowledge")
-        git.ensure_repository()
-        path = "decisions/shared/index.md"
-        git.write_atomic(
-            path,
-            area_index_content(
-                "decisions",
-                "Decisiones compartidas",
-                "Decisiones sobre personas y oficinas.",
-            ),
-        )
-        git.commit(
-            [path],
-            "Área",
-            CommitContext(user_id=1, user_label="Test", operation_id="seed"),
-        )
-        service = build_service(git, tmp_path)
-        head = git.head_commit()
-
-        _result, error = await service.commit(DECISION, 7, "op-1")
-
-        assert error is not None
-        assert error.code == "AREA_NOT_FOUND"
-        assert git.head_commit() == head

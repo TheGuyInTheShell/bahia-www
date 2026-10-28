@@ -242,7 +242,10 @@ class KnowledgeController(Controller):
     ):
         await current_user_id(request, self.UsersService, db)
         result, error = await self.KnowledgeCommitService.prepare(
-            payload.content, db=db
+            payload.content,
+            document_type=payload.type,
+            area=payload.area,
+            db=db,
         )
         if error:
             return api_error(
@@ -257,13 +260,18 @@ class KnowledgeController(Controller):
             status=result.status,
             category=result.category,
             area=result.area,
-            candidates=[
+            type=result.document_type,
+            needs=result.needs,
+            type_confidence=result.type_confidence,
+            area_confidence=result.area_confidence,
+            type_choices=list(result.type_choices),
+            area_choices=[
                 {
-                    "category": candidate.category,
-                    "area": candidate.area,
-                    "score": candidate.score,
+                    "category": choice.category,
+                    "area": choice.area,
+                    "description": choice.description,
                 }
-                for candidate in result.candidates
+                for choice in result.area_choices
             ],
             message=result.message,
         )

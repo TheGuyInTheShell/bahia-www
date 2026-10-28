@@ -87,6 +87,18 @@ def knowledge_api_client(tmp_path, monkeypatch):
         search_module.KnowledgeSearchService, "_semantic_provider", semantic_provider
     )
 
+    from src.modules.ai.providers.contracts import ChoiceClassificationResult
+    from src.modules.knowledge.commit.classifier import KnowledgeCommitClassifier
+
+    async def classify_type(self, content, **kwargs):
+        return ChoiceClassificationResult("decision", 0.95)
+
+    async def classify_area(self, content, *, category, areas, **kwargs):
+        return ChoiceClassificationResult("sistemas", 0.95)
+
+    monkeypatch.setattr(KnowledgeCommitClassifier, "classify_type", classify_type)
+    monkeypatch.setattr(KnowledgeCommitClassifier, "classify_area", classify_area)
+
     git = GitService(repos / "knowledge", repo_id="knowledge")
     git.ensure_repository()
     index_path = "decisions/sistemas/index.md"
@@ -290,32 +302,36 @@ def test_prepare_reports_detailed_okf_errors_after_three_attempts(
     assert knowledge_api_client.git.head_commit() == head
 
 
-def test_prepare_returns_candidates_when_no_area_matches(knowledge_api_client, monkeypatch):
+def test_prepare_asks_for_the_area_when_jev_is_not_certain(
+    knowledge_api_client, monkeypatch
+):
     from unittest.mock import AsyncMock
 
     from src.modules.ai.normalizer.services import (
         CommitNormalization,
         CommitNormalizerService,
     )
+    from src.modules.ai.providers.contracts import ChoiceClassificationResult
+    from src.modules.knowledge.commit.classifier import KnowledgeCommitClassifier
 
-    unrelated = (
-        "---\ntype: decision\ntitle: Reuniones internas\n"
-        "description: Notas sobre personas y oficinas.\n---\n\n"
-        "Notas sobre personas, oficinas y reuniones internas.\n"
-    )
+    async def unsure_area(self, content, *, category, areas, **kwargs):
+        return ChoiceClassificationResult("sistemas", 0.2)
+
+    monkeypatch.setattr(KnowledgeCommitClassifier, "classify_area", unsure_area)
     monkeypatch.setattr(
         CommitNormalizerService,
         "normalize",
         AsyncMock(
             return_value=(
                 CommitNormalization(
-                    content=unrelated, model="vendor/normalizer", applied=True
+                    content=CONTENT, model="vendor/normalizer", applied=True
                 ),
                 None,
             )
         ),
     )
     client = knowledge_api_client.client
+    head = knowledge_api_client.git.head_commit()
 
     response = client.post(
         "/api/v1/knowledge/commit/prepare",
@@ -325,9 +341,12 @@ def test_prepare_returns_candidates_when_no_area_matches(knowledge_api_client, m
 
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["status"] == "unknown_area"
-    assert body["area"] == ""
-    assert body["candidates"]
+    assert body["status"] == "needs_clarification"
+    assert body["needs"] == "area"
+    assert body["category"] == "decisions"
+    assert body["area_confidence"] == 0.2
+    assert [choice["area"] for choice in body["area_choices"]] == ["sistemas"]
+    assert knowledge_api_client.git.head_commit() == head
 
 
 def test_commit_memo_and_diff_are_searchable_and_citable(knowledge_api_client):
