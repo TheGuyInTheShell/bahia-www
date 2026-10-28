@@ -24,6 +24,7 @@ from src.modules.ai.errors import (
     RateLimitedError,
 )
 from src.modules.ai.providers.contracts import (
+    ChoiceClassificationInput,
     ClassifierInput,
     EmbeddingInput,
     Source,
@@ -136,6 +137,51 @@ class TestClassifierProvider:
 
         assert result.action == "search"
         assert result.confidence == 0.87
+
+
+class TestJevChoiceClassification:
+    def _input(self) -> ChoiceClassificationInput:
+        return ChoiceClassificationInput(
+            instruction="El índice vectorial se guarda en SQLite.",
+            choices=("shared", "sistemas"),
+            descriptions=(("sistemas", "Decisiones sobre SQLite y vectores."),),
+            system_instructions="You classify a document into one area.",
+            locale="es",
+            operation_id="op-1",
+        )
+
+    @pytest.mark.asyncio
+    async def test_without_credentials_the_choice_provider_is_unavailable(self):
+        provider = JevClassifierProvider(api_key="")
+
+        with pytest.raises(ProviderUnavailableError):
+            await provider.classify_choice(self._input())
+
+    def test_a_choice_outside_the_catalog_is_rejected(self):
+        provider = JevClassifierProvider(api_key="key")
+        response = AsyncMock()
+        response.answers = {"choice": AsyncMock(choice="inventada", confidence=0.99)}
+
+        with pytest.raises(InvalidProviderOutputError):
+            provider._parse_choice(response, ("shared", "sistemas"))
+
+    def test_confidence_outside_the_range_is_rejected(self):
+        provider = JevClassifierProvider(api_key="key")
+        response = AsyncMock()
+        response.answers = {"choice": AsyncMock(choice="shared", confidence=1.4)}
+
+        with pytest.raises(InvalidProviderOutputError):
+            provider._parse_choice(response, ("shared", "sistemas"))
+
+    def test_a_valid_choice_is_parsed(self):
+        provider = JevClassifierProvider(api_key="key")
+        response = AsyncMock()
+        response.answers = {"choice": AsyncMock(choice="sistemas", confidence=0.81)}
+
+        result = provider._parse_choice(response, ("shared", "sistemas"))
+
+        assert result.choice == "sistemas"
+        assert result.confidence == 0.81
 
 
 class TestOpenRouterClassifierProvider:

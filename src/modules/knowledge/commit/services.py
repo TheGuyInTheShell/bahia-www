@@ -63,9 +63,7 @@ MAX_NORMALIZATION_ATTEMPTS = 3
 PRESERVATION_RATIO = 0.8
 
 #: Tipos que pueden terminar en una categoría promocionable de Knowledge.
-PROMOTABLE_TYPES = tuple(
-    CATEGORY_TYPES[category] for category in PROMOTABLE_CATEGORIES
-)
+from .constants import PROMOTABLE_TYPES
 
 
 def _content_weight(text: str) -> int:

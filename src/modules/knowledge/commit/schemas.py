@@ -14,6 +14,15 @@ class AreaCandidate:
 
 
 @dataclass(frozen=True)
+class AreaChoice:
+    """Área existente ofrecida como opción de destino, con su alcance."""
+
+    category: str
+    area: str
+    description: str
+
+
+@dataclass(frozen=True)
 class KnowledgeCommitPreparation:
     """Documento normalizado, con su destino resuelto o pendiente de aclaración."""
 

@@ -119,6 +119,30 @@ class ClassifierProvider(Protocol):
     async def classify(self, input: ClassifierInput) -> ClassifierResult: ...
 
 
+@dataclass(frozen=True)
+class ChoiceClassificationInput:
+    """Elección entre opciones que el backend ya construyó.
+
+    ``choices`` es cerrado: un valor fuera de la lista invalida la salida.
+    ``descriptions`` explica el alcance de cada opción al proveedor.
+    """
+
+    instruction: str
+    choices: tuple[str, ...]
+    descriptions: tuple[tuple[str, str], ...] = field(default_factory=tuple)
+    system_instructions: str = ""
+    locale: str = ""
+    operation_id: str = ""
+
+
+@dataclass(frozen=True)
+class ChoiceClassificationResult:
+    """Opción elegida y certeza declarada por el proveedor."""
+
+    choice: str
+    confidence: float
+
+
 # --- Síntesis ----------------------------------------------------------------
 
 

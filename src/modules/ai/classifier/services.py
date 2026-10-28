@@ -17,7 +17,12 @@ from ..errors import (
     ProviderUnavailableError,
     RateLimitedError,
 )
-from ..providers.contracts import ClassifierInput, ClassifierResult
+from ..providers.contracts import (
+    ChoiceClassificationInput,
+    ChoiceClassificationResult,
+    ClassifierInput,
+    ClassifierResult,
+)
 from ..providers.retry import ProviderFailure, call_with_retries
 
 #: Prompt de sistema del clasificador. Siempre en inglés.
@@ -135,6 +140,71 @@ class JevClassifierProvider:
             confidence=confidence_value,
             reason_codes=("classified",),
         )
+
+    async def classify_choice(
+        self, input: ChoiceClassificationInput
+    ) -> ChoiceClassificationResult:
+        """Elige una opción de un catálogo cerrado que ya construyó el backend."""
+        if not self.available:
+            raise ProviderUnavailableError("JEV is not configured.")
+
+        client = self._build_client()
+        descriptions = dict(input.descriptions)
+        questions = {
+            "choice": {
+                "type": "choice",
+                "instructions": input.system_instructions,
+                "criteria": {
+                    choice: descriptions.get(choice) or f"Use the '{choice}' choice."
+                    for choice in input.choices
+                },
+            }
+        }
+
+        async def call() -> ChoiceClassificationResult:
+            response = await client.system_one(
+                state=input.instruction,
+                questions=questions,
+            )
+            return self._parse_choice(response, input.choices)
+
+        try:
+            return await call_with_retries(call, on_provider_error=self._translate)
+        except ProviderFailure as exc:  # pragma: no cover — defensa
+            raise self._translate(exc.error) from exc.error
+
+    def _parse_choice(
+        self, response: Any, choices: tuple[str, ...]
+    ) -> ChoiceClassificationResult:
+        answers = getattr(response, "answers", None) or {}
+        answer = answers.get("choice")
+        if answer is None:
+            raise InvalidProviderOutputError(
+                "The classifier did not answer the choice question."
+            )
+
+        choice = getattr(answer, "choice", None)
+        confidence = getattr(answer, "confidence", None)
+        if choice is None or confidence is None:
+            raise InvalidProviderOutputError(
+                "The classifier answer is missing the choice or the confidence."
+            )
+        if choice not in choices:
+            raise InvalidProviderOutputError(
+                f"The classifier returned '{choice}', which is not an allowed choice."
+            )
+        try:
+            confidence_value = float(confidence)
+        except (TypeError, ValueError) as exc:
+            raise InvalidProviderOutputError(
+                "The classifier confidence is not a number."
+            ) from exc
+        if not 0 <= confidence_value <= 1:
+            raise InvalidProviderOutputError(
+                "The classifier confidence must be between 0 and 1."
+            )
+
+        return ChoiceClassificationResult(choice=choice, confidence=confidence_value)
 
     def _translate(self, error: Exception) -> Exception:
         """Convierte la excepción del SDK en un error de dominio estable."""
