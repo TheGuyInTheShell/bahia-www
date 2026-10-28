@@ -5,7 +5,7 @@ description: Perfil global del Actor, áreas de conocimiento, corpus global, pro
 resource: src/modules/knowledge/
 tags: [module, knowledge, promotion, provenance]
 status: stable
-generated: { by: opencode/deepseek-v4.1-flash, at: 2026-10-26T00:00:00Z }
+generated: { by: opencode/deepseek-v4.1-flash, at: 2026-10-28T00:00:00Z }
 sources:
   - id: knowledge-module
     resource: src/modules/knowledge/
@@ -74,16 +74,22 @@ Dos reglas de configuración, ambas desactivadas por defecto:
 `/api/v1/knowledge` expone el catálogo de áreas, sus índices y las
 referencias del corpus global con su procedencia. `POST
 /api/v1/knowledge/commit/prepare` normaliza el documento con el modelo de
-lenguaje configurado —sin alterar su significado— y comprueba el destino: si
-ninguna área encaja, devuelve los candidatos sin escribir. Si la salida no
-cumple el esquema OKF, se devuelve al modelo el documento anterior con los
-motivos estructurados (`code`, `field`, `expected`, `actual`), hasta tres
-llamadas en total; al agotarlas responde `VALIDATION_FAILED` con
-`details.attempts` y `details.validation_errors`. Un tipo OKF válido que no
-sea una categoría promocionable no se repara: se rechaza con
-`CATEGORY_NOT_PROMOTABLE`. `POST
-/api/v1/knowledge/commit` confirma contenido OKF: resuelve la categoría por
-`type` y el área por los `index.md`, y devuelve path, commit y referencia sin
+lenguaje configurado —sin alterar su significado— y clasifica el destino con
+JEV: primero el tipo OKF entre los promocionables y después el área entre las
+existentes en esa categoría, usando la descripción de cada `index.md`. JEV
+devuelve una confianza por decisión; por debajo de
+`CLASSIFIER_MIN_CONFIDENCE` no se escribe y la respuesta
+(`status: needs_clarification`, `needs: type|area`) ofrece los tipos o las
+áreas permitidas para que la persona elija y vuelva a preparar. Un tipo
+confiado de JEV reemplaza el `type` del frontmatter. Una categoría sin áreas
+responde `AREA_NOT_CONFIGURED`. Si la salida no cumple el esquema OKF, se
+devuelve al modelo el documento anterior con los motivos estructurados
+(`code`, `field`, `expected`, `actual`), hasta tres llamadas en total; al
+agotarlas responde `VALIDATION_FAILED` con `details.attempts` y
+`details.validation_errors`. `POST /api/v1/knowledge/commit` confirma un
+documento OKF en el destino preparado: exige `type` y `area`, comprueba que
+el `type` del frontmatter coincida, que el área exista en esa categoría y que
+su índice declare el mismo tipo, y devuelve path, commit y referencia sin
 aceptar una ruta del cliente. `GET` y `PUT /api/v1/knowledge/actor-profile`
 leen y guardan el perfil global asociado al User autenticado; el cliente no
 elige el `user_id`.

@@ -56,11 +56,11 @@ class KnowledgeCommitPrepareResponse(BaseModel):
     content: str
     normalized: bool
     model: str
-    status: str
+    status: Literal["ready", "needs_clarification"]
     category: str
     area: str
     type: str = ""
-    needs: str = ""
+    needs: Literal["", "type", "area"] = ""
     type_confidence: float = 0.0
     area_confidence: float = 0.0
     type_choices: list[str] = Field(default_factory=list)

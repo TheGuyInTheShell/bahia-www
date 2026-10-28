@@ -9,13 +9,16 @@ class CategoryNotPromotableError(KnowledgeError):
 
 
 class AreaNotFoundError(KnowledgeError):
-    message = "No Knowledge area matches the document."
+    message = "The chosen Knowledge area is not available for that document type."
     code = "AREA_NOT_FOUND"
 
 
-class AreaAmbiguousError(KnowledgeError):
-    message = "More than one Knowledge area matches the document."
-    code = "AREA_AMBIGUOUS"
+class AreaUnconfiguredError(KnowledgeError):
+    message = (
+        "Knowledge has no areas in this category yet. "
+        "An administrator must create one before documents can be committed."
+    )
+    code = "AREA_NOT_CONFIGURED"
 
 
 class CommitConflictError(KnowledgeError):

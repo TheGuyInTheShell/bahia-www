@@ -285,7 +285,7 @@ class KnowledgeController(Controller):
         name="knowledge.documents.write",
         action="write",
         type="endpoint",
-        description="Confirma un documento en Knowledge resolviendo su categoría y área.",
+        description="Confirma un documento en el destino preparado de Knowledge.",
     )
     async def commit(
         self,

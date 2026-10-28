@@ -272,18 +272,70 @@ class TestPrepare:
         assert error.code == "VALIDATION_FAILED"
 
     @pytest.mark.asyncio
-    async def test_prepare_reports_when_the_category_has_no_areas(self, tmp_path):
+    async def test_prepare_reports_an_unconfigured_category(self, tmp_path):
         git = GitService(tmp_path / "repos" / "knowledge", repo_id="knowledge")
         git.ensure_repository()
         service = build_service(git, tmp_path)
+
+        _result, error = await service.prepare(DECISION, db=None)
+
+        assert error is not None
+        assert error.code == "AREA_NOT_CONFIGURED"
+
+    @pytest.mark.asyncio
+    async def test_prepare_rejects_a_type_outside_the_catalog_from_the_classifier(self, tmp_path):
+        git = build_git(tmp_path)
+        service = build_service(git, tmp_path, FakeClassifier(type_choice="invented"))
+        head = git.head_commit()
+
+        _result, error = await service.prepare(DECISION, db=None)
+
+        assert error is not None
+        assert error.code == "INVALID_PROVIDER_OUTPUT"
+        assert git.head_commit() == head
+
+    @pytest.mark.asyncio
+    async def test_prepare_rejects_an_area_outside_the_catalog_from_the_classifier(self, tmp_path):
+        git = build_git(tmp_path)
+        service = build_service(git, tmp_path, FakeClassifier(area_choice="inventada"))
+        head = git.head_commit()
+
+        _result, error = await service.prepare(DECISION, db=None)
+
+        assert error is not None
+        assert error.code == "INVALID_PROVIDER_OUTPUT"
+        assert git.head_commit() == head
+
+    @pytest.mark.asyncio
+    async def test_area_clarification_keeps_the_settled_type_confidence(self, tmp_path):
+        git = build_git(tmp_path)
+        service = build_service(
+            git,
+            tmp_path,
+            FakeClassifier(type_confidence=0.8, area_confidence=0.2),
+        )
 
         result, error = await service.prepare(DECISION, db=None)
 
         assert error is None
         assert result.status == "needs_clarification"
         assert result.needs == "area"
-        assert result.area_choices == ()
-        assert "area" in result.message.lower()
+        assert result.type_confidence == 0.8
+
+    @pytest.mark.asyncio
+    async def test_prepare_applies_the_type_without_a_trailing_newline(self, tmp_path):
+        git = build_git(tmp_path)
+        content = "---\ntype: artifact\ntitle: Prueba\ndescription: Prueba.\n---"
+        service = build_service(git, tmp_path)
+        service.CommitNormalizerService = normalized(content)
+
+        result, error = await service.prepare("texto del chat", db=None)
+
+        assert error is None
+        assert result.status == "ready"
+        assert result.document_type == "decision"
+        assert "type: decision" in result.content
+        assert "type: artifact" not in result.content
 
     @pytest.mark.asyncio
     async def test_prepare_fails_when_jev_is_unavailable(self, tmp_path):

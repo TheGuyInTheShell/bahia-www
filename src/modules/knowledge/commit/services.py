@@ -1,9 +1,9 @@
 """Commit explícito de contenido a Knowledge.
 
-El chat no elige ruta ni área. Envía contenido OKF y el backend resuelve
-la categoría por el ``type`` del frontmatter y el área comparando el
-contenido con las descripciones de los ``index.md``. Si no hay un área
-claramente ganadora, no se escribe nada y se devuelven los candidatos.
+El chat no elige ruta ni área. Envía contenido OKF, JEV clasifica el tipo
+promocionable y el área entre las existentes en esa categoría, y el backend
+valida el destino antes de escribir. Una clasificación de baja certeza no
+escribe: devuelve las opciones para que la persona aclare el destino.
 """
 
 import hashlib
@@ -33,6 +33,7 @@ from ...documents.git.services import GitService
 from ...documents.index.services import IndexService
 from ...documents.proposal.validation import OKFValidationIssue, ValidationService
 from ...documents.search.services import read_frontmatter, stable_reference
+from ...ai.errors import InvalidProviderOutputError
 from ...ai.normalizer.services import CommitNormalizerService
 from ..document.services import KnowledgeDocumentService
 from ..embedding.services import KnowledgeEmbeddingService
@@ -41,6 +42,7 @@ from .classifier import KnowledgeCommitClassifier
 from .constants import PROMOTABLE_TYPES
 from .exceptions import (
     AreaNotFoundError,
+    AreaUnconfiguredError,
     CategoryNotPromotableError,
     CommitConflictError,
 )
@@ -64,7 +66,7 @@ def _content_weight(text: str) -> int:
     return len("".join(text.split()))
 
 
-_FRONTMATTER_PATTERN = re.compile(r"^---\s*\n.*?\n---\s*\n", re.DOTALL)
+_FRONTMATTER_PATTERN = re.compile(r"^---\s*\n.*?\n---[ \t]*(?:\n|$)", re.DOTALL)
 
 
 def _category_for_type(document_type: str) -> str:
@@ -176,11 +178,12 @@ class KnowledgeCommitService(Service):
         document: str,
         document_type: str,
         category: str,
-        confidence: float,
+        needs: str,
+        type_confidence: float = 0.0,
+        area_confidence: float = 0.0,
         type_choices: tuple[str, ...] = (),
         area_choices: tuple[AreaChoice, ...] = (),
     ) -> KnowledgeCommitPreparation:
-        needs = "type" if type_choices else "area"
         return KnowledgeCommitPreparation(
             content=document,
             normalized=normalization.applied,
@@ -190,8 +193,8 @@ class KnowledgeCommitService(Service):
             category=category,
             area="",
             document_type=document_type,
-            type_confidence=confidence if needs == "type" else 0.0,
-            area_confidence=confidence if needs == "area" else 0.0,
+            type_confidence=type_confidence,
+            area_confidence=area_confidence,
             type_choices=type_choices,
             area_choices=area_choices,
             message=(
@@ -283,6 +286,10 @@ class KnowledgeCommitService(Service):
             type_result = await self._classifier.classify_type(
                 document, locale=locale
             )
+            if type_result.choice not in PROMOTABLE_TYPES:
+                raise InvalidProviderOutputError(
+                    "The classifier chose a type outside the promotable catalog."
+                )
             if type_result.confidence < settings.CLASSIFIER_MIN_CONFIDENCE:
                 return (
                     self._clarification(
@@ -290,7 +297,8 @@ class KnowledgeCommitService(Service):
                         document=document,
                         document_type="",
                         category="",
-                        confidence=type_result.confidence,
+                        needs="type",
+                        type_confidence=type_result.confidence,
                         type_choices=PROMOTABLE_TYPES,
                     ),
                     None,
@@ -303,6 +311,10 @@ class KnowledgeCommitService(Service):
             return None, CategoryNotPromotableError()
 
         document = _with_document_type(document, chosen_type)
+        if read_frontmatter(document).get("type") != chosen_type:
+            return None, ValidationFailedError(
+                "The document type could not be applied to the document."
+            )
         choices = self._area_choices(git, category)
 
         if area is not None:
@@ -314,23 +326,17 @@ class KnowledgeCommitService(Service):
             area_confidence = 1.0
         else:
             if not choices:
-                return (
-                    self._clarification(
-                        normalization,
-                        document=document,
-                        document_type=chosen_type,
-                        category=category,
-                        confidence=0.0,
-                        area_choices=(),
-                    ),
-                    None,
-                )
+                return None, AreaUnconfiguredError()
             area_result = await self._classifier.classify_area(
                 document,
                 category=category,
                 areas=choices,
                 locale=locale,
             )
+            if area_result.choice not in {choice.area for choice in choices}:
+                raise InvalidProviderOutputError(
+                    "The classifier chose an area outside the supplied catalog."
+                )
             if area_result.confidence < settings.CLASSIFIER_MIN_CONFIDENCE:
                 return (
                     self._clarification(
@@ -338,7 +344,9 @@ class KnowledgeCommitService(Service):
                         document=document,
                         document_type=chosen_type,
                         category=category,
-                        confidence=area_result.confidence,
+                        needs="area",
+                        type_confidence=type_confidence,
+                        area_confidence=area_result.confidence,
                         area_choices=choices,
                     ),
                     None,
