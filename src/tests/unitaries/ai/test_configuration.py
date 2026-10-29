@@ -105,6 +105,35 @@ async def test_existing_openrouter_values_are_preserved_and_partial_updates_merg
 
 
 @pytest.mark.asyncio
+async def test_partial_update_never_writes_a_stale_cached_snapshot():
+    stored = {
+        **DEFAULT_OPENROUTER_SETTINGS,
+        "classifier_model": "chosen/chat-model",
+    }
+    option = type("Option", (), {"value": json.dumps(stored), "id": 17})()
+    repository = AsyncMock()
+    repository.get_or_create.return_value = option
+    repository.get_by_context_and_name.return_value = option
+    stale_cache = AsyncMock()
+    stale_cache.get.return_value = {
+        **DEFAULT_OPENROUTER_SETTINGS,
+        "classifier_model": None,
+    }
+    with patch("core.lib.decorators.repositories.resolve", return_value=repository):
+        service = AIConfigurationService()
+
+    result, error = await service.update_openrouter_settings(
+        {"embedding_version": "2"}, db=AsyncMock(), cache=stale_cache
+    )
+
+    assert error is None
+    assert result.classifier_model == "chosen/chat-model"
+    saved = json.loads(repository.update_option.call_args.args[3])
+    assert saved["classifier_model"] == "chosen/chat-model"
+    stale_cache.get.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_repository_get_or_create_is_idempotent_for_the_unique_context_name():
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as connection:

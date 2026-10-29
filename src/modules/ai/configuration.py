@@ -194,7 +194,10 @@ class AIConfigurationService(Service):
         db: AsyncSession = Depends(get_async_db),
         cache: CacheProvider | None = None,
     ) -> ServiceResult[OpenRouterSettings]:
-        current, error = await self.get_openrouter_settings(db=db, cache=cache)
+        # La escritura se fusiona con lo persistido, nunca con una instantánea
+        # de caché: una entrada vieja no debe reescribir campos que la petición
+        # no incluyó (por ejemplo, borrar el clasificador al guardar el mapeo).
+        current, error = await self.get_openrouter_settings(db=db, cache=None)
         if error:
             return None, error
         try:

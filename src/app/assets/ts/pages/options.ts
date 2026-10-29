@@ -57,6 +57,39 @@ const probeMessage = document.querySelector<HTMLElement>("#probe-message");
 let savedMapping = "";
 let lastPayload: unknown = null;
 let lastProbeStatus: "json" | "not_json" | "other" | null = null;
+let loadedSettings: OpenRouterSettings | null = null;
+
+/**
+ * Campos que el formulario debe enviar: solo los que difieren de lo cargado.
+ *
+ * Reenviar el formulario completo borra un modelo cuando la página se cargó
+ * antes de que ese modelo se configurara: el selector vacío viaja como null y
+ * el backend lo interpreta como un borrado explícito.
+ */
+function changedSettings(
+  values: Record<string, FormDataEntryValue>,
+  mappingPath: string,
+  current: OpenRouterSettings,
+): Partial<OpenRouterSettings> {
+  const candidate: OpenRouterSettings = {
+    base_url: String(values.base_url ?? ""),
+    classifier_model: values.classifier_model ? String(values.classifier_model) : null,
+    commit_normalizer_model: values.commit_normalizer_model
+      ? String(values.commit_normalizer_model)
+      : null,
+    commit_normalizer_mapping: mappingPath ? { document: mappingPath } : {},
+    embedding_model: String(values.embedding_model ?? ""),
+    embedding_version: String(values.embedding_version ?? ""),
+    embedding_dimensions: Number(values.embedding_dimensions),
+  };
+  const changed: Partial<OpenRouterSettings> = {};
+  for (const key of Object.keys(candidate) as (keyof OpenRouterSettings)[]) {
+    if (JSON.stringify(candidate[key]) !== JSON.stringify(current[key])) {
+      (changed as Record<string, unknown>)[key] = candidate[key];
+    }
+  }
+  return changed;
+}
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
@@ -231,7 +264,7 @@ async function saveMapping() {
   const path = mappingInput.value.trim();
   if (saveMappingButton) saveMappingButton.disabled = true;
   try {
-    await request<OpenRouterSettings>("/api/v1/options/ai/openrouter", {
+    loadedSettings = await request<OpenRouterSettings>("/api/v1/options/ai/openrouter", {
       method: "PUT",
       body: JSON.stringify({ commit_normalizer_mapping: { document: path } }),
     });
@@ -246,6 +279,7 @@ async function saveMapping() {
 
 async function loadSettings() {
   const settings = await request<OpenRouterSettings>("/api/v1/options/ai/openrouter");
+  loadedSettings = settings;
   const fields = Object.entries(settings) as [keyof OpenRouterSettings, OpenRouterSettings[keyof OpenRouterSettings]][];
   for (const [name, value] of fields) {
     const input = form?.elements.namedItem(name);
@@ -346,16 +380,22 @@ form?.addEventListener("submit", async (event) => {
     return;
   }
 
+  if (!loadedSettings) {
+    if (status) status.textContent = m("options_not_loaded", "Carga las opciones antes de guardar.");
+    if (button) button.disabled = false;
+    return;
+  }
+
+  const values = Object.fromEntries(new FormData(form).entries());
+  const settings = changedSettings(values, mappingPath, loadedSettings);
+  if (Object.keys(settings).length === 0) {
+    if (status) status.textContent = m("options_unchanged", "No hay cambios que guardar.");
+    if (button) button.disabled = false;
+    return;
+  }
+
   try {
-    const values = Object.fromEntries(new FormData(form).entries());
-    const settings = {
-      ...values,
-      classifier_model: values.classifier_model || null,
-      commit_normalizer_model: values.commit_normalizer_model || null,
-      commit_normalizer_mapping: mappingPath ? { document: mappingPath } : {},
-      embedding_dimensions: Number(values.embedding_dimensions),
-    };
-    await request<OpenRouterSettings>("/api/v1/options/ai/openrouter", {
+    loadedSettings = await request<OpenRouterSettings>("/api/v1/options/ai/openrouter", {
       method: "PUT",
       body: JSON.stringify(settings),
     });
