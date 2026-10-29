@@ -14,7 +14,11 @@ class AreaChoice:
 
 @dataclass(frozen=True)
 class KnowledgeCommitPreparation:
-    """Documento normalizado, con su destino resuelto o pendiente de aclaración."""
+    """Documento normalizado, con su destino resuelto o pendiente de aclaración.
+
+    Es también el resultado de una operación ya confirmada: en ese caso
+    ``status`` es ``committed`` y los campos de commit vienen informados.
+    """
 
     content: str
     normalized: bool
@@ -29,6 +33,12 @@ class KnowledgeCommitPreparation:
     type_choices: tuple[str, ...] = ()
     area_choices: tuple[AreaChoice, ...] = ()
     message: str = ""
+    operation_id: str = ""
+    path: str = ""
+    commit: str = ""
+    reference: str = ""
+    document_index_status: str = ""
+    commit_artifact_status: str = ""
 
 
 @dataclass(frozen=True)
@@ -43,3 +53,26 @@ class KnowledgeCommitResult:
     document_index_status: str = "stale"
     commit_artifact_status: str = "stale"
     artifacts: tuple = ()
+
+
+@dataclass(frozen=True)
+class CommitOperationState:
+    """Traza persistida de una operación de commit."""
+
+    id: int
+    user_id: int
+    operation_id: str
+    status: str
+    needs: str
+    content: str
+    prepared_content: str
+    document_type: str
+    category: str
+    area: str
+    type_confidence: float
+    area_confidence: float
+    normalized: bool
+    model: str
+    path: str
+    commit_sha: str
+    failure_code: str

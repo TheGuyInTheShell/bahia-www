@@ -5,7 +5,7 @@ description: "Runtime de operaciones sobre LangGraph: clasificación de intenci�
 resource: src/modules/ai/
 tags: [module, ai, langgraph, providers, tools]
 status: stable
-generated: { by: openai/gpt-6-luna, at: 2026-10-26T15:30:00Z }
+generated: { by: opencode/deepseek-v4.1-flash, at: 2026-10-28T00:00:00Z }
 sources:
   - id: ai-module
     resource: src/modules/ai/
@@ -28,7 +28,7 @@ el código, no en el prompt.
 | `classifier` | Clasificación de intención con JEV SDK o adapter JSON de OpenRouter. |
 | `synthesis` | Síntesis de respuestas con Gemini. |
 | `embedding` | Proveedores locales y OpenRouter para embeddings. |
-| `normalizer` | Normaliza el documento de un commit con el modelo configurado y lo repara con los errores OKF estructurados, sin alterar su significado. |
+| `normalizer` | Normaliza el documento de un commit con el modelo configurado, aplica el mapeo de su respuesta JSON y lo repara con los errores OKF estructurados, sin alterar su significado. |
 | `configuration.py` | Configuración OpenRouter no secreta, tipada y persistida mediante Options; incluye el modelo del clasificador, el modelo de lenguaje para commits y los embeddings. |
 | `catalog.py` | Catálogo OpenRouter filtrado por capacidad, con el precio vigente de entrada y salida por millón de tokens. |
 | `tools` | Herramientas allowlisted y su alcance. |
@@ -79,10 +79,38 @@ contrato del flujo.
 La clave `OPENROUTER_API_KEY` permanece en el entorno. La URL base y los
 modelos seleccionados se guardan como una opción `context="ai",
 name="openrouter"`; el seed aplica sólo cuando falta la opción. El clasificador
-no tiene modelo predeterminado. Los modelos de chat se filtran por salida
-estructurada, los de embeddings por modalidad `embedding`, y Jev se presenta
-por separado porque su endpoint anuncia salida `decisions` sin parámetros
-estructurados compatibles con el adapter JSON actual.
+no tiene modelo predeterminado: el destino de un commit usa el
+`classifier_model` guardado, leído desde la caché de configuración, y reutiliza
+el proveedor mientras el modelo y la URL base no cambien. Sin ese valor el
+commit se detiene con un error explícito, sin proveedor implícito. Los modelos
+de chat se filtran por salida estructurada, los de embeddings por modalidad
+`embedding`, y Jev se presenta por separado porque su endpoint anuncia salida
+`decisions` sin parámetros estructurados compatibles con el adapter JSON
+actual.
+
+### Mapeo de la respuesta del modelo
+
+Un modelo puede devolver el documento con nombres y anidación propios. El
+mapeo guardado en `commit_normalizer_mapping` declara, para cada campo del
+contrato del sistema, la ruta en el JSON del modelo: por ejemplo
+`result.document.markdown`. Las listas se indexan con un número
+(`items.0.text`). Si el mapeo falta, el normalizador acepta el contrato
+directo `{"document": "..."}`.
+
+La ruta guardada gobierna la petición, no solo la lectura. Con el mapeo
+directo `document` el proveedor exige el esquema estricto
+`{"document": "..."}`; con una ruta propia pide JSON libre e indica al modelo
+que coloque el documento completo en esa ruta, para que la anidación guardada
+pueda existir. Al leer, la ruta se resuelve primero; si no devuelve texto y la
+respuesta trae el campo directo `document`, se usa ese valor y queda en la
+traza. Si tampoco existe, la salida es inválida: nunca se busca el documento
+en otra parte.
+
+La pantalla de Opciones permite probar un modelo con una entrada fija y ver su
+JSON. La prueba no guarda nada; una respuesta que no sea JSON deja el mapeo
+deshabilitado. El backend valida la ruta al guardar y vuelve a resolverla al
+normalizar: un valor que no sea un texto no vacío se rechaza como salida
+inválida.
 
 ## Prompts e idioma
 

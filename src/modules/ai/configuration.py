@@ -4,10 +4,11 @@ import json
 from urllib.parse import urlsplit
 
 from fastapi import Depends
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import get_async_db
+from core.lib.base.cache_provider import CacheProvider
 from core.lib.decorators.exceptions import BaseError, ServiceResult, handle_service_errors
 from core.lib.decorators.injectable import injectable
 from core.lib.decorators.repositories import Repositories
@@ -19,6 +20,7 @@ from .constants import (
     DEFAULT_OPENROUTER_EMBEDDING_MODEL,
     DEFAULT_OPENROUTER_EMBEDDING_VERSION,
 )
+from .normalizer.mapping import MappingError, SYSTEM_MAPPING_FIELDS, validate_path
 from src.modules.options.repository import OptionsRepository
 from src.modules.workspaces.embedding.services import EmbeddingService
 
@@ -27,10 +29,16 @@ DEFAULT_OPENROUTER_SETTINGS = {
     "base_url": DEFAULT_OPENROUTER_BASE_URL,
     "classifier_model": None,
     "commit_normalizer_model": None,
+    "commit_normalizer_mapping": {},
     "embedding_model": DEFAULT_OPENROUTER_EMBEDDING_MODEL,
     "embedding_version": DEFAULT_OPENROUTER_EMBEDDING_VERSION,
     "embedding_dimensions": DEFAULT_OPENROUTER_EMBEDDING_DIMENSIONS,
 }
+
+#: La configuración se cachea entera para que el mapeo no se lea de la base
+#: en cada normalización. Se invalida al guardar opciones.
+OPENROUTER_SETTINGS_CACHE_KEY = "ai:openrouter:settings"
+OPENROUTER_SETTINGS_CACHE_TTL = 300
 
 
 class OpenRouterSettings(BaseModel):
@@ -39,6 +47,7 @@ class OpenRouterSettings(BaseModel):
     base_url: str = DEFAULT_OPENROUTER_SETTINGS["base_url"]
     classifier_model: str | None = None
     commit_normalizer_model: str | None = None
+    commit_normalizer_mapping: dict[str, str] = Field(default_factory=dict)
     embedding_model: str = Field(
         default=DEFAULT_OPENROUTER_SETTINGS["embedding_model"], min_length=1
     )
@@ -62,6 +71,19 @@ class OpenRouterSettings(BaseModel):
             if not value:
                 raise ValueError("model identifiers and versions cannot be empty")
         return value
+
+    @field_validator("commit_normalizer_mapping")
+    @classmethod
+    def validate_mapping(cls, value: dict[str, str]) -> dict[str, str]:
+        normalized: dict[str, str] = {}
+        for field, path in value.items():
+            if field not in SYSTEM_MAPPING_FIELDS:
+                raise ValueError(f"unknown system field: {field}")
+            try:
+                normalized[field] = validate_path(path)
+            except MappingError as exc:
+                raise ValueError(str(exc)) from exc
+        return normalized
 
     @field_validator("base_url")
     @classmethod
@@ -92,6 +114,33 @@ class AIConfigurationError(BaseError):
     code = "AI_CONFIGURATION_INVALID"
 
 
+async def _cache_get(cache: CacheProvider | None, key: str):
+    if cache is None:
+        return None
+    try:
+        return await cache.get(key)
+    except Exception:
+        return None
+
+
+async def _cache_set(cache: CacheProvider | None, key: str, value, ttl: int) -> None:
+    if cache is None:
+        return
+    try:
+        await cache.set(key, value, ttl)
+    except Exception:
+        return
+
+
+async def _cache_delete(cache: CacheProvider | None, key: str) -> None:
+    if cache is None:
+        return
+    try:
+        await cache.delete(key)
+    except Exception:
+        return
+
+
 @Repositories(OptionsRepository)
 @Services(EmbeddingService)
 class AIConfigurationService(Service):
@@ -105,8 +154,17 @@ class AIConfigurationService(Service):
     @injectable
     @handle_service_errors
     async def get_openrouter_settings(
-        self, db: AsyncSession = Depends(get_async_db)
+        self,
+        db: AsyncSession = Depends(get_async_db),
+        cache: CacheProvider | None = None,
     ) -> ServiceResult[OpenRouterSettings]:
+        cached = await _cache_get(cache, OPENROUTER_SETTINGS_CACHE_KEY)
+        if isinstance(cached, dict):
+            try:
+                return OpenRouterSettings.model_validate(cached), None
+            except ValueError:
+                pass
+
         option = await self.OptionsRepository.get_or_create(
             name="openrouter",
             context="ai",
@@ -117,9 +175,16 @@ class AIConfigurationService(Service):
             payload = json.loads(option.value)
             if not isinstance(payload, dict):
                 raise ValueError("configuration must be a JSON object")
-            return OpenRouterSettings.model_validate(payload), None
+            settings = OpenRouterSettings.model_validate(payload)
         except (TypeError, ValueError) as exc:
             return None, AIConfigurationError(str(exc))
+        await _cache_set(
+            cache,
+            OPENROUTER_SETTINGS_CACHE_KEY,
+            settings.model_dump(),
+            OPENROUTER_SETTINGS_CACHE_TTL,
+        )
+        return settings, None
 
     @injectable
     @handle_service_errors
@@ -127,13 +192,17 @@ class AIConfigurationService(Service):
         self,
         payload: dict,
         db: AsyncSession = Depends(get_async_db),
+        cache: CacheProvider | None = None,
     ) -> ServiceResult[OpenRouterSettings]:
-        current, error = await self.get_openrouter_settings(db=db)
+        current, error = await self.get_openrouter_settings(db=db, cache=cache)
         if error:
             return None, error
-        settings = OpenRouterSettings.model_validate(
-            {**current.model_dump(), **payload}
-        )
+        try:
+            settings = OpenRouterSettings.model_validate(
+                {**current.model_dump(), **payload}
+            )
+        except ValidationError as exc:
+            return None, AIConfigurationError(str(exc))
         for field, capability in (
             ("classifier_model", "classifier"),
             ("commit_normalizer_model", "commit-normalizer"),
@@ -142,7 +211,7 @@ class AIConfigurationService(Service):
             model_id = payload.get(field)
             if model_id and model_id != getattr(current, field):
                 catalog, catalog_error = await self.list_models(
-                    capability, query=model_id, db=db
+                    capability, query=model_id, db=db, cache=cache
                 )
                 if catalog_error:
                     return None, catalog_error
@@ -174,6 +243,7 @@ class AIConfigurationService(Service):
             await self.OptionsRepository.create(
                 "openrouter", "ai", serialized, db=db
             )
+        await _cache_delete(cache, OPENROUTER_SETTINGS_CACHE_KEY)
         return settings, None
 
     @injectable
@@ -184,10 +254,11 @@ class AIConfigurationService(Service):
         query: str = "",
         refresh: bool = False,
         db: AsyncSession = Depends(get_async_db),
+        cache: CacheProvider | None = None,
     ) -> ServiceResult:
         from .catalog import OpenRouterModelCatalog
 
-        config, error = await self.get_openrouter_settings(db=db)
+        config, error = await self.get_openrouter_settings(db=db, cache=cache)
         if error:
             return None, error
         if self._catalog is None or self._catalog_base_url != config.base_url:

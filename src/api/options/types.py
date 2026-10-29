@@ -1,5 +1,5 @@
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -10,6 +10,7 @@ class OpenRouterSettingsUpdate(BaseModel):
     base_url: str | None = None
     classifier_model: str | None = None
     commit_normalizer_model: str | None = None
+    commit_normalizer_mapping: dict[str, str] | None = None
     embedding_model: str | None = None
     embedding_version: str | None = None
     embedding_dimensions: int | None = Field(default=None, ge=1, le=65536, strict=True)
@@ -19,9 +20,26 @@ class OpenRouterSettingsResponse(BaseModel):
     base_url: str
     classifier_model: str | None
     commit_normalizer_model: str | None
+    commit_normalizer_mapping: dict[str, str]
     embedding_model: str
     embedding_version: str
     embedding_dimensions: int
+
+
+class OpenRouterProbeRequest(BaseModel):
+    model: str = Field(min_length=1, max_length=200)
+
+
+class OpenRouterProbeResponse(BaseModel):
+    status: Literal[
+        "json", "not_json", "timeout", "rate_limited", "unavailable", "error"
+    ]
+    model: str
+    routed_model: str
+    latency_ms: int
+    content: str
+    payload: dict[str, Any] | list[Any] | None
+    message: str
 
 
 class ModelCatalogItem(BaseModel):

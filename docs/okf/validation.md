@@ -37,7 +37,7 @@ Toda la evidencia de esta página procede de ejecuciones reales en
 [auto_router_api] Registered: class='AuthController' prefix='/api/v1/auth' routes=2
 [auto_router_api] Registered: class='HealthController' prefix='/api/v1/health' routes=4
 [auto_router_api] Registered: class='DocController' prefix='/api/v1/openapi' routes=3
-[auto_router_api] Registered: class='OptionsController' prefix='/api/v1/options' routes=3
+[auto_router_api] Registered: class='OptionsController' prefix='/api/v1/options' routes=8
 [auto_router_api] Registered: class='RolesController' prefix='/api/v1/roles' routes=6
 [auto_router_api] Registered: class='SystemPersonalizationController' prefix='/api/v1/system_personalization' routes=3
 [auto_router_api] Registered: class='UsersController' prefix='/api/v1/users' routes=15

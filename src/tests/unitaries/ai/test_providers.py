@@ -254,6 +254,46 @@ class TestOpenRouterClassifierProvider:
             with pytest.raises(expected):
                 await provider.classify(self._input())
 
+    @pytest.mark.asyncio
+    async def test_classifies_a_choice_from_the_supplied_catalog(self):
+        client = AsyncMock()
+        client.chat.completions.create.return_value.choices = [
+            AsyncMock(message=AsyncMock(content='{"choice":"sistemas","confidence":0.83}'))
+        ]
+        provider = OpenRouterClassifierProvider(
+            api_key="test-key", model="test/classifier", client=client
+        )
+
+        result = await provider.classify_choice(
+            ChoiceClassificationInput(
+                instruction="documento",
+                choices=("shared", "sistemas"),
+                descriptions=(("sistemas", "Índice vectorial y SQLite."),),
+                system_instructions="Choose one area.",
+            )
+        )
+
+        assert result.choice == "sistemas"
+        assert result.confidence == pytest.approx(0.83)
+        call = client.chat.completions.create.call_args.kwargs
+        assert call["response_format"] == {"type": "json_object"}
+        assert "sistemas" in call["messages"][1]["content"]
+
+    @pytest.mark.asyncio
+    async def test_rejects_a_choice_outside_the_supplied_catalog(self):
+        client = AsyncMock()
+        client.chat.completions.create.return_value.choices = [
+            AsyncMock(message=AsyncMock(content='{"choice":"invented","confidence":0.9}'))
+        ]
+        provider = OpenRouterClassifierProvider(
+            api_key="test-key", model="test/classifier", client=client
+        )
+
+        with pytest.raises(InvalidProviderOutputError):
+            await provider.classify_choice(
+                ChoiceClassificationInput(instruction="documento", choices=("shared",))
+            )
+
     def test_configured_classifier_uses_the_openrouter_adapter(self, monkeypatch):
         from core.config.settings import settings
         from src.modules.ai.classifier.openrouter import configured_classifier_provider

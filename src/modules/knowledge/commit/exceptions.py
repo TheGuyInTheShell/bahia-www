@@ -24,3 +24,18 @@ class AreaUnconfiguredError(KnowledgeError):
 class CommitConflictError(KnowledgeError):
     message = "The operation already produced a different document."
     code = "COMMIT_CONFLICT"
+
+
+class CommitOperationNotFoundError(KnowledgeError):
+    message = "The commit operation does not exist for this user."
+    code = "COMMIT_OPERATION_NOT_FOUND"
+
+
+class CommitNotPreparedError(KnowledgeError):
+    message = "The commit has no prepared document to approve."
+    code = "COMMIT_NOT_PREPARED"
+
+
+class CommitAlreadyCommittedError(KnowledgeError):
+    message = "The commit was already written and cannot be rejected."
+    code = "COMMIT_ALREADY_COMMITTED"

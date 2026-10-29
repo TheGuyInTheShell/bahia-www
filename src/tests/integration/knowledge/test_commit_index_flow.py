@@ -58,8 +58,10 @@ def knowledge_api_client(tmp_path, monkeypatch):
     )
     from src.modules.documents.git.schemas import CommitContext
     from src.modules.documents.git.services import GitService
+    from src.modules.knowledge.commit.models import KnowledgeCommitOperation
     from src.modules.knowledge.document.models import KnowledgeDocumentRef
     from src.modules.knowledge.embedding.models import KnowledgeEmbedding
+    from src.modules.options.models import Options
     from src.modules.users.services import UsersService
 
     provider = DeterministicProvider()
@@ -116,7 +118,9 @@ def knowledge_api_client(tmp_path, monkeypatch):
 
     engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'app.db'}")
     tables = (
+        KnowledgeCommitOperation.__table__,
         KnowledgeDocumentRef.__table__,
+        Options.__table__,
         KnowledgeEmbedding.__table__,
         CommitIndexRecord.__table__,
         CommitIndexEmbedding.__table__,
@@ -197,8 +201,8 @@ def test_prepare_normalizes_and_reports_the_destination_without_writing(
     head = knowledge_api_client.git.head_commit()
 
     response = client.post(
-        "/api/v1/knowledge/commit/prepare",
-        json={"content": "texto sin estructura"},
+        "/api/v1/knowledge/commit",
+        json={"content": "texto sin estructura", "operation_id": "prepare-1"},
         headers=knowledge_api_client.headers,
     )
 
@@ -245,8 +249,8 @@ def test_prepare_repairs_the_document_before_reporting_it(
     head = knowledge_api_client.git.head_commit()
 
     response = client.post(
-        "/api/v1/knowledge/commit/prepare",
-        json={"content": "texto sin estructura"},
+        "/api/v1/knowledge/commit",
+        json={"content": "texto sin estructura", "operation_id": "prepare-2"},
         headers=knowledge_api_client.headers,
     )
 
@@ -283,8 +287,8 @@ def test_prepare_reports_detailed_okf_errors_after_three_attempts(
     head = knowledge_api_client.git.head_commit()
 
     response = client.post(
-        "/api/v1/knowledge/commit/prepare",
-        json={"content": "texto sin estructura"},
+        "/api/v1/knowledge/commit",
+        json={"content": "texto sin estructura", "operation_id": "prepare-3"},
         headers=knowledge_api_client.headers,
     )
 
@@ -334,8 +338,8 @@ def test_prepare_asks_for_the_area_when_jev_is_not_certain(
     head = knowledge_api_client.git.head_commit()
 
     response = client.post(
-        "/api/v1/knowledge/commit/prepare",
-        json={"content": "texto sin estructura"},
+        "/api/v1/knowledge/commit",
+        json={"content": "texto sin estructura", "operation_id": "prepare-4"},
         headers=knowledge_api_client.headers,
     )
 
@@ -351,7 +355,7 @@ def test_prepare_asks_for_the_area_when_jev_is_not_certain(
 
 def test_commit_memo_and_diff_are_searchable_and_citable(knowledge_api_client):
     client = knowledge_api_client.client
-    commit = client.post(
+    prepared = client.post(
         "/api/v1/knowledge/commit",
         json={
             "content": CONTENT,
@@ -361,8 +365,16 @@ def test_commit_memo_and_diff_are_searchable_and_citable(knowledge_api_client):
         },
         headers=knowledge_api_client.headers,
     )
+    assert prepared.status_code == 200, prepared.text
+    assert prepared.json()["status"] == "ready"
+    commit = client.post(
+        "/api/v1/knowledge/commit",
+        json={"operation_id": "e2e-commit-index-1", "action": "approve"},
+        headers=knowledge_api_client.headers,
+    )
     assert commit.status_code == 200, commit.text
     body = commit.json()
+    assert body["status"] == "committed"
     assert body["document_index_status"] == "ready"
     assert body["commit_artifact_status"] == "ready"
     search = client.post(
@@ -391,7 +403,7 @@ def test_a_provider_failure_keeps_the_commit_and_marks_the_index_stale(
         lambda *args, **kwargs: FailingProvider(),
     )
     client = knowledge_api_client.client
-    commit = client.post(
+    prepared = client.post(
         "/api/v1/knowledge/commit",
         json={
             "content": CONTENT.replace("Local vector index", "Stale index decision"),
@@ -399,6 +411,12 @@ def test_a_provider_failure_keeps_the_commit_and_marks_the_index_stale(
             "type": "decision",
             "area": "sistemas",
         },
+        headers=knowledge_api_client.headers,
+    )
+    assert prepared.status_code == 200, prepared.text
+    commit = client.post(
+        "/api/v1/knowledge/commit",
+        json={"operation_id": "e2e-commit-index-2", "action": "approve"},
         headers=knowledge_api_client.headers,
     )
 

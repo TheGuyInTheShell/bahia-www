@@ -4,6 +4,7 @@ from typing import Optional
 from core.lib.decorators import Get, Post, Put
 from core.lib.register import Controller
 from core.security.shield import Shield
+from core.config.settings import settings
 from core.lib.decorators.services import Services
 from core.lib.http.errors import error_response
 from fastapi import Request
@@ -16,8 +17,11 @@ from src.modules.options.schemas import CreateOption
 from src.modules.options.schemas import Option
 from src.modules.ai.configuration import AIConfigurationService
 from src.modules.ai.catalog import ModelCapability
+from src.modules.ai.normalizer.services import CommitNormalizerService
 from src.api.options.types import (
     ModelCatalogResponse,
+    OpenRouterProbeRequest,
+    OpenRouterProbeResponse,
     OpenRouterSettingsResponse,
     OpenRouterSettingsUpdate,
 )
@@ -26,10 +30,16 @@ from src.api.utils.errors import api_error
 
 
 @Shield.register(context="Options API")
-@Services(OptionsService, AIConfigurationService)
+@Services(OptionsService, AIConfigurationService, CommitNormalizerService)
 class OptionsController(Controller):
     OptionsService: OptionsService
     AIConfigurationService: AIConfigurationService
+    CommitNormalizerService: CommitNormalizerService
+
+    @staticmethod
+    def _cache(request: Request):
+        """Caché opcional: la configuración funciona sin driver."""
+        return getattr(request.app.state, "CACHE", None)
 
     @Get("/")
     @Shield.need(
@@ -80,7 +90,9 @@ class OptionsController(Controller):
     async def get_openrouter_settings(
         self, request: Request
     ) -> OpenRouterSettingsResponse:
-        result, error = await self.AIConfigurationService.get_openrouter_settings()
+        result, error = await self.AIConfigurationService.get_openrouter_settings(
+            cache=self._cache(request)
+        )
         if error:
             return api_error(error, correlation_id(request))
         return OpenRouterSettingsResponse(**result.model_dump())
@@ -103,7 +115,7 @@ class OptionsController(Controller):
                 content={"error": {"code": "CSRF_FAILED", "message": "CSRF validation failed."}},
             )
         result, error = await self.AIConfigurationService.update_openrouter_settings(
-            payload.model_dump(exclude_unset=True)
+            payload.model_dump(exclude_unset=True), cache=self._cache(request)
         )
         if error:
             return api_error(error, correlation_id(request))
@@ -121,7 +133,7 @@ class OptionsController(Controller):
         q: str = "",
     ) -> ModelCatalogResponse:
         result, error = await self.AIConfigurationService.list_models(
-            capability, query=q
+            capability, query=q, cache=self._cache(request)
         )
         if error:
             return api_error(error, correlation_id(request))
@@ -139,8 +151,37 @@ class OptionsController(Controller):
         q: str = "",
     ) -> ModelCatalogResponse:
         result, error = await self.AIConfigurationService.list_models(
-            capability, query=q, refresh=True
+            capability, query=q, refresh=True, cache=self._cache(request)
         )
         if error:
             return api_error(error, correlation_id(request))
         return ModelCatalogResponse(**result.model_dump())
+
+    @Post("/ai/openrouter/probe", response_model=None)
+    @guard.rate_limit(
+        requests=settings.RATE_LIMIT_LLM_REQUESTS,
+        window=settings.RATE_LIMIT_LLM_WINDOW,
+    )
+    @Shield.need(
+        name="options.ai.probe", action="execute", type="endpoint",
+        description="Send a fixed sample to an OpenRouter model and return its JSON answer.",
+    )
+    async def probe_openrouter_model(
+        self,
+        request: Request,
+        payload: OpenRouterProbeRequest,
+    ) -> OpenRouterProbeResponse:
+        result, error = await self.CommitNormalizerService.probe(
+            payload.model, cache=self._cache(request)
+        )
+        if error:
+            return api_error(error, correlation_id(request))
+        return OpenRouterProbeResponse(
+            status=result.status,
+            model=result.model,
+            routed_model=result.routed_model,
+            latency_ms=result.latency_ms,
+            content=result.content,
+            payload=result.payload,
+            message=result.message,
+        )

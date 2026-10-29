@@ -23,20 +23,20 @@ método, `Shield.need`, schemas de entrada/salida y services inyectados.
 | Base | Controller | Rutas | Estado |
 |---|---|---|---|
 | `/admin_permissions` | `AdminPermissionsController` | 1 | OK |
-| `/auth` | `AuthController` | 2 | OK |
+| `/auth` | `AuthController` | 8 | OK |
 | `/health` | `HealthController` | 4 | OK |
 | `/openapi` | `DocController` | 3 | OK |
-| `/options` | `OptionsController` | 3 | OK |
+| `/options` | `OptionsController` | 8 | OK |
 | `/roles` | `RolesController` | 6 | OK |
 | `/system_personalization` | `SystemPersonalizationController` | 3 | OK |
 | `/users` | `UsersController` | 15 | OK |
-| `/workspaces` | `WorkspacesController` | 26 | OK |
+| `/workspaces` | `WorkspacesController` | 28 | OK |
 | `/invitations` | `InvitationsController` | 1 | OK |
 | `/bahia` | `BahiaController` | 8 | OK |
 | `/operations` | `OperationsController` | 1 | OK |
-| `/knowledge` | `KnowledgeController` | 4 | OK |
+| `/knowledge` | `KnowledgeController` | 13 | OK |
 
-**Total: 13 controllers, 77 rutas.** El addon `automations` añade 25 rutas más
+**Total: 13 controllers, 99 rutas.** El addon `automations` añade 25 rutas más
 bajo `/api/v1/automations`.
 
 ## Superficies de Workspaces

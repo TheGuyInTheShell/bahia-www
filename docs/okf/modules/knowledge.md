@@ -73,26 +73,37 @@ Dos reglas de configuración, ambas desactivadas por defecto:
 
 `/api/v1/knowledge` expone el catálogo de áreas, sus índices y las
 referencias del corpus global con su procedencia. `POST
-/api/v1/knowledge/commit/prepare` normaliza el documento con el modelo de
-lenguaje configurado —sin alterar su significado— y clasifica el destino con
-JEV: primero el tipo OKF entre los promocionables y después el área entre las
-existentes en esa categoría, usando la descripción de cada `index.md`. JEV
-devuelve una confianza por decisión; por debajo de
-`CLASSIFIER_MIN_CONFIDENCE` no se escribe y la respuesta
+/api/v1/knowledge/commit` es un único flujo con estados: normaliza el documento
+con el modelo de lenguaje configurado —sin alterar su significado— y clasifica
+el destino con el modelo clasificador guardado en Options: primero el tipo OKF
+entre los promocionables y después el área entre las existentes en esa
+categoría, usando la descripción de cada `index.md`. La configuración se lee
+cacheada y el proveedor se reutiliza mientras el modelo y la URL base no
+cambien; sin `classifier_model` guardado no hay clasificación ni proveedor
+implícito. El modelo devuelve una confianza por decisión; por debajo de
+`CLASSIFIER_MIN_CONFIDENCE` no escribe y la respuesta
 (`status: needs_clarification`, `needs: type|area`) ofrece los tipos o las
-áreas permitidas para que la persona elija y vuelva a preparar. Un tipo
-confiado de JEV reemplaza el `type` del frontmatter. Una categoría sin áreas
+áreas permitidas para que la persona elija y continúe la misma operación. Un
+tipo confiado reemplaza el `type` del frontmatter. Una categoría sin áreas
 responde `AREA_NOT_CONFIGURED`. Si la salida no cumple el esquema OKF, se
 devuelve al modelo el documento anterior con los motivos estructurados
 (`code`, `field`, `expected`, `actual`), hasta tres llamadas en total; al
 agotarlas responde `VALIDATION_FAILED` con `details.attempts` y
-`details.validation_errors`. `POST /api/v1/knowledge/commit` confirma un
-documento OKF en el destino preparado: exige `type` y `area`, comprueba que
-el `type` del frontmatter coincida, que el área exista en esa categoría y que
-su índice declare el mismo tipo, y devuelve path, commit y referencia sin
-aceptar una ruta del cliente. `GET` y `PUT /api/v1/knowledge/actor-profile`
-leen y guardan el perfil global asociado al User autenticado; el cliente no
-elige el `user_id`.
+`details.validation_errors`.
+
+La operación conserva la traza del flujo: contenido original, documento
+preparado, destino, confidencias, modelos, estado y commit final. `prepare`
+crea o continúa la operación sin escribir en Git; `approve` escribe en Git
+exactamente el snapshot persistido —nunca una copia reenviada por el
+cliente— y es idempotente; `reject` descarta la escritura y conserva el
+documento preparado en la traza. Antes de escribir, el backend comprueba que
+el `type` del frontmatter coincida con el destino, que el área exista en esa
+categoría y que su índice declare el mismo tipo, y devuelve path, commit y
+referencia sin aceptar una ruta del cliente. El tipo `artifact` queda
+reservado a manifiestos de recursos no textuales —imagen, audio o video— que
+declaran un `resource`; el texto narrativo nunca se guarda como artefacto.
+`GET` y `PUT /api/v1/knowledge/actor-profile` leen y guardan el perfil global
+asociado al User autenticado; el cliente no elige el `user_id`.
 
 ## Persistencia
 

@@ -183,7 +183,9 @@ class TestPrepare:
         assert error is None
         assert result.status == "needs_clarification"
         assert result.needs == "type"
-        assert result.type_choices == PROMOTABLE_TYPES
+        assert result.type_choices == tuple(
+            candidate for candidate in PROMOTABLE_TYPES if candidate != "artifact"
+        )
         assert classifier.area_calls == []
         assert git.head_commit() == head
 
@@ -701,3 +703,288 @@ class TestDebugLogs:
         assert "commit.destination" in joined
         assert '"area": "sistemas"' in joined
         assert "commit.committed" in joined
+
+
+MANIFEST = """---
+type: artifact
+title: Captura del índice
+description: Imagen del panel de índices del corpus.
+resource: artifacts/sistemas/captura.png
+---
+
+# Captura del índice
+"""
+
+
+class FakeOperationRepository:
+    """Repositorio en memoria para observar la traza del flujo."""
+
+    def __init__(self) -> None:
+        self.rows: dict[str, object] = {}
+        self._next_id = 1
+
+    async def get_by_operation_id(self, user_id, operation_id, db=None):
+        return self.rows.get(f"{user_id}:{operation_id}")
+
+    async def create(self, user_id, operation_id, content, db=None):
+        from dataclasses import replace
+
+        from src.modules.knowledge.commit.schemas import CommitOperationState
+
+        key = f"{user_id}:{operation_id}"
+        if key in self.rows:
+            return None
+        row = CommitOperationState(
+            id=self._next_id,
+            user_id=user_id,
+            operation_id=operation_id,
+            status="needs_clarification",
+            needs="",
+            content=content,
+            prepared_content="",
+            document_type="",
+            category="",
+            area="",
+            type_confidence=0.0,
+            area_confidence=0.0,
+            normalized=False,
+            model="",
+            path="",
+            commit_sha="",
+            failure_code="",
+        )
+        self._next_id += 1
+        self.rows[key] = row
+        return replace(row)
+
+    async def update(self, row_id, data, db=None):
+        from dataclasses import replace
+
+        for key, row in self.rows.items():
+            if row.id == row_id:
+                updated = replace(row, **data)
+                self.rows[key] = updated
+                return updated
+        return None
+
+
+def build_flow_service(git, tmp_path, classifier=None):
+    service = build_service(git, tmp_path, classifier)
+    repository = FakeOperationRepository()
+    service.KnowledgeCommitOperationRepository = repository
+    return service, repository
+
+
+class TestCommitOperationFlow:
+    @pytest.mark.asyncio
+    async def test_start_stores_the_prepared_document_without_writing(self, tmp_path):
+        git = build_git(tmp_path)
+        service, repository = build_flow_service(git, tmp_path)
+        service.CommitNormalizerService = normalized(DECISION)
+        head = git.head_commit()
+
+        prepared, error = await service.start(
+            DECISION,
+            user_id=7,
+            operation_id="op-1",
+            document_type="decision",
+            area="sistemas",
+            db=None,
+        )
+
+        assert error is None
+        assert prepared.status == "ready"
+        assert prepared.operation_id == "op-1"
+        row = repository.rows["7:op-1"]
+        assert row.prepared_content.startswith("---\ntype: decision")
+        assert row.document_type == "decision"
+        assert row.area == "sistemas"
+        assert row.status == "ready"
+        assert git.head_commit() == head
+
+    @pytest.mark.asyncio
+    async def test_approve_writes_the_stored_snapshot(self, tmp_path):
+        git = build_git(tmp_path)
+        service, repository = build_flow_service(git, tmp_path)
+        service.CommitNormalizerService = normalized(DECISION)
+        await service.start(
+            DECISION,
+            user_id=7,
+            operation_id="op-1",
+            document_type="decision",
+            area="sistemas",
+            db=None,
+        )
+
+        result, error = await service.approve(
+            user_id=7, operation_id="op-1", db=None
+        )
+
+        assert error is None
+        assert result.status == "committed"
+        assert result.commit
+        assert result.path.startswith("decisions/sistemas/")
+        assert repository.rows["7:op-1"].status == "committed"
+        assert repository.rows["7:op-1"].commit_sha == result.commit
+        assert git.head_commit() == result.commit
+
+    @pytest.mark.asyncio
+    async def test_approving_twice_replays_the_same_commit(self, tmp_path):
+        git = build_git(tmp_path)
+        service, _repository = build_flow_service(git, tmp_path)
+        service.CommitNormalizerService = normalized(DECISION)
+        await service.start(
+            DECISION,
+            user_id=7,
+            operation_id="op-1",
+            document_type="decision",
+            area="sistemas",
+            db=None,
+        )
+        first, _error = await service.approve(
+            user_id=7, operation_id="op-1", db=None
+        )
+        head = git.head_commit()
+
+        second, error = await service.approve(
+            user_id=7, operation_id="op-1", db=None
+        )
+
+        assert error is None
+        assert second.commit == first.commit
+        assert git.head_commit() == head
+
+    @pytest.mark.asyncio
+    async def test_reject_keeps_the_prepared_document_and_writes_nothing(
+        self, tmp_path
+    ):
+        git = build_git(tmp_path)
+        service, repository = build_flow_service(git, tmp_path)
+        service.CommitNormalizerService = normalized(DECISION)
+        await service.start(
+            DECISION,
+            user_id=7,
+            operation_id="op-1",
+            document_type="decision",
+            area="sistemas",
+            db=None,
+        )
+        head = git.head_commit()
+
+        rejected, error = await service.reject(
+            user_id=7, operation_id="op-1", db=None
+        )
+
+        assert error is None
+        assert rejected.status == "rejected"
+        row = repository.rows["7:op-1"]
+        assert row.status == "rejected"
+        assert row.prepared_content.startswith("---\ntype: decision")
+        assert git.head_commit() == head
+
+    @pytest.mark.asyncio
+    async def test_reusing_an_operation_with_another_document_is_a_conflict(
+        self, tmp_path
+    ):
+        git = build_git(tmp_path)
+        service, _repository = build_flow_service(git, tmp_path)
+        service.CommitNormalizerService = normalized(DECISION)
+        await service.start(
+            DECISION,
+            user_id=7,
+            operation_id="op-1",
+            document_type="decision",
+            area="sistemas",
+            db=None,
+        )
+
+        _prepared, error = await service.start(
+            DECISION.replace("SQLite", "otro almacén"),
+            user_id=7,
+            operation_id="op-1",
+            document_type="decision",
+            area="sistemas",
+            db=None,
+        )
+
+        assert error is not None
+        assert error.code == "COMMIT_CONFLICT"
+
+    @pytest.mark.asyncio
+    async def test_approve_requires_a_prepared_operation(self, tmp_path):
+        git = build_git(tmp_path)
+        service, _repository = build_flow_service(
+            git, tmp_path, FakeClassifier(type_confidence=0.3)
+        )
+        service.CommitNormalizerService = normalized(DECISION)
+        await service.start(
+            DECISION,
+            user_id=7,
+            operation_id="op-1",
+            db=None,
+        )
+
+        _result, error = await service.approve(
+            user_id=7, operation_id="op-1", db=None
+        )
+
+        assert error is not None
+        assert error.code == "COMMIT_NOT_PREPARED"
+
+    @pytest.mark.asyncio
+    async def test_operations_are_isolated_per_user(self, tmp_path):
+        git = build_git(tmp_path)
+        service, _repository = build_flow_service(git, tmp_path)
+        service.CommitNormalizerService = normalized(DECISION)
+        await service.start(
+            DECISION,
+            user_id=7,
+            operation_id="op-1",
+            document_type="decision",
+            area="sistemas",
+            db=None,
+        )
+
+        _result, error = await service.approve(
+            user_id=8, operation_id="op-1", db=None
+        )
+
+        assert error is not None
+        assert error.code == "COMMIT_OPERATION_NOT_FOUND"
+
+    @pytest.mark.asyncio
+    async def test_text_documents_cannot_choose_the_artifact_type(self, tmp_path):
+        git = build_git(tmp_path)
+        service, _repository = build_flow_service(git, tmp_path)
+        service.CommitNormalizerService = normalized(DECISION)
+
+        _prepared, error = await service.start(
+            DECISION,
+            user_id=7,
+            operation_id="op-1",
+            document_type="artifact",
+            db=None,
+        )
+
+        assert error is not None
+        assert error.code == "VALIDATION_FAILED"
+
+    @pytest.mark.asyncio
+    async def test_artifact_is_offered_only_for_non_text_manifests(self, tmp_path):
+        git = build_git(tmp_path)
+        manifest_service, _repository = build_flow_service(
+            git, tmp_path, FakeClassifier(type_confidence=0.3)
+        )
+        manifest_service.CommitNormalizerService = normalized(MANIFEST)
+        text_service, _repository = build_flow_service(
+            git, tmp_path, FakeClassifier(type_confidence=0.3)
+        )
+        text_service.CommitNormalizerService = normalized(DECISION)
+
+        manifest, error = await manifest_service.prepare(MANIFEST, db=None)
+        text, _error = await text_service.prepare(DECISION, db=None)
+
+        assert error is None
+        assert "artifact" in manifest.type_choices
+        assert "artifact" not in text.type_choices
+

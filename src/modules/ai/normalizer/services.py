@@ -7,6 +7,7 @@ sigue siendo suya.
 """
 
 import json
+import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
@@ -16,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config.settings import settings
 from core.database import get_async_db
+from core.lib.base.cache_provider import CacheProvider
 from core.lib.debug import preview, trace
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
 from core.lib.decorators.injectable import injectable
@@ -29,6 +31,7 @@ from ..errors import (
     ProviderUnavailableError,
     RateLimitedError,
 )
+from .mapping import resolve_path
 
 #: Instrucciones del normalizador. Siempre en inglés.
 NORMALIZER_SYSTEM_PROMPT = (
@@ -56,6 +59,13 @@ REPAIR_PROMPT = (
     "Problems: {issues}"
 )
 
+#: Instrucción que hace efectiva la ruta guardada en Options. Sin ella el
+#: modelo no sabe dónde colocar el documento en su propio JSON.
+MAPPING_RULE = (
+    " Return exactly one JSON object and nothing else: no code fences and no "
+    "commentary. The complete document must be the string value at `{path}`."
+)
+
 #: Contrato de salida estructurada del proveedor.
 NORMALIZER_RESPONSE_FORMAT = {
     "type": "json_schema",
@@ -72,6 +82,22 @@ NORMALIZER_RESPONSE_FORMAT = {
 }
 
 
+#: Instrucciones del sondeo. Pide JSON sin imponer un esquema: la persona
+#: necesita ver la forma real que devuelve el modelo para poder mapearla.
+PROBE_SYSTEM_PROMPT = (
+    "You receive a short note and return one JSON object that could be saved "
+    "as a knowledge document. Choose clear field names and include the whole "
+    "document text. Return only the JSON object: no Markdown fences and no "
+    "commentary."
+)
+
+#: Entrada fija del sondeo, para que la respuesta sea comparable entre modelos.
+PROBE_SAMPLE = (
+    "Convierte esta nota en un documento: la conciliación de caja compara el "
+    "efectivo contado con el registrado al cierre del turno."
+)
+
+
 @dataclass(frozen=True)
 class CommitNormalization:
     """Documento listo para validar, con el modelo que lo produjo."""
@@ -79,6 +105,29 @@ class CommitNormalization:
     content: str
     model: str
     applied: bool
+
+
+@dataclass(frozen=True)
+class CommitNormalizerProbe:
+    """Respuesta cruda de un sondeo y su lectura como JSON."""
+
+    content: str
+    routed_model: str
+    latency_ms: int
+    parsed: object | None
+
+
+@dataclass(frozen=True)
+class CommitNormalizerProbeResult:
+    """Resultado del sondeo listo para la API de opciones."""
+
+    status: str
+    model: str
+    routed_model: str
+    latency_ms: int
+    content: str
+    payload: object | None
+    message: str
 
 
 class CommitNormalizerProvider:
@@ -110,15 +159,19 @@ class CommitNormalizerProvider:
         previous: str = "",
         issues: Sequence[Mapping[str, str]] = (),
         allowed_types: Sequence[str] = (),
+        mapping: Mapping[str, str] | None = None,
     ) -> str:
         if not self.available:
             raise ProviderUnavailableError("The commit normalizer is not configured.")
 
+        mapping_path = (mapping or {}).get("document", "")
         payload = {
             "model": self._model,
             "temperature": 0,
-            "messages": self._messages(content, previous, issues, allowed_types),
-            "response_format": NORMALIZER_RESPONSE_FORMAT,
+            "messages": self._messages(
+                content, previous, issues, allowed_types, mapping_path
+            ),
+            "response_format": self._response_format(mapping_path),
         }
         trace(
             "normalizer.request",
@@ -126,6 +179,7 @@ class CommitNormalizerProvider:
             repair=bool(previous and issues),
             issue_codes=[issue.get("code", "") for issue in issues],
             allowed_types=list(allowed_types),
+            mapping_path=mapping_path,
         )
         try:
             response = await self._post(payload)
@@ -144,7 +198,52 @@ class CommitNormalizerProvider:
             )
         if settings.DEBUG_TRACE:
             trace("normalizer.response", **self._diagnostics(response))
-        return self._parse(response)
+        return self._parse(response, mapping)
+
+    async def probe(self, content: str, *, allowed_types: Sequence[str] = ()) -> CommitNormalizerProbe:
+        """Pide al modelo un JSON sin imponer el esquema del sistema."""
+        if not self.available:
+            raise ProviderUnavailableError("The commit normalizer is not configured.")
+
+        payload = {
+            "model": self._model,
+            "temperature": 0,
+            "messages": [
+                {"role": "system", "content": PROBE_SYSTEM_PROMPT},
+                {"role": "user", "content": content},
+            ],
+        }
+        started = time.perf_counter()
+        try:
+            response = await self._post(payload)
+        except httpx.TimeoutException as exc:
+            raise ProviderTimeoutError("The model probe timed out.") from exc
+        except httpx.HTTPError as exc:
+            raise ProviderUnavailableError("The model probe is not reachable.") from exc
+        latency_ms = int((time.perf_counter() - started) * 1000)
+
+        if response.status_code == 429:
+            raise RateLimitedError("The model probe reached its rate limit.")
+        if response.status_code >= 400:
+            raise ProviderUnavailableError(
+                f"The model probe rejected the request ({response.status_code})."
+            )
+
+        body = response.json()
+        choice = (body.get("choices") or [{}])[0]
+        message = choice.get("message") or {}
+        raw = message.get("content")
+        content_text = raw if isinstance(raw, str) else ""
+        try:
+            parsed = json.loads(content_text)
+        except (TypeError, ValueError):
+            parsed = None
+        return CommitNormalizerProbe(
+            content=content_text,
+            routed_model=body.get("model", ""),
+            latency_ms=latency_ms,
+            parsed=parsed if isinstance(parsed, (dict, list)) else None,
+        )
 
     @staticmethod
     def _diagnostics(response: httpx.Response) -> dict:
@@ -195,6 +294,7 @@ class CommitNormalizerProvider:
         previous: str,
         issues: Sequence[Mapping[str, str]],
         allowed_types: Sequence[str],
+        mapping_path: str = "",
     ) -> list[dict[str, str]]:
         """Conversación del normalizador: la respuesta y, si toca, la corrección.
 
@@ -206,10 +306,13 @@ class CommitNormalizerProvider:
             if allowed_types
             else "`type` must be a supported OKF type."
         )
+        system = NORMALIZER_SYSTEM_PROMPT.format(type_rule=type_rule)
+        if mapping_path and mapping_path != "document":
+            system += MAPPING_RULE.format(path=mapping_path)
         messages = [
             {
                 "role": "system",
-                "content": NORMALIZER_SYSTEM_PROMPT.format(type_rule=type_rule),
+                "content": system,
             },
             {"role": "user", "content": content},
         ]
@@ -226,6 +329,18 @@ class CommitNormalizerProvider:
             )
         return messages
 
+    @staticmethod
+    def _response_format(mapping_path: str) -> dict:
+        """El esquema fijo solo sirve cuando el mapeo apunta al campo directo.
+
+        Con una ruta propia el modelo necesita libertad para anidar el
+        documento; el esquema estricto lo obligaría al campo plano y el mapeo
+        guardado nunca resolvería.
+        """
+        if not mapping_path or mapping_path == "document":
+            return NORMALIZER_RESPONSE_FORMAT
+        return {"type": "json_object"}
+
     async def _post(self, payload: dict) -> httpx.Response:
         headers = {
             "Authorization": f"Bearer {self._api_key}",
@@ -241,11 +356,31 @@ class CommitNormalizerProvider:
             )
 
     @staticmethod
-    def _parse(response: httpx.Response) -> str:
+    def _parse(
+        response: httpx.Response, mapping: Mapping[str, str] | None = None
+    ) -> str:
+        path = (mapping or {}).get("document", "")
         try:
             payload = response.json()
             content = payload["choices"][0]["message"]["content"]
-            document = json.loads(content)["document"]
+            model_json = json.loads(content)
+            if not isinstance(model_json, (dict, list)):
+                raise TypeError("The model answer is not an object.")
+            if path:
+                document = resolve_path(model_json, path)
+                if not (isinstance(document, str) and document.strip()):
+                    fallback = (
+                        model_json.get("document")
+                        if isinstance(model_json, dict)
+                        else None
+                    )
+                    if isinstance(fallback, str) and fallback.strip():
+                        trace("normalizer.mapping_fallback", mapping_path=path)
+                        document = fallback
+            else:
+                if not isinstance(model_json, dict):
+                    raise TypeError("The model answer is not an object.")
+                document = model_json["document"]
         except (KeyError, IndexError, TypeError, ValueError) as exc:
             trace(
                 "normalizer.invalid_output",
@@ -258,10 +393,13 @@ class CommitNormalizerProvider:
         if not isinstance(document, str) or not document.strip():
             trace(
                 "normalizer.empty_document",
+                mapping_path=path,
                 **CommitNormalizerProvider._diagnostics(response),
             )
             raise InvalidProviderOutputError(
-                "The commit normalizer returned an empty document."
+                f"The commit normalizer did not return text at `{path}`."
+                if path
+                else "The commit normalizer returned an empty document."
             )
         return document.strip()
 
@@ -282,9 +420,10 @@ class CommitNormalizerService(Service):
         issues: Sequence[Mapping[str, str]] = (),
         allowed_types: Sequence[str] = (),
         db: AsyncSession = Depends(get_async_db),
+        cache: CacheProvider | None = None,
     ) -> ServiceResult[CommitNormalization]:
         config, error = await self.AIConfigurationService.get_openrouter_settings(
-            db=db
+            db=db, cache=cache
         )
         if error:
             return None, error
@@ -297,13 +436,90 @@ class CommitNormalizerService(Service):
             model=config.commit_normalizer_model,
         )
         document = await provider.normalize(
-            content, previous=previous, issues=issues, allowed_types=allowed_types
+            content,
+            previous=previous,
+            issues=issues,
+            allowed_types=allowed_types,
+            mapping=config.commit_normalizer_mapping,
         )
         return (
             CommitNormalization(
                 content=document,
                 model=config.commit_normalizer_model,
                 applied=True,
+            ),
+            None,
+        )
+
+    @injectable
+    @handle_service_errors
+    async def probe(
+        self,
+        model: str,
+        db: AsyncSession = Depends(get_async_db),
+        cache: CacheProvider | None = None,
+    ) -> ServiceResult[CommitNormalizerProbeResult]:
+        """Sondea un modelo y devuelve su JSON sin guardar nada."""
+        config, error = await self.AIConfigurationService.get_openrouter_settings(
+            db=db, cache=cache
+        )
+        if error:
+            return None, error
+
+        provider = CommitNormalizerProvider(
+            base_url=config.base_url,
+            api_key=settings.OPENROUTER_API_KEY,
+            model=model.strip(),
+        )
+        if not provider.available:
+            return (
+                CommitNormalizerProbeResult(
+                    status="unavailable",
+                    model=model,
+                    routed_model="",
+                    latency_ms=0,
+                    content="",
+                    payload=None,
+                    message="OpenRouter is not configured on the server.",
+                ),
+                None,
+            )
+
+        try:
+            probe = await provider.probe(PROBE_SAMPLE)
+        except ProviderTimeoutError:
+            status, message = "timeout", "The model did not answer in time."
+        except RateLimitedError:
+            status, message = "rate_limited", "The model reached its rate limit."
+        except ProviderUnavailableError:
+            status, message = "unavailable", "The model is not reachable."
+        else:
+            if probe.parsed is not None:
+                status, message = "json", ""
+            else:
+                status, message = "not_json", "The model answer is not JSON."
+            return (
+                CommitNormalizerProbeResult(
+                    status=status,
+                    model=model,
+                    routed_model=probe.routed_model,
+                    latency_ms=probe.latency_ms,
+                    content=probe.content,
+                    payload=probe.parsed,
+                    message=message,
+                ),
+                None,
+            )
+
+        return (
+            CommitNormalizerProbeResult(
+                status=status,
+                model=model,
+                routed_model="",
+                latency_ms=0,
+                content="",
+                payload=None,
+                message=message,
             ),
             None,
         )

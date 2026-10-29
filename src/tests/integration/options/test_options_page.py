@@ -33,10 +33,14 @@ def test_options_page_renders_every_model_selector(client, allow_options_page):
     assert response.status_code == 200
     assert 'id="classifier-model"' in response.text
     assert 'name="commit_normalizer_model"' in response.text
-    assert ">Modelo de lenguaje<" in response.text
+    assert "Modelo de lenguaje" in response.text or "Language model" in response.text
     assert 'id="commit-model"' in response.text
     assert 'id="embedding-model"' in response.text
     assert 'id="decision-models"' in response.text
+    assert 'id="probe-model"' in response.text
+    assert 'id="probe-panel"' in response.text
+    assert 'id="mapping-document"' in response.text
+    assert 'id="save-mapping"' in response.text
     assert "/app-static/ts/index.js" in response.text
     assert "/app-static/ts/pages/options.js" in response.text
     assert '<meta name="csrf-token" content="' in response.text
@@ -49,6 +53,14 @@ def test_openrouter_api_routes_are_registered_and_do_not_allow_anonymous_reads(c
     ):
         response = client.get(path)
         assert response.status_code in {401, 403}
+
+
+def test_probe_route_does_not_allow_anonymous_calls(client):
+    response = client.post(
+        "/api/v1/options/ai/openrouter/probe", json={"model": "vendor/model"}
+    )
+
+    assert response.status_code in {401, 403}
 
 
 @pytest.fixture
@@ -79,6 +91,7 @@ def test_openrouter_settings_api_returns_only_public_configuration(
     settings = OpenRouterSettings(
         classifier_model="vendor/chat-model",
         commit_normalizer_model="vendor/normalizer",
+        commit_normalizer_mapping={"document": "result.document"},
     )
     monkeypatch.setattr(
         AIConfigurationService,
@@ -91,7 +104,45 @@ def test_openrouter_settings_api_returns_only_public_configuration(
     assert response.json()["base_url"] == "https://openrouter.ai/api/v1"
     assert response.json()["classifier_model"] == "vendor/chat-model"
     assert response.json()["commit_normalizer_model"] == "vendor/normalizer"
+    assert response.json()["commit_normalizer_mapping"] == {
+        "document": "result.document"
+    }
     assert "OPENROUTER_API_KEY" not in response.text
+
+
+def test_probe_api_returns_the_json_and_the_routed_model(
+    client, allow_options_api, monkeypatch
+):
+    from src.modules.ai.normalizer.services import (
+        CommitNormalizerProbeResult,
+        CommitNormalizerService,
+    )
+
+    result = CommitNormalizerProbeResult(
+        status="json",
+        model="vendor/model",
+        routed_model="vendor/routed",
+        latency_ms=42,
+        content='{"result":{"document":"texto"}}',
+        payload={"result": {"document": "texto"}},
+        message="",
+    )
+    monkeypatch.setattr(
+        CommitNormalizerService,
+        "probe",
+        AsyncMock(return_value=(result, None)),
+    )
+
+    response = client.post(
+        "/api/v1/options/ai/openrouter/probe", json={"model": "vendor/model"}
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "json"
+    assert data["routed_model"] == "vendor/routed"
+    assert data["payload"] == {"result": {"document": "texto"}}
+    assert data["latency_ms"] == 42
 
 
 def test_openrouter_settings_api_passes_only_the_typed_update_fields(
@@ -113,7 +164,8 @@ def test_openrouter_settings_api_passes_only_the_typed_update_fields(
     )
 
     assert response.status_code == 200
-    update.assert_awaited_once_with({"embedding_dimensions": 768})
+    assert update.await_args.args == ({"embedding_dimensions": 768},)
+    assert "cache" in update.await_args.kwargs
 
 
 def test_openrouter_update_accepts_a_valid_openrouter_api_root(client, allow_options_api, monkeypatch):

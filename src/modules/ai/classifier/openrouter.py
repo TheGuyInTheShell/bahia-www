@@ -13,7 +13,12 @@ from ..errors import (
     ProviderUnavailableError,
     RateLimitedError,
 )
-from ..providers.contracts import ClassifierInput, ClassifierResult
+from ..providers.contracts import (
+    ChoiceClassificationInput,
+    ChoiceClassificationResult,
+    ClassifierInput,
+    ClassifierResult,
+)
 from ..providers.retry import ProviderFailure, call_with_retries
 
 
@@ -113,6 +118,82 @@ class OpenRouterClassifierProvider:
         if not 0 <= confidence <= 1:
             raise InvalidProviderOutputError("OpenRouter confidence must be between 0 and 1.")
         return ClassifierResult(action=action, confidence=confidence, reason_codes=("classified",))
+
+    async def classify_choice(
+        self, input: ChoiceClassificationInput
+    ) -> ChoiceClassificationResult:
+        """Elige una opción de un catálogo cerrado que ya construyó el backend."""
+        if not self.available:
+            raise ProviderUnavailableError("OpenRouter classifier is not configured.")
+        client = self._build_client()
+        descriptions = dict(input.descriptions)
+        allowed = ", ".join(input.choices)
+        user_payload = json.dumps(
+            {
+                "instruction": input.instruction,
+                "choices": {
+                    choice: descriptions.get(choice, "") for choice in input.choices
+                },
+                "locale": input.locale,
+            },
+            ensure_ascii=False,
+        )
+
+        async def call() -> ChoiceClassificationResult:
+            try:
+                response = await client.chat.completions.create(
+                    model=self._model,
+                    temperature=0,
+                    response_format={"type": "json_object"},
+                    messages=[
+                        {
+                            "role": "system",
+                            "content": (
+                                f"{input.system_instructions} "
+                                "Return only one JSON object with a \"choice\" field "
+                                "and a numeric \"confidence\" between 0 and 1. "
+                                f"Choose exactly one of: {allowed}. "
+                                "Never invent a choice."
+                            ).strip(),
+                        },
+                        {"role": "user", "content": user_payload},
+                    ],
+                )
+                content = response.choices[0].message.content
+                return self._parse_choice(content, input.choices)
+            except (InvalidProviderOutputError, ProviderTimeoutError, ProviderUnavailableError, RateLimitedError):
+                raise
+            except Exception as exc:  # noqa: BLE001 - SDK errors mapped to domain errors
+                mapped = self._translate(exc)
+                retryable = isinstance(mapped, (ProviderTimeoutError, ProviderUnavailableError, RateLimitedError))
+                raise ProviderFailure(mapped, retryable=retryable) from exc
+
+        try:
+            return await call_with_retries(call, on_provider_error=self._translate)
+        except ProviderFailure as exc:  # pragma: no cover - defensa
+            raise exc.error from exc.error
+
+    @staticmethod
+    def _parse_choice(
+        content: str | None, choices: tuple[str, ...]
+    ) -> ChoiceClassificationResult:
+        try:
+            payload = json.loads(content or "")
+        except (TypeError, ValueError) as exc:
+            raise InvalidProviderOutputError("OpenRouter returned invalid classifier JSON.") from exc
+        if not isinstance(payload, dict):
+            raise InvalidProviderOutputError("OpenRouter classifier output must be a JSON object.")
+        choice = payload.get("choice")
+        confidence = payload.get("confidence")
+        if choice not in choices or isinstance(confidence, bool):
+            raise InvalidProviderOutputError("OpenRouter returned a choice outside the catalog.")
+        try:
+            confidence = float(confidence)
+        except (TypeError, ValueError) as exc:
+            raise InvalidProviderOutputError("OpenRouter confidence must be numeric.") from exc
+        if not 0 <= confidence <= 1:
+            raise InvalidProviderOutputError("OpenRouter confidence must be between 0 and 1.")
+        return ChoiceClassificationResult(choice=choice, confidence=confidence)
 
     @staticmethod
     def _translate(error: Exception) -> Exception:

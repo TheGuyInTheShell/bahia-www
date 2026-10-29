@@ -5,7 +5,7 @@ description: Opciones key-value por contexto usadas para configuración de plata
 resource: src/modules/options/
 tags: [module, options, configuration, personalization]
 status: stable
-generated: { by: openai/gpt-6-luna, at: 2026-10-26T15:30:00Z }
+generated: { by: opencode/deepseek-v4.1-flash, at: 2026-10-28T00:00:00Z }
 sources:
   - id: options-module
     resource: src/modules/options/
@@ -46,4 +46,9 @@ La configuración OpenRouter vive en el par `ai/openrouter` como JSON no
 secreto, gestionado por `AIConfigurationService`; `OPENROUTER_API_KEY` no se
 persiste. El servicio crea los defaults sólo al faltar la opción, por lo que
 lecturas posteriores conservan las ediciones administrativas.
+
+La misma opción guarda `commit_normalizer_mapping`, el mapeo entre el JSON del
+modelo de lenguaje y el campo `document` del contrato. La configuración se
+cachea en el driver activo (Redis o Memcached) y se invalida al guardarla, para
+que una normalización no dependa de leer la tabla en cada petición.
 

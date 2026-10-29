@@ -1,17 +1,20 @@
 """Commit explícito de contenido a Knowledge.
 
-El chat no elige ruta ni área. Envía contenido OKF, JEV clasifica el tipo
-promocionable y el área entre las existentes en esa categoría, y el backend
-valida el destino antes de escribir. Una clasificación de baja certeza no
-escribe: devuelve las opciones para que la persona aclare el destino.
+El chat no elige ruta ni área. El flujo de commit normaliza el documento,
+clasifica el tipo promocionable y el área entre las existentes, y guarda ese
+snapshot como una operación con estado. Nada se escribe en Git hasta que la
+persona aprueba: la aprobación escribe exactamente el documento preparado y el
+rechazo lo conserva en la traza.
 """
 
 import hashlib
 import re
+from dataclasses import replace
 
 from core.config.settings import settings
 from core.lib.debug import trace
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
+from core.lib.decorators.repositories import Repositories
 from core.lib.decorators.services import Services
 from core.lib.register.service import Service
 
@@ -40,15 +43,28 @@ from ..document.services import KnowledgeDocumentService
 from ..embedding.services import KnowledgeEmbeddingService
 from ..exceptions import ValidationFailedError
 from .classifier import KnowledgeCommitClassifier
-from .constants import PROMOTABLE_TYPES
+from .constants import (
+    ARTIFACT_TYPE,
+    COMMIT_COMMITTED,
+    COMMIT_FAILED,
+    COMMIT_NEEDS_CLARIFICATION,
+    COMMIT_READY,
+    COMMIT_REJECTED,
+    PROMOTABLE_TYPES,
+)
 from .exceptions import (
     AreaNotFoundError,
     AreaUnconfiguredError,
     CategoryNotPromotableError,
+    CommitAlreadyCommittedError,
     CommitConflictError,
+    CommitNotPreparedError,
+    CommitOperationNotFoundError,
 )
+from .repository import KnowledgeCommitOperationRepository
 from .schemas import (
     AreaChoice,
+    CommitOperationState,
     KnowledgeCommitPreparation,
     KnowledgeCommitResult,
 )
@@ -77,6 +93,15 @@ def _category_for_type(document_type: str) -> str:
     return ""
 
 
+def _is_media_manifest(content: str) -> bool:
+    """¿El documento es el manifiesto Markdown de un recurso no textual?
+
+    Un manifiesto declara un ``resource`` en su frontmatter; el binario no
+    vive en el corpus. El tipo ``artifact`` queda reservado a esos documentos.
+    """
+    return bool(str(read_frontmatter(content).get("resource", "")).strip())
+
+
 _TYPE_FIELD = re.compile(r"^type:.*$", re.MULTILINE)
 
 
@@ -89,6 +114,7 @@ def _with_document_type(content: str, document_type: str) -> str:
     return head + content[match.end() :]
 
 
+@Repositories(KnowledgeCommitOperationRepository)
 @Services(KnowledgeDocumentService, KnowledgeEmbeddingService, CommitNormalizerService)
 class KnowledgeCommitService(Service):
     """Resuelve el destino y confirma un documento en Knowledge."""
@@ -96,6 +122,7 @@ class KnowledgeCommitService(Service):
     KnowledgeDocumentService: KnowledgeDocumentService
     KnowledgeEmbeddingService: KnowledgeEmbeddingService
     CommitNormalizerService: CommitNormalizerService
+    KnowledgeCommitOperationRepository: KnowledgeCommitOperationRepository
 
     def __init__(
         self,
@@ -174,8 +201,9 @@ class KnowledgeCommitService(Service):
 
     def _clarification(
         self,
-        normalization,
         *,
+        normalized: bool,
+        model: str,
         document: str,
         document_type: str,
         category: str,
@@ -187,9 +215,9 @@ class KnowledgeCommitService(Service):
     ) -> KnowledgeCommitPreparation:
         return KnowledgeCommitPreparation(
             content=document,
-            normalized=normalization.applied,
-            model=normalization.model,
-            status="needs_clarification",
+            normalized=normalized,
+            model=model,
+            status=COMMIT_NEEDS_CLARIFICATION,
             needs=needs,
             category=category,
             area="",
@@ -214,6 +242,7 @@ class KnowledgeCommitService(Service):
         area: str | None = None,
         locale: str = "",
         db=None,
+        cache=None,
     ) -> ServiceResult[KnowledgeCommitPreparation]:
         """Normaliza el documento y clasifica su destino antes de escribir.
 
@@ -233,7 +262,7 @@ class KnowledgeCommitService(Service):
             content_chars=len(content),
         )
         normalization, error = await self.CommitNormalizerService.normalize(
-            content, allowed_types=PROMOTABLE_TYPES, db=db
+            content, allowed_types=PROMOTABLE_TYPES, db=db, cache=cache
         )
         if error:
             trace(
@@ -256,6 +285,7 @@ class KnowledgeCommitService(Service):
                 issues=[issue.as_dict() for issue in issues],
                 allowed_types=PROMOTABLE_TYPES,
                 db=db,
+                cache=cache,
             )
             if error:
                 return None, error
@@ -299,12 +329,54 @@ class KnowledgeCommitService(Service):
             attempts=attempts,
             issue_codes=[],
         )
-        document = normalization.content
+        return await self._destine(
+            normalization.content,
+            normalized=normalization.applied,
+            model=normalization.model,
+            document_type=document_type,
+            area=area,
+            locale=locale,
+            db=db,
+            cache=cache,
+        )
+
+    def _type_choices(self, document: str) -> tuple[str, ...]:
+        """Catálogo de tipos: ``artifact`` solo para manifiestos de medios."""
+        if _is_media_manifest(document):
+            return PROMOTABLE_TYPES
+        return tuple(
+            candidate for candidate in PROMOTABLE_TYPES if candidate != ARTIFACT_TYPE
+        )
+
+    async def _destine(
+        self,
+        document: str,
+        *,
+        normalized: bool,
+        model: str,
+        document_type: str | None,
+        area: str | None,
+        locale: str = "",
+        db=None,
+        cache=None,
+    ) -> ServiceResult[KnowledgeCommitPreparation]:
+        """Clasifica tipo y área sobre un documento ya normalizado.
+
+        Una certeza por debajo de ``CLASSIFIER_MIN_CONFIDENCE`` no elige:
+        devuelve las opciones para que la persona aclare el destino.
+        """
+        git = self._git_service()
+        type_choices = self._type_choices(document)
 
         if document_type is not None:
             if document_type not in PROMOTABLE_TYPES:
                 return None, ValidationFailedError(
                     "The requested type is not promotable."
+                )
+            if document_type == ARTIFACT_TYPE and not _is_media_manifest(document):
+                return None, ValidationFailedError(
+                    "The artifact type is reserved for manifests of non-text "
+                    "resources."
                 )
             chosen_type = document_type
             type_confidence = 1.0
@@ -316,29 +388,34 @@ class KnowledgeCommitService(Service):
             )
         else:
             type_result = await self._classifier.classify_type(
-                document, locale=locale
+                document,
+                types=type_choices,
+                locale=locale,
+                db=db,
+                cache=cache,
             )
-            if type_result.choice not in PROMOTABLE_TYPES:
+            if type_result.choice not in type_choices:
                 raise InvalidProviderOutputError(
                     "The classifier chose a type outside the promotable catalog."
                 )
             if type_result.confidence < settings.CLASSIFIER_MIN_CONFIDENCE:
                 trace(
                     "commit.prepare.type",
-                    source="jev",
+                    source="classifier",
                     choice=type_result.choice,
                     confidence=type_result.confidence,
                     clarification=True,
                 )
                 return (
                     self._clarification(
-                        normalization,
+                        normalized=normalized,
+                        model=model,
                         document=document,
                         document_type="",
                         category="",
                         needs="type",
                         type_confidence=type_result.confidence,
-                        type_choices=PROMOTABLE_TYPES,
+                        type_choices=type_choices,
                     ),
                     None,
                 )
@@ -346,7 +423,7 @@ class KnowledgeCommitService(Service):
             type_confidence = type_result.confidence
             trace(
                 "commit.prepare.type",
-                source="jev",
+                source="classifier",
                 choice=chosen_type,
                 confidence=type_confidence,
                 clarification=False,
@@ -378,13 +455,15 @@ class KnowledgeCommitService(Service):
             )
         else:
             if not choices:
-                trace("commit.prepare.area", source="jev", unconfigured=True)
+                trace("commit.prepare.area", source="classifier", unconfigured=True)
                 return None, AreaUnconfiguredError()
             area_result = await self._classifier.classify_area(
                 document,
                 category=category,
                 areas=choices,
                 locale=locale,
+                db=db,
+                cache=cache,
             )
             if area_result.choice not in {choice.area for choice in choices}:
                 raise InvalidProviderOutputError(
@@ -393,14 +472,15 @@ class KnowledgeCommitService(Service):
             if area_result.confidence < settings.CLASSIFIER_MIN_CONFIDENCE:
                 trace(
                     "commit.prepare.area",
-                    source="jev",
+                    source="classifier",
                     choice=area_result.choice,
                     confidence=area_result.confidence,
                     clarification=True,
                 )
                 return (
                     self._clarification(
-                        normalization,
+                        normalized=normalized,
+                        model=model,
                         document=document,
                         document_type=chosen_type,
                         category=category,
@@ -415,7 +495,7 @@ class KnowledgeCommitService(Service):
             area_confidence = area_result.confidence
             trace(
                 "commit.prepare.area",
-                source="jev",
+                source="classifier",
                 choice=chosen_area,
                 confidence=area_confidence,
                 clarification=False,
@@ -427,13 +507,12 @@ class KnowledgeCommitService(Service):
             area=chosen_area,
             document_type=chosen_type,
         )
-
         return (
             KnowledgeCommitPreparation(
                 content=document,
-                normalized=normalization.applied,
-                model=normalization.model,
-                status="ready",
+                normalized=normalized,
+                model=model,
+                status=COMMIT_READY,
                 category=category,
                 area=chosen_area,
                 document_type=chosen_type,
@@ -448,6 +527,214 @@ class KnowledgeCommitService(Service):
     async def list_commit_types(self) -> ServiceResult[tuple[str, ...]]:
         """Tipos OKF que el commit explícito acepta en Knowledge."""
         return PROMOTABLE_TYPES, None
+
+    # --- Operación de commit con estado --------------------------------------
+
+    async def _operation(self, user_id: int, operation_id: str, db):
+        return await self.KnowledgeCommitOperationRepository.get_by_operation_id(
+            user_id, operation_id, db=db
+        )
+
+    def _stored_outcome(self, row: CommitOperationState) -> KnowledgeCommitPreparation:
+        """Preparación reconstruida desde la traza persistida."""
+        content = row.prepared_content or row.content
+        reference = (
+            stable_reference(
+                row.path, hashlib.sha256(content.encode("utf-8")).hexdigest()
+            )
+            if row.path
+            else ""
+        )
+        return KnowledgeCommitPreparation(
+            content=content,
+            normalized=row.normalized,
+            model=row.model,
+            status=row.status,
+            category=row.category,
+            area=row.area,
+            document_type=row.document_type,
+            needs=row.needs,
+            type_confidence=row.type_confidence,
+            area_confidence=row.area_confidence,
+            operation_id=row.operation_id,
+            path=row.path,
+            commit=row.commit_sha,
+            reference=reference,
+            message=(
+                "The commit was rejected." if row.status == COMMIT_REJECTED else ""
+            ),
+        )
+
+    async def _store(
+        self,
+        row: CommitOperationState,
+        preparation: KnowledgeCommitPreparation,
+        db,
+    ) -> KnowledgeCommitPreparation:
+        """Persiste el snapshot y devuelve la preparación con su operación."""
+        await self.KnowledgeCommitOperationRepository.update(
+            row.id,
+            {
+                "status": preparation.status,
+                "needs": preparation.needs,
+                "prepared_content": preparation.content,
+                "document_type": preparation.document_type,
+                "category": preparation.category,
+                "area": preparation.area,
+                "type_confidence": preparation.type_confidence,
+                "area_confidence": preparation.area_confidence,
+                "normalized": preparation.normalized,
+                "model": preparation.model,
+                "failure_code": "",
+            },
+            db=db,
+        )
+        return replace(preparation, operation_id=row.operation_id)
+
+    @handle_service_errors
+    async def start(
+        self,
+        content: str,
+        *,
+        user_id: int,
+        operation_id: str,
+        document_type: str | None = None,
+        area: str | None = None,
+        locale: str = "",
+        db=None,
+        cache=None,
+    ) -> ServiceResult[KnowledgeCommitPreparation]:
+        """Abre o continúa la operación de commit, sin escribir en Git.
+
+        La primera llamada normaliza y clasifica. Una aclaración reutiliza el
+        documento preparado y solo vuelve a clasificar con la elección.
+        """
+        row = await self._operation(user_id, operation_id, db)
+        if row is None:
+            if not content.strip():
+                return None, ValidationFailedError("The document is empty.")
+            row = await self.KnowledgeCommitOperationRepository.create(
+                user_id, operation_id, content, db=db
+            )
+            if row is None:
+                return None, CommitOperationNotFoundError()
+        elif row.content != content:
+            return None, CommitConflictError()
+        elif row.status in (COMMIT_COMMITTED, COMMIT_REJECTED, COMMIT_READY):
+            return self._stored_outcome(row), None
+
+        if row.status == COMMIT_NEEDS_CLARIFICATION and row.prepared_content:
+            preparation, error = await self._destine(
+                row.prepared_content,
+                normalized=row.normalized,
+                model=row.model,
+                document_type=document_type,
+                area=area,
+                locale=locale,
+                db=db,
+                cache=cache,
+            )
+        else:
+            preparation, error = await self.prepare(
+                content,
+                document_type=document_type,
+                area=area,
+                locale=locale,
+                db=db,
+                cache=cache,
+            )
+        if error:
+            await self.KnowledgeCommitOperationRepository.update(
+                row.id,
+                {"status": COMMIT_FAILED, "failure_code": getattr(error, "code", "")},
+                db=db,
+            )
+            return None, error
+        return await self._store(row, preparation, db), None
+
+    @handle_service_errors
+    async def approve(
+        self,
+        *,
+        user_id: int,
+        operation_id: str,
+        db=None,
+    ) -> ServiceResult[KnowledgeCommitPreparation]:
+        """Escribe en Git el documento preparado de la operación."""
+        row = await self._operation(user_id, operation_id, db)
+        if row is None:
+            return None, CommitOperationNotFoundError()
+        if row.status == COMMIT_COMMITTED:
+            return self._stored_outcome(row), None
+        if row.status != COMMIT_READY or not row.prepared_content:
+            return None, CommitNotPreparedError()
+
+        result, error = await self.commit(
+            row.prepared_content,
+            user_id=user_id,
+            operation_id=operation_id,
+            document_type=row.document_type,
+            area=row.area,
+            db=db,
+        )
+        if error:
+            await self.KnowledgeCommitOperationRepository.update(
+                row.id,
+                {"status": COMMIT_FAILED, "failure_code": getattr(error, "code", "")},
+                db=db,
+            )
+            return None, error
+        await self.KnowledgeCommitOperationRepository.update(
+            row.id,
+            {
+                "status": COMMIT_COMMITTED,
+                "path": result.path,
+                "commit_sha": result.commit,
+                "failure_code": "",
+            },
+            db=db,
+        )
+        return (
+            replace(
+                self._stored_outcome(row),
+                status=COMMIT_COMMITTED,
+                needs="",
+                path=result.path,
+                commit=result.commit,
+                reference=result.reference,
+                document_index_status=result.document_index_status,
+                commit_artifact_status=result.commit_artifact_status,
+            ),
+            None,
+        )
+
+    @handle_service_errors
+    async def reject(
+        self,
+        *,
+        user_id: int,
+        operation_id: str,
+        db=None,
+    ) -> ServiceResult[KnowledgeCommitPreparation]:
+        """Descarta la escritura y conserva el documento preparado en la traza."""
+        row = await self._operation(user_id, operation_id, db)
+        if row is None:
+            return None, CommitOperationNotFoundError()
+        if row.status == COMMIT_COMMITTED:
+            return None, CommitAlreadyCommittedError()
+        if row.status != COMMIT_REJECTED:
+            await self.KnowledgeCommitOperationRepository.update(
+                row.id, {"status": COMMIT_REJECTED, "needs": ""}, db=db
+            )
+        return (
+            replace(
+                self._stored_outcome(row),
+                status=COMMIT_REJECTED,
+                needs="",
+                message="The commit was rejected.",
+            ),
+            None,
+        )
 
     @handle_service_errors
     async def commit(
@@ -475,6 +762,10 @@ class KnowledgeCommitService(Service):
             return None, ValidationFailedError("The commit destination is required.")
         if document_type not in PROMOTABLE_TYPES:
             return None, CategoryNotPromotableError()
+        if document_type == ARTIFACT_TYPE and not _is_media_manifest(content):
+            return None, ValidationFailedError(
+                "The artifact type is reserved for manifests of non-text resources."
+            )
 
         fields = read_frontmatter(content)
         if fields.get("type", "") != document_type:

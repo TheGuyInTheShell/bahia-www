@@ -1,67 +1,224 @@
 {% extends "layouts/panel.html" %}
 {% block content %}
+<style>
+  .options-model-row { display: flex; flex-direction: column; gap: 1rem; }
+  .options-model-fields { flex: 1 1 auto; min-width: 0; }
+  .options-model-row > .btn { flex: 0 0 auto; }
+  .options-summary {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    cursor: pointer;
+    list-style: none;
+  }
+  .options-summary::-webkit-details-marker { display: none; }
+  .options-summary .summary-title { flex: 0 0 auto; white-space: nowrap; }
+  .options-count {
+    flex: 0 0 auto;
+    border: 1px solid var(--color-base-300);
+    border-radius: 9999px;
+    padding: 0 .5rem;
+    font-size: 11px;
+    line-height: 1.6;
+    color: var(--color-base-content);
+    opacity: .7;
+    white-space: nowrap;
+  }
+  .options-status {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid currentColor;
+    border-radius: 9999px;
+    padding: 0 .5rem;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.6;
+    white-space: nowrap;
+  }
+  .options-status.is-neutral { color: var(--color-base-content); opacity: .65; border-color: var(--color-base-300); }
+  .options-status.is-ok { color: var(--color-success); }
+  .options-status.is-bad { color: var(--color-error); }
+  .options-status.is-warning { color: var(--color-warning); }
+  .options-status.is-info { color: var(--color-info); }
+  .options-summary .summary-chevron {
+    flex: 0 0 auto;
+    margin-left: auto;
+    transition: transform .18s ease;
+  }
+  details[open] > .options-summary .summary-chevron { transform: rotate(180deg); }
+  @media (min-width: 768px) {
+    .options-model-row { flex-direction: row; align-items: flex-end; }
+  }
+</style>
 <meta name="csrf-token" content="{{ csrf_token }}">
 <main class="container mx-auto max-w-5xl space-y-8 p-6" aria-labelledby="options-heading">
   <header>
-    <h1 id="options-heading" class="text-2xl font-semibold">Opciones de IA</h1>
-    <p class="mt-2 text-base-content/70">Configuración no secreta de modelos OpenRouter. La clave API se administra en el entorno del servidor.</p>
+    <h1 id="options-heading" class="text-2xl font-semibold">{{ t('page.options.title', 'Opciones de IA', area='page') }}</h1>
+    <p class="mt-2 text-base-content/70">{{ t('page.options.subtitle', 'Configura los modelos de OpenRouter y el mapeo que convierte su respuesta JSON al esquema que espera el sistema.', area='page') }}</p>
   </header>
 
-  <form id="openrouter-settings" class="space-y-6">
-    <label class="form-control max-w-2xl">
-      <span class="label">URL base de OpenRouter</span>
-      <input class="input input-bordered" name="base_url" type="url" required>
-    </label>
-
-    <section class="grid gap-6 lg:grid-cols-2" aria-label="Modelos">
-      <fieldset class="space-y-3 rounded-box border border-base-300 p-4">
-        <legend class="px-2 font-medium">Clasificador</legend>
-        <label class="form-control">
-          <span class="label">Buscar modelos con salida estructurada</span>
-          <input class="input input-bordered" id="classifier-query" type="search" autocomplete="off">
-        </label>
-        <select class="select select-bordered w-full" name="classifier_model" id="classifier-model">
-          <option value="">Sin modelo seleccionado</option>
-        </select>
-        <p class="text-sm text-base-content/70">Jev se muestra como modelo de decisiones, no como clasificador JSON compatible.</p>
-        <label class="form-control">
-          <span class="label">Consultar modelos de decisiones (no seleccionables como clasificador)</span>
-          <input class="input input-bordered" id="decision-query" type="search" autocomplete="off">
-        </label>
-        <ul id="decision-models" class="list-disc space-y-1 pl-5 text-sm" aria-label="Modelos de decisiones"></ul>
-      </fieldset>
-
-      <fieldset class="space-y-3 rounded-box border border-base-300 p-4">
-        <legend class="px-2 font-medium">Modelo de lenguaje</legend>
-        <label class="form-control">
-          <span class="label">Buscar modelos con salida estructurada</span>
-          <input class="input input-bordered" id="commit-query" type="search" autocomplete="off">
-        </label>
-        <select class="select select-bordered w-full" name="commit_normalizer_model" id="commit-model">
-          <option value="">Sin modelo seleccionado</option>
-        </select>
-        <p class="text-sm text-base-content/70">Convierte la respuesta del chat en OKF válido antes de guardarla. El precio mostrado es el vigente en OpenRouter por millón de tokens.</p>
-      </fieldset>
-
-      <fieldset class="space-y-3 rounded-box border border-base-300 p-4">
-        <legend class="px-2 font-medium">Embeddings</legend>
-        <label class="form-control">
-          <span class="label">Buscar modelos de embeddings</span>
-          <input class="input input-bordered" id="embedding-query" type="search" autocomplete="off">
-        </label>
-        <select class="select select-bordered w-full" name="embedding_model" id="embedding-model"></select>
-        <div class="grid grid-cols-2 gap-3">
-          <label class="form-control"><span class="label">Versión</span><input class="input input-bordered" name="embedding_version" required></label>
-          <label class="form-control"><span class="label">Dimensiones</span><input class="input input-bordered" name="embedding_dimensions" type="number" min="1" max="65536" step="1" required></label>
-        </div>
-      </fieldset>
+  <form id="openrouter-settings" class="space-y-4">
+    <section class="rounded-box border border-base-300 bg-base-100 p-5">
+      <label class="flex max-w-2xl flex-col gap-1.5">
+        <span class="text-sm font-medium">{{ t('page.options.base_url', 'URL base de OpenRouter', area='page') }}</span>
+        <input class="input input-bordered w-full" name="base_url" type="url" required>
+      </label>
+      <p class="mt-2 text-sm text-base-content/60">{{ t('page.options.base_url_help', 'Solo lectura. La clave API se administra en el entorno del servidor.', area='page') }}</p>
     </section>
 
-    <div class="flex flex-wrap gap-3">
-      <button class="btn btn-primary" type="submit">Guardar opciones</button>
-      <button class="btn btn-outline" id="refresh-models" type="button">Actualizar catálogo</button>
+    <details class="rounded-box border border-base-300 bg-base-100" open>
+      <summary class="options-summary px-5 py-4">
+        <span class="summary-title text-base font-medium">{{ t('page.options.language_title', 'Modelo de lenguaje', area='page') }}</span>
+        <svg class="summary-chevron size-4 text-base-content/50" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </summary>
+
+      <div class="space-y-5 border-t border-base-300 p-5">
+        <p class="text-sm text-base-content/70">{{ t('page.options.language_help', 'Normaliza la respuesta del chat en un documento OKF antes de guardarlo.', area='page') }}</p>
+
+        <div class="options-model-row">
+          <div class="options-model-fields space-y-3">
+            <label class="flex flex-col gap-1.5">
+              <span class="text-sm font-medium">{{ t('page.options.search_structured', 'Buscar modelos con salida estructurada', area='page') }}</span>
+              <input class="input input-bordered w-full" id="commit-query" type="search" autocomplete="off">
+            </label>
+            <label class="flex flex-col gap-1.5">
+              <span class="text-sm font-medium">{{ t('page.options.selected_model', 'Modelo seleccionado', area='page') }}</span>
+              <select class="select select-bordered w-full" name="commit_normalizer_model" id="commit-model">
+                <option value="">{{ t('page.options.no_model', 'Sin modelo seleccionado', area='page') }}</option>
+              </select>
+              <span class="text-sm text-base-content/60">{{ t('page.options.structured_help', 'Solo aparecen modelos con salida estructurada verificada por OpenRouter.', area='page') }}</span>
+            </label>
+          </div>
+          <button class="btn btn-outline" type="button" id="probe-model">
+            <i data-lucide="sparkles" class="size-4" aria-hidden="true"></i>
+            {{ t('page.options.probe', 'Probar respuesta', area='page') }}
+          </button>
+        </div>
+
+        <p class="text-sm text-base-content/60">{{ t('page.options.probe_help', 'La prueba envía un documento de ejemplo y muestra el JSON que devuelve el modelo. No guarda nada.', area='page') }}</p>
+
+        <section id="probe-panel" class="hidden rounded-box border border-base-300 bg-base-200/40" aria-live="polite">
+          <div class="flex flex-wrap items-center gap-3 border-b border-base-300 px-4 py-3">
+            <span class="text-sm font-medium">{{ t('page.options.probe_title', 'Respuesta de prueba', area='page') }}</span>
+            <span id="probe-status" class="options-status is-neutral">{{ t('page.options.probe_idle', 'Sin ejecutar', area='page') }}</span>
+            <span id="probe-meta" class="text-xs text-base-content/60"></span>
+          </div>
+          <div class="space-y-3 p-4">
+            <pre id="probe-json" class="hidden max-h-80 overflow-auto rounded-box bg-neutral p-4 text-xs leading-relaxed text-neutral-content"></pre>
+            <div id="probe-text" class="hidden rounded-box border border-error/40 bg-error/5 p-3">
+              <p class="text-sm font-medium text-error">{{ t('page.options.probe_not_json', 'La respuesta no es JSON. No se puede mapear.', area='page') }}</p>
+              <pre id="probe-text-value" class="mt-2 whitespace-pre-wrap break-words rounded-box bg-base-100 p-3 text-xs"></pre>
+              <p class="mt-2 text-sm text-base-content/70">{{ t('page.options.probe_not_json_help', 'Prueba otro modelo o ajusta sus instrucciones. El mapeo permanece deshabilitado.', area='page') }}</p>
+            </div>
+            <p id="probe-message" class="hidden text-sm text-base-content/70"></p>
+          </div>
+        </section>
+
+        <details id="mapping-panel" class="rounded-box border border-base-300 bg-base-100" open>
+          <summary class="options-summary px-4 py-3">
+            <span class="summary-title text-sm font-medium">{{ t('page.options.mapping_title', 'Mapeo de campos', area='page') }}</span>
+            <span class="options-count">{{ t('page.options.mapping_count', '1 campo requerido', area='page') }}</span>
+            <svg class="summary-chevron size-4 text-base-content/50" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </summary>
+
+          <div class="space-y-4 border-t border-base-300 p-4">
+            <p class="rounded-box border border-base-300 bg-base-200/40 p-3 text-sm text-base-content/70">
+              {{ t('page.options.mapping_help', 'El formulario se genera desde el esquema del sistema. Escribe la ruta del campo en la respuesta del modelo usando puntos; para listas, usa el índice:', area='page') }}
+              <code class="rounded bg-base-100 px-1 py-0.5 font-mono text-xs">items.0.text</code>.
+            </p>
+
+            <div class="overflow-x-auto">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th scope="col">{{ t('page.options.system_field', 'Campo del sistema', area='page') }}</th>
+                    <th scope="col">{{ t('page.options.response_path', 'Ruta en la respuesta', area='page') }}</th>
+                    <th scope="col">{{ t('page.options.result', 'Resultado', area='page') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>
+                      <code class="font-mono text-sm font-semibold">document</code>
+                      <div class="text-xs text-base-content/60">{{ t('page.options.required_string', 'string · obligatorio', area='page') }}</div>
+                    </td>
+                    <td class="min-w-64">
+                      <label class="flex flex-col gap-1.5">
+                        <span class="text-xs">{{ t('page.options.json_path', 'Ruta JSON', area='page') }}</span>
+                        <input id="mapping-document" class="input input-bordered w-full font-mono text-sm" type="text" placeholder="deep1.deep2.deep3" spellcheck="false" autocomplete="off" aria-describedby="mapping-document-status">
+                      </label>
+                    </td>
+                    <td class="min-w-48">
+                      <p id="mapping-document-status" class="text-xs font-medium text-base-content/60">{{ t('page.options.no_json', 'Sin respuesta JSON', area='page') }}</p>
+                      <p id="mapping-document-preview" class="mt-1 max-w-xs truncate rounded bg-base-200/60 px-2 py-1 font-mono text-xs text-base-content/70" title=""></p>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <span id="mapping-saved" class="mr-auto hidden text-xs font-medium text-success">{{ t('page.options.mapping_saved', 'Mapeo guardado', area='page') }}</span>
+              <button class="btn btn-ghost" type="button" id="reset-mapping">{{ t('page.options.discard_mapping', 'Descartar cambios', area='page') }}</button>
+              <button class="btn btn-primary" type="button" id="save-mapping" disabled>{{ t('page.options.save_mapping', 'Guardar mapeo', area='page') }}</button>
+            </div>
+          </div>
+        </details>
+      </div>
+    </details>
+
+    <details class="rounded-box border border-base-300 bg-base-100">
+      <summary class="options-summary px-5 py-4">
+        <span class="summary-title text-base font-medium">{{ t('page.options.classifier_title', 'Clasificador', area='page') }}</span>
+        <svg class="summary-chevron size-4 text-base-content/50" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </summary>
+      <div class="space-y-4 border-t border-base-300 p-5">
+        <p class="text-sm text-base-content/70">{{ t('page.options.classifier_help', 'JEV resuelve la intención del chat. La configuración de JEV se administra en el entorno del servidor.', area='page') }}</p>
+        <fieldset class="space-y-3 rounded-box border border-base-300 p-4">
+          <legend class="px-2 font-medium">{{ t('page.options.classifier_legend', 'Clasificador', area='page') }}</legend>
+          <label class="flex flex-col gap-1.5">
+            <span class="text-sm font-medium">{{ t('page.options.search_structured', 'Buscar modelos con salida estructurada', area='page') }}</span>
+            <input class="input input-bordered w-full" id="classifier-query" type="search" autocomplete="off">
+          </label>
+          <select class="select select-bordered w-full" name="classifier_model" id="classifier-model">
+            <option value="">{{ t('page.options.no_model', 'Sin modelo seleccionado', area='page') }}</option>
+          </select>
+          <p class="text-sm text-base-content/70">{{ t('page.options.decision_help', 'Jev se muestra como modelo de decisiones, no como clasificador JSON compatible.', area='page') }}</p>
+          <label class="flex flex-col gap-1.5">
+            <span class="text-sm font-medium">{{ t('page.options.decision_query', 'Consultar modelos de decisiones (no seleccionables como clasificador)', area='page') }}</span>
+            <input class="input input-bordered w-full" id="decision-query" type="search" autocomplete="off">
+          </label>
+          <ul id="decision-models" class="list-disc space-y-1 pl-5 text-sm" aria-label="{{ t('page.options.decision_list', 'Modelos de decisiones', area='page') }}"></ul>
+        </fieldset>
+      </div>
+    </details>
+
+    <details class="rounded-box border border-base-300 bg-base-100">
+      <summary class="options-summary px-5 py-4">
+        <span class="summary-title text-base font-medium">{{ t('page.options.embeddings_title', 'Embeddings', area='page') }}</span>
+        <svg class="summary-chevron size-4 text-base-content/50" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </summary>
+      <div class="border-t border-base-300 p-5">
+        <fieldset class="space-y-3 rounded-box border border-base-300 p-4">
+          <legend class="px-2 font-medium">{{ t('page.options.embeddings_legend', 'Embeddings', area='page') }}</legend>
+          <label class="flex flex-col gap-1.5">
+            <span class="text-sm font-medium">{{ t('page.options.search_embeddings', 'Buscar modelos de embeddings', area='page') }}</span>
+            <input class="input input-bordered w-full" id="embedding-query" type="search" autocomplete="off">
+          </label>
+          <select class="select select-bordered w-full" name="embedding_model" id="embedding-model"></select>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="flex flex-col gap-1.5"><span class="text-sm font-medium">{{ t('page.options.version', 'Versión', area='page') }}</span><input class="input input-bordered w-full" name="embedding_version" required></label>
+            <label class="flex flex-col gap-1.5"><span class="text-sm font-medium">{{ t('page.options.dimensions', 'Dimensiones', area='page') }}</span><input class="input input-bordered w-full" name="embedding_dimensions" type="number" min="1" max="65536" step="1" required></label>
+          </div>
+        </fieldset>
+      </div>
+    </details>
+
+    <div class="flex flex-wrap items-center gap-3 rounded-box border border-base-300 bg-base-100 p-4">
+      <p id="openrouter-status" class="mr-auto text-sm text-base-content/70" role="status" aria-live="polite">{{ t('page.options.footer_status', 'Los cambios de mapeo se guardan por modelo.', area='page') }}</p>
+      <button class="btn btn-ghost" id="refresh-models" type="button">{{ t('page.options.refresh', 'Actualizar catálogo', area='page') }}</button>
+      <button class="btn btn-primary" type="submit">{{ t('page.options.save_options', 'Guardar opciones', area='page') }}</button>
     </div>
-    <p id="openrouter-status" role="status" aria-live="polite"></p>
   </form>
 </main>
 {% endblock %}

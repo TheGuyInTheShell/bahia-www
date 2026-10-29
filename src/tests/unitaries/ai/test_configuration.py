@@ -211,6 +211,92 @@ async def test_update_rejects_a_commit_normalizer_model_outside_the_catalog():
     repository.update_option.assert_not_awaited()
 
 
+@pytest.mark.parametrize(
+    "mapping",
+    [
+        {"document": ""},
+        {"document": "a..b"},
+        {"document": "a."},
+        {"unknown": "a.b"},
+    ],
+)
+def test_openrouter_settings_reject_invalid_mapping_paths(mapping):
+    with pytest.raises(ValidationError):
+        OpenRouterSettings.model_validate({"commit_normalizer_mapping": mapping})
+
+
+@pytest.mark.asyncio
+async def test_mapping_is_saved_and_invalidated_in_the_cache():
+    option = type(
+        "Option", (), {"value": json.dumps(DEFAULT_OPENROUTER_SETTINGS), "id": 1}
+    )()
+    repository = AsyncMock()
+    repository.get_or_create.return_value = option
+    repository.get_by_context_and_name.return_value = option
+    service = AIConfigurationService()
+    service.OptionsRepository = repository
+
+    class FakeCache:
+        def __init__(self):
+            self.data = {}
+
+        async def get(self, key):
+            return self.data.get(key)
+
+        async def set(self, key, value, ttl=300):
+            self.data[key] = value
+
+        async def delete(self, key):
+            self.data.pop(key, None)
+
+    cache = FakeCache()
+
+    result, error = await service.update_openrouter_settings(
+        {"commit_normalizer_mapping": {"document": "result.document"}},
+        db=AsyncMock(),
+        cache=cache,
+    )
+
+    assert error is None
+    assert result.commit_normalizer_mapping == {"document": "result.document"}
+    saved = json.loads(repository.update_option.call_args.args[3])
+    assert saved["commit_normalizer_mapping"] == {"document": "result.document"}
+    assert "ai:openrouter:settings" not in cache.data
+
+
+@pytest.mark.asyncio
+async def test_cached_settings_avoid_the_repository_read():
+    option = type(
+        "Option", (), {"value": json.dumps(DEFAULT_OPENROUTER_SETTINGS), "id": 1}
+    )()
+    repository = AsyncMock()
+    repository.get_or_create.return_value = option
+    service = AIConfigurationService()
+    service.OptionsRepository = repository
+
+    class FakeCache:
+        def __init__(self):
+            self.data = {}
+
+        async def get(self, key):
+            return self.data.get(key)
+
+        async def set(self, key, value, ttl=300):
+            self.data[key] = value
+
+        async def delete(self, key):
+            self.data.pop(key, None)
+
+    cache = FakeCache()
+    first, _ = await service.get_openrouter_settings(db=AsyncMock(), cache=cache)
+    repository.get_or_create.reset_mock()
+
+    second, _ = await service.get_openrouter_settings(db=AsyncMock(), cache=cache)
+
+    assert first == second
+    repository.get_or_create.assert_not_awaited()
+
+
 @pytest.mark.asyncio
 async def test_embedding_identity_change_marks_existing_workspace_indexes_stale():
     from src.modules.ai.catalog import CatalogModel, ModelCatalogResult

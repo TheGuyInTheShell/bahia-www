@@ -20,8 +20,6 @@ from core.security.shield import Shield
 from src.api.utils.auth import active_locale, correlation_id, current_user_id
 from src.api.utils.errors import api_error
 from src.api.knowledge.types import (
-    KnowledgeCommitPrepareRequest,
-    KnowledgeCommitPrepareResponse,
     KnowledgeCommitRequest,
     KnowledgeCommitResponse,
     KnowledgeCommitTypesResponse,
@@ -224,7 +222,7 @@ class KnowledgeController(Controller):
             return api_error(error, correlation_id(request))
         return KnowledgeCommitTypesResponse(types=list(result))
 
-    @Post("/commit/prepare")
+    @Post("/commit")
     @guard.rate_limit(
         requests=settings.RATE_LIMIT_SEARCH_REQUESTS,
         window=settings.RATE_LIMIT_SEARCH_WINDOW,
@@ -233,38 +231,56 @@ class KnowledgeController(Controller):
         name="knowledge.documents.write",
         action="write",
         type="endpoint",
-        description="Normaliza un documento y resuelve su destino antes de confirmarlo.",
+        description="Prepara, aprueba o rechaza un documento en Knowledge.",
     )
-    async def prepare_commit(
+    async def commit(
         self,
         request: Request,
-        payload: KnowledgeCommitPrepareRequest,
+        payload: KnowledgeCommitRequest,
         db: AsyncSession = Depends(get_async_db),
     ):
-        await current_user_id(request, self.UsersService, db)
+        user_id = await current_user_id(request, self.UsersService, db)
         correlation = correlation_id(request)
         token = bind_correlation(correlation)
         try:
-            result, error = await self.KnowledgeCommitService.prepare(
-                payload.content,
-                document_type=payload.type,
-                area=payload.area,
-                db=db,
-            )
+            if payload.action == "approve":
+                result, error = await self.KnowledgeCommitService.approve(
+                    user_id=user_id,
+                    operation_id=payload.operation_id,
+                    db=db,
+                )
+            elif payload.action == "reject":
+                result, error = await self.KnowledgeCommitService.reject(
+                    user_id=user_id,
+                    operation_id=payload.operation_id,
+                    db=db,
+                )
+            else:
+                result, error = await self.KnowledgeCommitService.start(
+                    payload.content,
+                    user_id=user_id,
+                    operation_id=payload.operation_id,
+                    document_type=payload.type,
+                    area=payload.area,
+                    locale=active_locale(request),
+                    db=db,
+                    cache=getattr(request.app.state, "CACHE", None),
+                )
             if error:
                 return api_error(
                     error,
                     correlation,
                     details=getattr(error, "details", None),
                 )
-            return KnowledgeCommitPrepareResponse(
+            return KnowledgeCommitResponse(
+                operation_id=result.operation_id or payload.operation_id,
+                status=result.status,
                 content=result.content,
                 normalized=result.normalized,
                 model=result.model,
-                status=result.status,
+                type=result.document_type,
                 category=result.category,
                 area=result.area,
-                type=result.document_type,
                 needs=result.needs,
                 type_confidence=result.type_confidence,
                 area_confidence=result.area_confidence,
@@ -278,51 +294,9 @@ class KnowledgeController(Controller):
                     for choice in result.area_choices
                 ],
                 message=result.message,
-            )
-        finally:
-            reset_correlation(token)
-
-    @Post("/commit")
-    @guard.rate_limit(
-        requests=settings.RATE_LIMIT_SEARCH_REQUESTS,
-        window=settings.RATE_LIMIT_SEARCH_WINDOW,
-    )
-    @Shield.need(
-        name="knowledge.documents.write",
-        action="write",
-        type="endpoint",
-        description="Confirma un documento en el destino preparado de Knowledge.",
-    )
-    async def commit(
-        self,
-        request: Request,
-        payload: KnowledgeCommitRequest,
-        db: AsyncSession = Depends(get_async_db),
-    ):
-        user_id = await current_user_id(request, self.UsersService, db)
-        correlation = correlation_id(request)
-        token = bind_correlation(correlation)
-        try:
-            result, error = await self.KnowledgeCommitService.commit(
-                payload.content,
-                user_id=user_id,
-                operation_id=payload.operation_id,
-                document_type=payload.type,
-                area=payload.area,
-                db=db,
-            )
-            if error:
-                return api_error(
-                    error,
-                    correlation,
-                    details=getattr(error, "details", None),
-                )
-            return KnowledgeCommitResponse(
                 path=result.path,
                 commit=result.commit,
                 reference=result.reference,
-                category=result.category,
-                area=result.area,
                 document_index_status=result.document_index_status,
                 commit_artifact_status=result.commit_artifact_status,
             )

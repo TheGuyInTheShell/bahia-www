@@ -23,49 +23,40 @@ class KnowledgeSearchRequest(BaseModel):
     mode: Literal["search", "search:one", "find"] = "search"
 
 
-class KnowledgeCommitRequest(BaseModel):
-    content: str = Field(min_length=1, max_length=200_000)
-    operation_id: str = Field(min_length=1, max_length=80)
-    type: str = Field(min_length=1, max_length=40)
-    area: str = Field(min_length=1, max_length=80)
-
-
-class KnowledgeCommitResponse(BaseModel):
-    path: str
-    commit: str
-    reference: str
-    category: str
-    area: str
-    document_index_status: str = "stale"
-    commit_artifact_status: str = "stale"
-
-
 class KnowledgeCommitAreaChoice(BaseModel):
     category: str
     area: str
     description: str
 
 
-class KnowledgeCommitPrepareRequest(BaseModel):
-    content: str = Field(min_length=1, max_length=200_000)
+class KnowledgeCommitRequest(BaseModel):
+    content: str = Field(default="", max_length=200_000)
+    operation_id: str = Field(min_length=1, max_length=80)
     type: str | None = Field(default=None, max_length=40)
     area: str | None = Field(default=None, max_length=80)
+    action: Literal["prepare", "approve", "reject"] = "prepare"
 
 
-class KnowledgeCommitPrepareResponse(BaseModel):
+class KnowledgeCommitResponse(BaseModel):
+    operation_id: str
+    status: Literal["ready", "needs_clarification", "committed", "rejected"]
     content: str
     normalized: bool
     model: str
-    status: Literal["ready", "needs_clarification"]
-    category: str
-    area: str
     type: str = ""
+    category: str = ""
+    area: str = ""
     needs: Literal["", "type", "area"] = ""
     type_confidence: float = 0.0
     area_confidence: float = 0.0
     type_choices: list[str] = Field(default_factory=list)
     area_choices: list[KnowledgeCommitAreaChoice] = Field(default_factory=list)
     message: str = ""
+    path: str = ""
+    commit: str = ""
+    reference: str = ""
+    document_index_status: str = ""
+    commit_artifact_status: str = ""
 
 
 class KnowledgeCommitTypesResponse(BaseModel):

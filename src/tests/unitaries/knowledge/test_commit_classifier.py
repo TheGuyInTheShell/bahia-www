@@ -1,12 +1,15 @@
-"""Clasificación del destino de un commit a Knowledge con JEV.
+"""Clasificación del destino de un commit a Knowledge.
 
-El clasificador solo recibe opciones que el backend ya construyó: tipos OKF
-promocionables y áreas existentes de la categoría. No decide permisos ni
-rutas, y nunca inventa un destino.
+El clasificador usa el modelo guardado en Options. Solo recibe opciones que el
+backend ya construyó: tipos OKF promocionables y áreas existentes de la
+categoría. No decide permisos ni rutas, y nunca inventa un destino.
 """
 
 import pytest
 
+from src.modules.ai.configuration import OpenRouterSettings
+from src.modules.ai.constants import DEFAULT_OPENROUTER_BASE_URL
+from src.modules.ai.errors import ProviderUnavailableError
 from src.modules.ai.providers.contracts import (
     ChoiceClassificationInput,
     ChoiceClassificationResult,
@@ -65,6 +68,79 @@ class TestTypeClassification:
 
         assert result.choice == "decision"
         assert result.confidence == 0.73
+
+
+class TestConfiguredProvider:
+    """El proveedor sale del modelo guardado, no de un valor fijo en código."""
+
+    @staticmethod
+    def _config(settings_obj, monkeypatch):
+        class FakeConfiguration:
+            async def get_openrouter_settings(self, db=None, cache=None):
+                return settings_obj, None
+
+        configuration = FakeConfiguration()
+        monkeypatch.setattr(
+            "src.modules.knowledge.commit.classifier.resolve",
+            lambda _service: configuration,
+        )
+        return configuration
+
+    @pytest.mark.asyncio
+    async def test_uses_the_classifier_model_saved_in_options(self, monkeypatch):
+        self._config(OpenRouterSettings(classifier_model="vendor/classifier"), monkeypatch)
+        built: list[tuple[str | None, str | None]] = []
+
+        class FakeProvider:
+            def __init__(self, model=None, base_url=None):
+                built.append((model, base_url))
+
+            async def classify_choice(self, input):
+                return ChoiceClassificationResult("decision", 0.9)
+
+        monkeypatch.setattr(
+            "src.modules.ai.classifier.openrouter.OpenRouterClassifierProvider",
+            FakeProvider,
+        )
+        classifier = KnowledgeCommitClassifier()
+
+        await classifier.classify_type(DOCUMENT)
+        await classifier.classify_type(DOCUMENT)
+
+        assert built == [("vendor/classifier", DEFAULT_OPENROUTER_BASE_URL)]
+
+    @pytest.mark.asyncio
+    async def test_reports_an_unconfigured_classifier_model(self, monkeypatch):
+        self._config(OpenRouterSettings(), monkeypatch)
+        classifier = KnowledgeCommitClassifier()
+
+        with pytest.raises(ProviderUnavailableError):
+            await classifier.classify_type(DOCUMENT)
+
+    @pytest.mark.asyncio
+    async def test_rebuilds_the_provider_when_the_saved_model_changes(self, monkeypatch):
+        settings_obj = OpenRouterSettings(classifier_model="vendor/one")
+        self._config(settings_obj, monkeypatch)
+        built: list[str | None] = []
+
+        class FakeProvider:
+            def __init__(self, model=None, base_url=None):
+                built.append(model)
+
+            async def classify_choice(self, input):
+                return ChoiceClassificationResult("decision", 0.9)
+
+        monkeypatch.setattr(
+            "src.modules.ai.classifier.openrouter.OpenRouterClassifierProvider",
+            FakeProvider,
+        )
+        classifier = KnowledgeCommitClassifier()
+
+        await classifier.classify_type(DOCUMENT)
+        settings_obj.classifier_model = "vendor/two"
+        await classifier.classify_type(DOCUMENT)
+
+        assert built == ["vendor/one", "vendor/two"]
 
 
 class TestAreaClassification:
