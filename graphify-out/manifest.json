@@ -4175,8 +4175,8 @@
     "semantic_hash": ""
   },
   "src/modules/knowledge/commit/services.py": {
-    "mtime": 1793283509.292494,
-    "ast_hash": "c8768bdc5d479095836d4bdd7a549534",
+    "mtime": 1793289685.8036554,
+    "ast_hash": "5ccbc420d6414912c81bf8dc8de34bb1",
     "semantic_hash": ""
   },
   "src/tests/unitaries/knowledge/test_commit_service.py": {
@@ -4250,8 +4250,8 @@
     "semantic_hash": ""
   },
   "src/modules/documents/commit_index/pipeline.py": {
-    "mtime": 1793117700.9846995,
-    "ast_hash": "ce83a507222944b93acbb506df30e2f3",
+    "mtime": 1793289668.0551565,
+    "ast_hash": "dacf35e8e4132df2ad1238d360319f78",
     "semantic_hash": ""
   },
   "src/modules/documents/commit_index/reindex.py": {
@@ -4427,6 +4427,11 @@
   "src/modules/knowledge/commit/repository.py": {
     "mtime": 1793281958.06769,
     "ast_hash": "b7211a12916fe0f53e9e61621cb19b81",
+    "semantic_hash": ""
+  },
+  "src/tests/unitaries/documents/test_knowledge_markdown_indexer.py": {
+    "mtime": 1793289708.1579173,
+    "ast_hash": "7906cf840a265f6ef6a780acf9800e85",
     "semantic_hash": ""
   }
 }
