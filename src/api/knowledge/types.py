@@ -8,7 +8,15 @@ from src.modules.documents.search.schemas import SearchHit
 
 
 class KnowledgeSearchRequest(BaseModel):
-    query: str = Field(min_length=1, max_length=4000)
+    content: str | None = Field(
+        default=None,
+        max_length=20_000,
+        description=(
+            "Bubble text that starts with an explicit $[...] command. The backend "
+            "validates it and refines it with the configured model when needed."
+        ),
+    )
+    query: str = Field(default="", max_length=4000)
     area: str | None = Field(
         default=None,
         min_length=1,
@@ -67,6 +75,7 @@ class KnowledgeSearchResponse(BaseModel):
     scope: str = "global"
     retrieval: str = "lexical"
     ambiguous: bool = False
+    clarification: str | None = None
     hits: list[SearchHit]
     summary: str | None = None
     citations: list[str] = Field(default_factory=list)

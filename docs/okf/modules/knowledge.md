@@ -29,6 +29,8 @@ de migraciones unificadas con Workspaces e identidad.
 | `document` | `KnowledgeDocumentRef` | Referencia a un documento Markdown del corpus global. |
 | `relation` | `KnowledgeRelation` | Procedencia y derivación entre documentos. Referencia el historial de Git, no lo sustituye. |
 | `embedding` | `KnowledgeEmbedding` | Vector de un fragmento indexado del corpus global. |
+| `search` | — | Búsqueda léxica o semántica con procedencia; mezcla documentos y artefactos de commit memo/diff. |
+| `command` | `KnowledgeCommand` | Valida la burbuja que abre con `$[search]`, `$[search:one]` o `$[find]` y la refina si no es parseable. |
 | `promotion` | — | Propuesta y confirmación de promociones desde un workspace. |
 
 ## Áreas
@@ -44,6 +46,17 @@ Las categorías del corpus global y de cada Workspace son `definitions`,
 `workflows`, `jobs`, `reports`, `decisions` y `artifacts`. `definitions`
 explica qué es un concepto o tecnología; `workflows` explica cómo se aplica en
 la empresa. Los jobs viven en `jobs/{área}/{título-del-job}/index.md`.
+
+## Comandos explícitos
+
+El cliente envía la respuesta completa que abre con `$[search]`, `$[search:one]`
+o `$[find]`; no extrae la consulta. El backend valida sin modelo que el marcador
+abra la primera línea y que el texto venga en un bloque `<query>…</query>` con
+área opcional. Si la burbuja no es parseable, el modelo clasificador guardado en
+Options la reescribe en ese formato y cada intento se revalida con las mismas
+reglas deterministas, hasta `LLM_MAX_ATTEMPTS` llamadas en total. Un comando que
+no se valida nunca ejecuta una búsqueda: la respuesta trae `clarification` y
+cero resultados. La recuperación posterior sigue siendo de una sola pasada.
 
 ## Promoción
 

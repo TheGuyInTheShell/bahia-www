@@ -31,6 +31,7 @@ from src.modules.knowledge.area.services import KnowledgeAreaService
 from src.modules.knowledge.actor.schemas import KnowledgeActorWrite
 from src.modules.knowledge.actor.services import KnowledgeActorService
 from src.modules.knowledge.commit.services import KnowledgeCommitService
+from src.modules.knowledge.command.services import KnowledgeCommandService
 from src.modules.documents.commit_index.reindex import CommitIndexReindexService
 from src.modules.ai.operations.services import QueryOperationService
 from src.api.operations.types import QueryOperationRequest, QueryOperationResponse
@@ -47,6 +48,7 @@ from src.modules.users.services import UsersService
     KnowledgeDocumentService,
     KnowledgeActorService,
     KnowledgeCommitService,
+    KnowledgeCommandService,
     KnowledgeSearchService,
     CommitIndexReindexService,
     QueryOperationService,
@@ -57,6 +59,7 @@ class KnowledgeController(Controller):
     KnowledgeDocumentService: KnowledgeDocumentService
     KnowledgeActorService: KnowledgeActorService
     KnowledgeCommitService: KnowledgeCommitService
+    KnowledgeCommandService: KnowledgeCommandService
     KnowledgeSearchService: KnowledgeSearchService
     CommitIndexReindexService: CommitIndexReindexService
     QueryOperationService: QueryOperationService
@@ -393,9 +396,37 @@ class KnowledgeController(Controller):
         db: AsyncSession = Depends(get_async_db),
     ):
         await current_user_id(request, self.UsersService, db)
-        if payload.mode == "find":
+        mode = payload.mode
+        query = payload.query
+        area = payload.area
+        if payload.content and payload.content.strip():
+            resolution = await self.KnowledgeCommandService.resolve(
+                payload.content,
+                locale=active_locale(request),
+                db=db,
+            )
+            if resolution.command is None:
+                return KnowledgeSearchResponse(
+                    scope="global",
+                    retrieval="lexical",
+                    ambiguous=False,
+                    clarification=resolution.message,
+                    hits=[],
+                )
+            mode = resolution.command.mode
+            query = resolution.command.query
+            area = resolution.command.area
+        if not query.strip():
+            return KnowledgeSearchResponse(
+                scope="global",
+                retrieval="lexical",
+                ambiguous=False,
+                clarification=None,
+                hits=[],
+            )
+        if mode == "find":
             summary, error = await self.KnowledgeSearchService.find(
-                payload.query, area=payload.area, limit=payload.limit, db=db
+                query, area=area, limit=payload.limit, db=db
             )
             if error:
                 return api_error(error, correlation_id(request))
@@ -409,12 +440,12 @@ class KnowledgeController(Controller):
             )
 
         result, error = await self.KnowledgeSearchService.search(
-            payload.query, area=payload.area, limit=payload.limit, db=db
+            query, area=area, limit=payload.limit, db=db
         )
         if error:
             return api_error(error, correlation_id(request))
         ambiguous = False
-        if payload.mode == "search:one":
+        if mode == "search:one":
             result.hits, ambiguous = select_single_hit(result.hits)
         return KnowledgeSearchResponse(
             scope="global",

@@ -425,3 +425,72 @@ def test_a_provider_failure_keeps_the_commit_and_marks_the_index_stale(
     assert body["commit"]
     assert body["commit_artifact_status"] == "stale"
 
+
+def test_search_accepts_the_whole_bubble_and_uses_the_refined_query(
+    knowledge_api_client, monkeypatch
+):
+    from src.modules.documents.git.schemas import CommitContext
+    from src.modules.knowledge.command import refiner as refiner_module
+
+    git = knowledge_api_client.git
+    path = "decisions/sistemas/vector.md"
+    git.write_atomic(
+        path,
+        "---\ntype: decision\ntitle: Vector index\n"
+        "description: Decision about the vector index.\n---\n\n"
+        "The vector index is rebuilt from Git.\n",
+    )
+    git.commit(
+        [path], "Seed vector decision", CommitContext(user_id=1, user_label="Test")
+    )
+
+    class FakeRefiner:
+        async def refine(self, content, problem, *, locale="", operation_id=""):
+            return "$[search]\n<query>vector</query>"
+
+    async def factory(db=None, cache=None):
+        return FakeRefiner()
+
+    monkeypatch.setattr(
+        refiner_module, "configured_command_refiner", factory
+    )
+
+    search = knowledge_api_client.client.post(
+        "/api/v1/knowledge/search",
+        json={"content": "$[search] vector\nplot!"},
+        headers=knowledge_api_client.headers,
+    )
+
+    assert search.status_code == 200, search.text
+    body = search.json()
+    assert body["clarification"] is None
+    assert any(hit["path"] == path for hit in body["hits"])
+
+
+def test_search_does_not_run_when_the_refiner_cannot_produce_a_valid_command(
+    knowledge_api_client, monkeypatch
+):
+    from src.modules.knowledge.command import refiner as refiner_module
+
+    class BrokenRefiner:
+        async def refine(self, content, problem, *, locale="", operation_id=""):
+            return "$[search] todavía desordenado"
+
+    async def factory(db=None, cache=None):
+        return BrokenRefiner()
+
+    monkeypatch.setattr(
+        refiner_module, "configured_command_refiner", factory
+    )
+
+    search = knowledge_api_client.client.post(
+        "/api/v1/knowledge/search",
+        json={"content": "$[search] prueba\nplot!"},
+        headers=knowledge_api_client.headers,
+    )
+
+    assert search.status_code == 200, search.text
+    body = search.json()
+    assert body["hits"] == []
+    assert body["clarification"]
+
