@@ -28,10 +28,11 @@ def _chunks(prepared: PreparedDocumentIndex) -> list[dict]:
 class KnowledgeMarkdownIndexer:
     """Publica el índice Markdown del corpus global."""
 
-    def __init__(self, index_service: IndexService, documents, embeddings):
+    def __init__(self, index_service: IndexService, documents, embeddings, area_for_path=None):
         self._index = index_service
         self._documents = documents
         self._embeddings = embeddings
+        self._area_for_path = area_for_path
 
     async def prepare(
         self, sources: Sequence[MarkdownSource]
@@ -53,9 +54,14 @@ class KnowledgeMarkdownIndexer:
     ) -> str:
         status = INDEX_READY
         for item in prepared:
+            area_id = (
+                await self._area_for_path(item.path, db)
+                if self._area_for_path is not None
+                else None
+            )
             document, error = await self._documents.record_commit(
                 path=item.path,
-                area_id=None,
+                area_id=area_id,
                 git_repo_id=repo_ref,
                 head_commit=commit_sha,
                 content_hash=item.content_hash,

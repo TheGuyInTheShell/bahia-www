@@ -41,6 +41,7 @@ from ...ai.errors import InvalidProviderOutputError
 from ...ai.normalizer.services import CommitNormalizerService
 from ..document.services import KnowledgeDocumentService
 from ..embedding.services import KnowledgeEmbeddingService
+from ..area.services import KnowledgeAreaService
 from ..exceptions import ValidationFailedError
 from .classifier import KnowledgeCommitClassifier
 from .constants import (
@@ -115,13 +116,19 @@ def _with_document_type(content: str, document_type: str) -> str:
 
 
 @Repositories(KnowledgeCommitOperationRepository)
-@Services(KnowledgeDocumentService, KnowledgeEmbeddingService, CommitNormalizerService)
+@Services(
+    KnowledgeDocumentService,
+    KnowledgeEmbeddingService,
+    CommitNormalizerService,
+    KnowledgeAreaService,
+)
 class KnowledgeCommitService(Service):
     """Resuelve el destino y confirma un documento en Knowledge."""
 
     KnowledgeDocumentService: KnowledgeDocumentService
     KnowledgeEmbeddingService: KnowledgeEmbeddingService
     CommitNormalizerService: CommitNormalizerService
+    KnowledgeAreaService: KnowledgeAreaService
     KnowledgeCommitOperationRepository: KnowledgeCommitOperationRepository
 
     def __init__(
@@ -145,15 +152,28 @@ class KnowledgeCommitService(Service):
             )
         documents = getattr(self, "KnowledgeDocumentService", None)
         embeddings = getattr(self, "KnowledgeEmbeddingService", None)
-        if documents is None or embeddings is None:
+        areas = getattr(self, "KnowledgeAreaService", None)
+        if documents is None or embeddings is None or areas is None:
             from core.lib.register.container import resolve
 
             documents = documents or resolve(KnowledgeDocumentService)
             embeddings = embeddings or resolve(KnowledgeEmbeddingService)
+            areas = areas or resolve(KnowledgeAreaService)
+
+        async def area_for_path(path: str, db) -> int | None:
+            """Área del corpus a la que pertenece ``{category}/{area}/...``."""
+            parts = path.split("/")
+            if len(parts) < 3:
+                return None
+            area, error = await areas.get_area_by_slug(parts[0], parts[1], db=db)
+            if error or area is None:
+                return None
+            return area.id
+
         return CommitCoordinator(
             git=git,
             markdown_indexer=KnowledgeMarkdownIndexer(
-                IndexService(git), documents, embeddings
+                IndexService(git), documents, embeddings, area_for_path
             ),
             commit_indexer=CommitIndexService(),
         )
