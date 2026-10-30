@@ -12,7 +12,8 @@
         "pretest:e2e": "npm run build",
         "test:e2e": "node --env-file=.env.e2e ./node_modules/@playwright/test/cli.js test",
         "typecheck": "tsc --noEmit",
-        "typecheck:watch": "tsc --noEmit --watch"
+        "typecheck:watch": "tsc --noEmit --watch",
+        "test:frontend": "node --test \"src/tests/frontend/*.test.ts\""
     },
     "devDependencies": {
         "@playwright/test": "^1.63.0",

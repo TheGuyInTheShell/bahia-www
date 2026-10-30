@@ -51,17 +51,18 @@
   }
 </style>
 <meta name="csrf-token" content="{{ csrf_token }}">
-<main class="container mx-auto max-w-5xl space-y-8 p-6" aria-labelledby="options-heading">
+<main class="container mx-auto max-w-5xl space-y-8 p-6" aria-labelledby="options-heading"
+      x-data="optionsPage()" x-init="init()">
   <header>
     <h1 id="options-heading" class="text-2xl font-semibold">{{ t('page.options.title', 'Opciones de IA', area='page') }}</h1>
     <p class="mt-2 text-base-content/70">{{ t('page.options.subtitle', 'Configura los modelos de OpenRouter y el mapeo que convierte su respuesta JSON al esquema que espera el sistema.', area='page') }}</p>
   </header>
 
-  <form id="openrouter-settings" class="space-y-4">
+  <form id="openrouter-settings" class="space-y-4" @submit.prevent="save()">
     <section class="rounded-box border border-base-300 bg-base-100 p-5">
       <label class="flex max-w-2xl flex-col gap-1.5">
         <span class="text-sm font-medium">{{ t('page.options.base_url', 'URL base de OpenRouter', area='page') }}</span>
-        <input class="input input-bordered w-full" name="base_url" type="url" required>
+        <input class="input input-bordered w-full" name="base_url" type="url" required x-model="draft.base_url">
       </label>
       <p class="mt-2 text-sm text-base-content/60">{{ t('page.options.base_url_help', 'Solo lectura. La clave API se administra en el entorno del servidor.', area='page') }}</p>
     </section>
@@ -79,17 +80,25 @@
           <div class="options-model-fields space-y-3">
             <label class="flex flex-col gap-1.5">
               <span class="text-sm font-medium">{{ t('page.options.search_structured', 'Buscar modelos con salida estructurada', area='page') }}</span>
-              <input class="input input-bordered w-full" id="commit-query" type="search" autocomplete="off">
+              <input class="input input-bordered w-full" id="commit-query" type="search" autocomplete="off"
+                     x-model="queries['commit-normalizer']"
+                     @input.debounce.300ms="search('commit-normalizer')">
             </label>
             <label class="flex flex-col gap-1.5">
               <span class="text-sm font-medium">{{ t('page.options.selected_model', 'Modelo seleccionado', area='page') }}</span>
-              <select class="select select-bordered w-full" name="commit_normalizer_model" id="commit-model">
-                <option value="">{{ t('page.options.no_model', 'Sin modelo seleccionado', area='page') }}</option>
+              <select class="select select-bordered w-full" name="commit_normalizer_model" id="commit-model"
+                      @change="draft.commit_normalizer_model = $event.target.value; markEdited('commit_normalizer_model'); resetProbe()">
+                <option value="" :selected="!draft.commit_normalizer_model">{{ t('page.options.no_model', 'Sin modelo seleccionado', area='page') }}</option>
+                <template x-for="option in options('commit-normalizer')" :key="option.id">
+                  <option :value="option.id" :selected="option.id === draft.commit_normalizer_model"
+                          x-text="option.model ? modelLabel(option.model) : savedLabel(option.id)"></option>
+                </template>
               </select>
               <span class="text-sm text-base-content/60">{{ t('page.options.structured_help', 'Solo aparecen modelos con salida estructurada verificada por OpenRouter.', area='page') }}</span>
             </label>
           </div>
-          <button class="btn btn-outline" type="button" id="probe-model">
+          <button class="btn btn-outline" type="button" id="probe-model"
+                  @click="probe()" :disabled="probing || !draft.commit_normalizer_model">
             <i data-lucide="sparkles" class="size-4" aria-hidden="true"></i>
             {{ t('page.options.probe', 'Probar respuesta', area='page') }}
           </button>
@@ -97,20 +106,24 @@
 
         <p class="text-sm text-base-content/60">{{ t('page.options.probe_help', 'La prueba envía un documento de ejemplo y muestra el JSON que devuelve el modelo. No guarda nada.', area='page') }}</p>
 
-        <section id="probe-panel" class="hidden rounded-box border border-base-300 bg-base-200/40" aria-live="polite">
+        <section id="probe-panel" class="rounded-box border border-base-300 bg-base-200/40" aria-live="polite"
+                 style="display: none" x-show="probeVisible">
           <div class="flex flex-wrap items-center gap-3 border-b border-base-300 px-4 py-3">
             <span class="text-sm font-medium">{{ t('page.options.probe_title', 'Respuesta de prueba', area='page') }}</span>
-            <span id="probe-status" class="options-status is-neutral">{{ t('page.options.probe_idle', 'Sin ejecutar', area='page') }}</span>
-            <span id="probe-meta" class="text-xs text-base-content/60"></span>
+            <span id="probe-status" class="options-status" :class="'is-' + probeTone" x-text="probeBadge"></span>
+            <span id="probe-meta" class="text-xs text-base-content/60" x-text="probeMeta"></span>
           </div>
           <div class="space-y-3 p-4">
-            <pre id="probe-json" class="hidden max-h-80 overflow-auto rounded-box bg-neutral p-4 text-xs leading-relaxed text-neutral-content"></pre>
-            <div id="probe-text" class="hidden rounded-box border border-error/40 bg-error/5 p-3">
+            <pre id="probe-json" class="max-h-80 overflow-auto rounded-box bg-neutral p-4 text-xs leading-relaxed text-neutral-content"
+                 x-show="probeKind === 'json'" x-text="probeJson"></pre>
+            <div id="probe-text" class="rounded-box border border-error/40 bg-error/5 p-3"
+                 x-show="probeKind === 'not_json'">
               <p class="text-sm font-medium text-error">{{ t('page.options.probe_not_json', 'La respuesta no es JSON. No se puede mapear.', area='page') }}</p>
-              <pre id="probe-text-value" class="mt-2 whitespace-pre-wrap break-words rounded-box bg-base-100 p-3 text-xs"></pre>
+              <pre id="probe-text-value" class="mt-2 whitespace-pre-wrap break-words rounded-box bg-base-100 p-3 text-xs" x-text="probeAnswer"></pre>
               <p class="mt-2 text-sm text-base-content/70">{{ t('page.options.probe_not_json_help', 'Prueba otro modelo o ajusta sus instrucciones. El mapeo permanece deshabilitado.', area='page') }}</p>
             </div>
-            <p id="probe-message" class="hidden text-sm text-base-content/70"></p>
+            <p id="probe-message" class="text-sm text-base-content/70"
+               x-show="probeKind === 'other'" x-text="probeMessage"></p>
           </div>
         </section>
 
@@ -145,12 +158,12 @@
                     <td class="min-w-64">
                       <label class="flex flex-col gap-1.5">
                         <span class="text-xs">{{ t('page.options.json_path', 'Ruta JSON', area='page') }}</span>
-                        <input id="mapping-document" class="input input-bordered w-full font-mono text-sm" type="text" placeholder="deep1.deep2.deep3" spellcheck="false" autocomplete="off" aria-describedby="mapping-document-status">
+                        <input id="mapping-document" class="input input-bordered w-full font-mono text-sm" type="text" placeholder="deep1.deep2.deep3" spellcheck="false" autocomplete="off" aria-describedby="mapping-document-status" x-model="mappingPath">
                       </label>
                     </td>
                     <td class="min-w-48">
-                      <p id="mapping-document-status" class="text-xs font-medium text-base-content/60">{{ t('page.options.no_json', 'Sin respuesta JSON', area='page') }}</p>
-                      <p id="mapping-document-preview" class="mt-1 max-w-xs truncate rounded bg-base-200/60 px-2 py-1 font-mono text-xs text-base-content/70" title=""></p>
+                      <p id="mapping-document-status" :class="mappingStatusClass" x-text="mappingStatusText"></p>
+                      <p id="mapping-document-preview" class="mt-1 max-w-xs truncate rounded bg-base-200/60 px-2 py-1 font-mono text-xs text-base-content/70" :title="mappingPreviewTitle" x-text="mappingPreviewText"></p>
                     </td>
                   </tr>
                 </tbody>
@@ -158,9 +171,11 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-              <span id="mapping-saved" class="mr-auto hidden text-xs font-medium text-success">{{ t('page.options.mapping_saved', 'Mapeo guardado', area='page') }}</span>
-              <button class="btn btn-ghost" type="button" id="reset-mapping">{{ t('page.options.discard_mapping', 'Descartar cambios', area='page') }}</button>
-              <button class="btn btn-primary" type="button" id="save-mapping" disabled>{{ t('page.options.save_mapping', 'Guardar mapeo', area='page') }}</button>
+              <span id="mapping-saved" class="mr-auto text-xs font-medium text-success"
+                    style="display: none" x-show="mappingSavedVisible">{{ t('page.options.mapping_saved', 'Mapeo guardado', area='page') }}</span>
+              <button class="btn btn-ghost" type="button" id="reset-mapping" @click="resetMapping()">{{ t('page.options.discard_mapping', 'Descartar cambios', area='page') }}</button>
+              <button class="btn btn-primary" type="button" id="save-mapping"
+                      :disabled="!canSaveMapping || savingMapping" @click="saveMapping()">{{ t('page.options.save_mapping', 'Guardar mapeo', area='page') }}</button>
             </div>
           </div>
         </details>
@@ -178,17 +193,28 @@
           <legend class="px-2 font-medium">{{ t('page.options.classifier_legend', 'Clasificador', area='page') }}</legend>
           <label class="flex flex-col gap-1.5">
             <span class="text-sm font-medium">{{ t('page.options.search_structured', 'Buscar modelos con salida estructurada', area='page') }}</span>
-            <input class="input input-bordered w-full" id="classifier-query" type="search" autocomplete="off">
+            <input class="input input-bordered w-full" id="classifier-query" type="search" autocomplete="off"
+                   x-model="queries.classifier" @input.debounce.300ms="search('classifier')">
           </label>
-          <select class="select select-bordered w-full" name="classifier_model" id="classifier-model">
-            <option value="">{{ t('page.options.no_model', 'Sin modelo seleccionado', area='page') }}</option>
+          <select class="select select-bordered w-full" name="classifier_model" id="classifier-model"
+                  @change="draft.classifier_model = $event.target.value; markEdited('classifier_model')">
+            <option value="" :selected="!draft.classifier_model">{{ t('page.options.no_model', 'Sin modelo seleccionado', area='page') }}</option>
+            <template x-for="option in options('classifier')" :key="option.id">
+              <option :value="option.id" :selected="option.id === draft.classifier_model"
+                      x-text="option.model ? modelLabel(option.model) : savedLabel(option.id)"></option>
+            </template>
           </select>
           <p class="text-sm text-base-content/70">{{ t('page.options.decision_help', 'Jev se muestra como modelo de decisiones, no como clasificador JSON compatible.', area='page') }}</p>
           <label class="flex flex-col gap-1.5">
             <span class="text-sm font-medium">{{ t('page.options.decision_query', 'Consultar modelos de decisiones (no seleccionables como clasificador)', area='page') }}</span>
-            <input class="input input-bordered w-full" id="decision-query" type="search" autocomplete="off">
+            <input class="input input-bordered w-full" id="decision-query" type="search" autocomplete="off"
+                   x-model="queries['jev-decision']" @input.debounce.300ms="search('jev-decision')">
           </label>
-          <ul id="decision-models" class="list-disc space-y-1 pl-5 text-sm" aria-label="{{ t('page.options.decision_list', 'Modelos de decisiones', area='page') }}"></ul>
+          <ul id="decision-models" class="list-disc space-y-1 pl-5 text-sm" aria-label="{{ t('page.options.decision_list', 'Modelos de decisiones', area='page') }}">
+            <template x-for="model in catalogs['jev-decision']" :key="model.id">
+              <li x-text="decisionLabel(model)"></li>
+            </template>
+          </ul>
         </fieldset>
       </div>
     </details>
@@ -203,21 +229,28 @@
           <legend class="px-2 font-medium">{{ t('page.options.embeddings_legend', 'Embeddings', area='page') }}</legend>
           <label class="flex flex-col gap-1.5">
             <span class="text-sm font-medium">{{ t('page.options.search_embeddings', 'Buscar modelos de embeddings', area='page') }}</span>
-            <input class="input input-bordered w-full" id="embedding-query" type="search" autocomplete="off">
+            <input class="input input-bordered w-full" id="embedding-query" type="search" autocomplete="off"
+                   x-model="queries.embedding" @input.debounce.300ms="search('embedding')">
           </label>
-          <select class="select select-bordered w-full" name="embedding_model" id="embedding-model"></select>
+          <select class="select select-bordered w-full" name="embedding_model" id="embedding-model"
+                  @change="draft.embedding_model = $event.target.value; markEdited('embedding_model')">
+            <template x-for="option in options('embedding')" :key="option.id">
+              <option :value="option.id" :selected="option.id === draft.embedding_model"
+                      x-text="option.model ? modelLabel(option.model) : savedLabel(option.id)"></option>
+            </template>
+          </select>
           <div class="grid grid-cols-2 gap-3">
-            <label class="flex flex-col gap-1.5"><span class="text-sm font-medium">{{ t('page.options.version', 'Versión', area='page') }}</span><input class="input input-bordered w-full" name="embedding_version" required></label>
-            <label class="flex flex-col gap-1.5"><span class="text-sm font-medium">{{ t('page.options.dimensions', 'Dimensiones', area='page') }}</span><input class="input input-bordered w-full" name="embedding_dimensions" type="number" min="1" max="65536" step="1" required></label>
+            <label class="flex flex-col gap-1.5"><span class="text-sm font-medium">{{ t('page.options.version', 'Versión', area='page') }}</span><input class="input input-bordered w-full" name="embedding_version" required x-model="draft.embedding_version"></label>
+            <label class="flex flex-col gap-1.5"><span class="text-sm font-medium">{{ t('page.options.dimensions', 'Dimensiones', area='page') }}</span><input class="input input-bordered w-full" name="embedding_dimensions" type="number" min="1" max="65536" step="1" required x-model.number="draft.embedding_dimensions"></label>
           </div>
         </fieldset>
       </div>
     </details>
 
     <div class="flex flex-wrap items-center gap-3 rounded-box border border-base-300 bg-base-100 p-4">
-      <p id="openrouter-status" class="mr-auto text-sm text-base-content/70" role="status" aria-live="polite">{{ t('page.options.footer_status', 'Los cambios de mapeo se guardan por modelo.', area='page') }}</p>
-      <button class="btn btn-ghost" id="refresh-models" type="button">{{ t('page.options.refresh', 'Actualizar catálogo', area='page') }}</button>
-      <button class="btn btn-primary" type="submit">{{ t('page.options.save_options', 'Guardar opciones', area='page') }}</button>
+      <p id="openrouter-status" class="mr-auto text-sm text-base-content/70" role="status" aria-live="polite" x-text="message"></p>
+      <button class="btn btn-ghost" id="refresh-models" type="button" @click="refreshCatalogs()" :disabled="loading">{{ t('page.options.refresh', 'Actualizar catálogo', area='page') }}</button>
+      <button class="btn btn-primary" type="submit" :disabled="saving || loading">{{ t('page.options.save_options', 'Guardar opciones', area='page') }}</button>
     </div>
   </form>
 </main>
