@@ -28,7 +28,21 @@ class KnowledgeSearchRequest(BaseModel):
         ),
     )
     limit: int = Field(default=10, ge=1, le=50)
-    mode: Literal["search", "search:one", "find"] = "search"
+    mode: Literal["search", "search:one"] = "search"
+
+
+class KnowledgeFindRequest(BaseModel):
+    content: str = Field(
+        min_length=1,
+        max_length=20_000,
+        description="Complete explicit bubble starting with $[find].",
+    )
+    area: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=80,
+        pattern=r"^[a-zA-Z0-9_-]+$",
+    )
 
 
 class KnowledgeCommitAreaChoice(BaseModel):
@@ -77,5 +91,11 @@ class KnowledgeSearchResponse(BaseModel):
     ambiguous: bool = False
     clarification: str | None = None
     hits: list[SearchHit]
+
+
+class KnowledgeFindResponse(BaseModel):
+    scope: str = "global"
+    retrieval: str = "semantic"
+    clarification: str | None = None
     summary: str | None = None
     citations: list[str] = Field(default_factory=list)

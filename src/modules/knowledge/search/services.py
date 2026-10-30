@@ -6,10 +6,7 @@ resultados de commit (memo y diff) se mezclan con los documentos por score.
 """
 
 import hashlib
-
-from dataclasses import dataclass
 from pathlib import Path
-from uuid import uuid4
 
 from core.config.settings import settings
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
@@ -20,12 +17,7 @@ from ...ai.configuration import AIConfigurationService
 from ...ai.embedding.services import configured_embedding_provider, cosine_similarity
 from ...ai.providers.contracts import (
     EmbeddingInput,
-    Source,
-    SynthesisInput,
-    SynthesisResult,
-    resolve_language,
 )
-from ...ai.synthesis.services import GeminiSynthesisProvider
 from ...documents.commit_index.search_repository import CommitIndexSearchRepository
 from ...documents.constants import KNOWLEDGE_CATEGORIES, SCOPE_KNOWLEDGE
 from ...documents.git.locator import RepositoryLocator
@@ -33,12 +25,6 @@ from ...documents.git.services import GitService
 from ...documents.search.schemas import KnowledgeSearchResultSet, SearchHit
 from ...documents.search.services import DocumentService, excerpt_of, stable_reference
 from ..embedding.repository import KnowledgeEmbeddingRepository
-
-
-@dataclass(frozen=True)
-class KnowledgeFindResult:
-    synthesis: SynthesisResult
-    sources: tuple[SearchHit, ...]
 
 
 def select_single_hit(hits: list[SearchHit]) -> tuple[list[SearchHit], bool]:
@@ -62,13 +48,11 @@ class KnowledgeSearchService(Service):
     def __init__(
         self,
         locator: RepositoryLocator | None = None,
-        synthesis_provider=None,
         provider=None,
         configuration_service=None,
     ) -> None:
         super().__init__()
         self._locator = locator or RepositoryLocator()
-        self._synthesis_provider = synthesis_provider or GeminiSynthesisProvider()
         self._provider = provider
         self._configuration = configuration_service or AIConfigurationService()
 
@@ -147,47 +131,6 @@ class KnowledgeSearchService(Service):
         document_hits = self._document_hits(git, query, query_vector, chunks)
         merged = self._merge(document_hits + commit_hits, limit)
         return KnowledgeSearchResultSet(hits=merged, retrieval="semantic"), None
-
-    @handle_service_errors
-    async def find(
-        self,
-        query: str,
-        area: str | None = None,
-        limit: int = 10,
-        language: str | None = None,
-        db=None,
-    ) -> ServiceResult[KnowledgeFindResult | None]:
-        """Sintetiza una respuesta usando únicamente fuentes recuperadas."""
-        result, error = await self.search(query, area=area, limit=limit, db=db)
-        if error:
-            return None, error
-        hits = result.hits if result else []
-        if not hits:
-            return None, None
-        sources = tuple(
-            Source(
-                reference=hit.reference,
-                path=hit.path,
-                commit=hit.commit,
-                excerpt=hit.excerpt,
-                score=hit.score,
-            )
-            for hit in hits
-        )
-        result_set = await self._synthesis_provider.generate(
-            SynthesisInput(
-                system_prompt=(
-                    "Answer only from retrieved Knowledge sources. Cite every claim "
-                    "with its exact source reference inside <result> tags. Do not invent facts."
-                ),
-                user_prompt=query,
-                context=sources,
-                language=resolve_language(language, query),
-                token_budget=settings.SYNTHESIS_MAX_TOKENS,
-                operation_id=uuid4().hex,
-            )
-        )
-        return KnowledgeFindResult(synthesis=result_set, sources=tuple(hits)), None
 
     async def _embed_query(self, provider, query: str) -> tuple[float, ...]:
         digest = hashlib.sha256(query.encode("utf-8")).hexdigest()

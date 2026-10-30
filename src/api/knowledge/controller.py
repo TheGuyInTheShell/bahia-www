@@ -5,7 +5,7 @@ contenido canónico vive en el repositorio Git de Knowledge; aquí solo hay
 referencias y procedencia.
 """
 
-from fastapi import Depends, Request
+from fastapi import Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.config.settings import settings
@@ -23,6 +23,8 @@ from src.api.knowledge.types import (
     KnowledgeCommitRequest,
     KnowledgeCommitResponse,
     KnowledgeCommitTypesResponse,
+    KnowledgeFindRequest,
+    KnowledgeFindResponse,
     KnowledgeSearchRequest,
     KnowledgeSearchResponse,
 )
@@ -32,13 +34,31 @@ from src.modules.knowledge.actor.schemas import KnowledgeActorWrite
 from src.modules.knowledge.actor.services import KnowledgeActorService
 from src.modules.knowledge.commit.services import KnowledgeCommitService
 from src.modules.knowledge.command.services import KnowledgeCommandService
+from src.modules.knowledge.command.parser import command_mode
 from src.modules.documents.commit_index.reindex import CommitIndexReindexService
 from src.modules.ai.operations.services import QueryOperationService
 from src.api.operations.types import QueryOperationRequest, QueryOperationResponse
 from src.modules.knowledge.document.services import KnowledgeDocumentService
+from src.modules.knowledge.find.services import KnowledgeFindService
 from src.modules.knowledge.search.services import KnowledgeSearchService
 from src.modules.knowledge.search.services import select_single_hit
 from src.modules.users.services import UsersService
+
+
+def _ensure_search_command(content: str) -> None:
+    if command_mode(content) == "find":
+        raise HTTPException(
+            status_code=422,
+            detail="Use POST /knowledge/find for the $[find] command.",
+        )
+
+
+def _ensure_find_command(content: str) -> None:
+    if command_mode(content) != "find":
+        raise HTTPException(
+            status_code=422,
+            detail="POST /knowledge/find only accepts the $[find] command.",
+        )
 
 
 @Shield.register(context="Knowledge API")
@@ -50,6 +70,7 @@ from src.modules.users.services import UsersService
     KnowledgeCommitService,
     KnowledgeCommandService,
     KnowledgeSearchService,
+    KnowledgeFindService,
     CommitIndexReindexService,
     QueryOperationService,
 )
@@ -61,6 +82,7 @@ class KnowledgeController(Controller):
     KnowledgeCommitService: KnowledgeCommitService
     KnowledgeCommandService: KnowledgeCommandService
     KnowledgeSearchService: KnowledgeSearchService
+    KnowledgeFindService: KnowledgeFindService
     CommitIndexReindexService: CommitIndexReindexService
     QueryOperationService: QueryOperationService
 
@@ -396,6 +418,8 @@ class KnowledgeController(Controller):
         db: AsyncSession = Depends(get_async_db),
     ):
         await current_user_id(request, self.UsersService, db)
+        if payload.content:
+            _ensure_search_command(payload.content)
         mode = payload.mode
         query = payload.query
         area = payload.area
@@ -416,6 +440,11 @@ class KnowledgeController(Controller):
             mode = resolution.command.mode
             query = resolution.command.query
             area = resolution.command.area
+            if mode not in {"search", "search:one"}:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Use POST /knowledge/find for the $[find] command.",
+                )
         if not query.strip():
             return KnowledgeSearchResponse(
                 scope="global",
@@ -424,21 +453,6 @@ class KnowledgeController(Controller):
                 clarification=None,
                 hits=[],
             )
-        if mode == "find":
-            summary, error = await self.KnowledgeSearchService.find(
-                query, area=area, limit=payload.limit, db=db
-            )
-            if error:
-                return api_error(error, correlation_id(request))
-            return KnowledgeSearchResponse(
-                scope="global",
-                retrieval="semantic" if summary else "lexical",
-                ambiguous=False,
-                hits=list(summary.sources) if summary else [],
-                summary=summary.synthesis.text if summary else None,
-                citations=list(summary.synthesis.citations) if summary else [],
-            )
-
         result, error = await self.KnowledgeSearchService.search(
             query, area=area, limit=payload.limit, db=db
         )
@@ -452,6 +466,54 @@ class KnowledgeController(Controller):
             retrieval=result.retrieval,
             ambiguous=ambiguous,
             hits=result.hits,
+        )
+
+    @Post("/find")
+    @guard.rate_limit(
+        requests=settings.RATE_LIMIT_SEARCH_REQUESTS,
+        window=settings.RATE_LIMIT_SEARCH_WINDOW,
+    )
+    @Shield.need(
+        name="knowledge.documents.read",
+        action="read",
+        type="endpoint",
+        description="Busca y sintetiza los tres primeros resultados de Knowledge.",
+    )
+    async def find(
+        self,
+        request: Request,
+        payload: KnowledgeFindRequest,
+        db: AsyncSession = Depends(get_async_db),
+    ):
+        _ensure_find_command(payload.content)
+        await current_user_id(request, self.UsersService, db)
+        resolution = await self.KnowledgeCommandService.resolve(
+            payload.content,
+            locale=active_locale(request),
+            db=db,
+        )
+        if resolution.command is None:
+            return KnowledgeFindResponse(
+                retrieval="lexical",
+                clarification=resolution.message,
+            )
+        if resolution.command.mode != "find":
+            raise HTTPException(
+                status_code=422,
+                detail="POST /knowledge/find only accepts the $[find] command.",
+            )
+        result, error = await self.KnowledgeFindService.find(
+            resolution.command.query,
+            area=payload.area or resolution.command.area,
+            language=active_locale(request),
+            db=db,
+        )
+        if error:
+            return api_error(error, correlation_id(request))
+        return KnowledgeFindResponse(
+            retrieval="semantic" if result else "lexical",
+            summary=result.synthesis.text if result else None,
+            citations=list(result.synthesis.citations) if result else [],
         )
 
     @Get("/documents/{document_id}")

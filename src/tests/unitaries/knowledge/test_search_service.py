@@ -5,8 +5,7 @@ import pytest
 from src.modules.documents.git.schemas import CommitContext
 from src.modules.documents.git.services import GitService
 from src.modules.documents.git.locator import RepositoryLocator
-from src.modules.knowledge.search.services import KnowledgeSearchService
-from src.modules.ai.providers.contracts import SynthesisResult
+from src.modules.knowledge.search.services import KnowledgeSearchService, select_single_hit
 
 
 def _git(root: Path) -> GitService:
@@ -24,8 +23,6 @@ def _git(root: Path) -> GitService:
 class TestKnowledgeSearchService:
     def test_single_result_requires_a_clear_relevance_winner(self):
         from src.modules.documents.search.schemas import SearchHit
-        from src.modules.knowledge.search.services import select_single_hit
-
         strong = SearchHit("a", "a.md", "c1", "a", 0.9)
         weak = SearchHit("b", "b.md", "c2", "b", 0.4)
         close = SearchHit("c", "c.md", "c3", "c", 0.86)
@@ -128,39 +125,6 @@ class TestKnowledgeSearchService:
 
         assert error is None
         assert hits == []
-
-    @pytest.mark.asyncio
-    async def test_find_synthesizes_only_retrieved_sources(self, tmp_path):
-        _git(tmp_path / "repos" / "knowledge")
-        synthesis = _SynthesisSpy()
-        service = KnowledgeSearchService(
-            locator=RepositoryLocator(root=tmp_path / "repos", knowledge_ref="knowledge"),
-            synthesis_provider=synthesis,
-        )
-
-        result, error = await service.find("train expense")
-
-        assert error is None
-        assert result is not None
-        assert result.synthesis.text == f"<result>{synthesis.received.context[0].reference}</result> Covered."
-        assert synthesis.received.context[0].path == "policies/travel.md"
-        assert synthesis.received.context[0].reference
-
-
-class _SynthesisSpy:
-    received = None
-
-    async def generate(self, input):
-        self.received = input
-        return SynthesisResult(
-            text=f"<result>{input.context[0].reference}</result> Covered.",
-            citations=(input.context[0].reference,),
-            model="test",
-            language="en",
-        )
-
-
-
 
 # --- Recuperación semántica -------------------------------------------------
 

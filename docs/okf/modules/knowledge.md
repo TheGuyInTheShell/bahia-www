@@ -5,7 +5,7 @@ description: Perfil global del Actor, áreas de conocimiento, corpus global, pro
 resource: src/modules/knowledge/
 tags: [module, knowledge, promotion, provenance]
 status: stable
-generated: { by: opencode/deepseek-v4.1-flash, at: 2026-10-28T00:00:00Z }
+generated: { by: opencode/gpt-6-luna, at: 2026-10-30T00:00:00Z }
 sources:
   - id: knowledge-module
     resource: src/modules/knowledge/
@@ -29,7 +29,8 @@ de migraciones unificadas con Workspaces e identidad.
 | `document` | `KnowledgeDocumentRef` | Referencia a un documento Markdown del corpus global. |
 | `relation` | `KnowledgeRelation` | Procedencia y derivación entre documentos. Referencia el historial de Git, no lo sustituye. |
 | `embedding` | `KnowledgeEmbedding` | Vector de un fragmento indexado del corpus global. |
-| `search` | — | Búsqueda léxica o semántica con procedencia; mezcla documentos y artefactos de commit memo/diff. |
+| `search` | — | Búsqueda léxica o semántica con procedencia; mezcla documentos y artefactos de commit memo/diff y devuelve rutas. |
+| `find` | — | Búsqueda semántica o léxica de una sola pasada y síntesis de sus tres primeros resultados. |
 | `command` | `KnowledgeCommand` | Valida la burbuja que abre con `$[search]`, `$[search:one]` o `$[find]` y la refina si no es parseable. |
 | `promotion` | — | Propuesta y confirmación de promociones desde un workspace. |
 
@@ -50,13 +51,17 @@ la empresa. Los jobs viven en `jobs/{área}/{título-del-job}/index.md`.
 ## Comandos explícitos
 
 El cliente envía la respuesta completa que abre con `$[search]`, `$[search:one]`
-o `$[find]`; no extrae la consulta. El backend valida sin modelo que el marcador
-abra la primera línea y que el texto venga en un bloque `<query>…</query>` con
-área opcional. Si la burbuja no es parseable, el modelo clasificador guardado en
-Options la reescribe en ese formato y cada intento se revalida con las mismas
-reglas deterministas, hasta `LLM_MAX_ATTEMPTS` llamadas en total. Un comando que
-no se valida nunca ejecuta una búsqueda: la respuesta trae `clarification` y
-cero resultados. La recuperación posterior sigue siendo de una sola pasada.
+o `$[find]`; no extrae la consulta y despacha cada comando a su endpoint. El
+backend valida sin modelo que el marcador abra la primera línea y que el texto
+venga en un bloque `<query>…</query>` con área opcional. Si la burbuja no es
+parseable, el modelo clasificador guardado en Options la reescribe en ese formato
+y cada intento se revalida con las mismas reglas deterministas, hasta
+`LLM_MAX_ATTEMPTS` llamadas en total. Un comando que no se valida nunca ejecuta
+una búsqueda: la respuesta trae `clarification` y cero resultados. `/search`
+solo admite `$[search]` y `$[search:one]` y devuelve las rutas correspondientes.
+`/find` solo admite `$[find]`, limita la síntesis a los tres primeros resultados
+y devuelve resumen y citas, sin la lista de hits. La recuperación posterior
+sigue siendo de una sola pasada.
 
 ## Promoción
 
@@ -86,6 +91,10 @@ Dos reglas de configuración, ambas desactivadas por defecto:
 
 `/api/v1/knowledge` expone el catálogo de áreas, sus índices y las
 referencias del corpus global con su procedencia. `POST
+/api/v1/knowledge/search` acepta los modos `search` y `search:one` y devuelve
+rutas; `POST /api/v1/knowledge/find` recibe el comando completo, normaliza el
+contenido posterior a `$[find]` si hace falta y devuelve únicamente una síntesis
+y sus citas de hasta tres fuentes. `POST
 /api/v1/knowledge/commit` es un único flujo con estados: normaliza el documento
 con el modelo de lenguaje configurado —sin alterar su significado— y clasifica
 el destino con el modelo clasificador guardado en Options: primero el tipo OKF
