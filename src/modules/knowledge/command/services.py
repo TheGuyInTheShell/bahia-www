@@ -9,6 +9,7 @@ sola pasada: aquí solo se normaliza el comando.
 """
 
 from dataclasses import dataclass
+from time import perf_counter
 
 from core.config.settings import settings
 from core.lib.register.service import Service
@@ -20,6 +21,7 @@ from ...ai.errors import (
     ProviderUnavailableError,
     RateLimitedError,
 )
+from ...ai.providers.contracts import CommandRefinementProvider
 from .parser import KnowledgeCommand, command_mode, command_problem, parse_command
 
 #: Errores del proveedor que detienen el bucle sin inventar un comando.
@@ -44,7 +46,7 @@ class CommandResolution:
 class KnowledgeCommandService(Service):
     """Valida el comando y, si hace falta, lo refina con el modelo configurado."""
 
-    def __init__(self, refiner=None) -> None:
+    def __init__(self, refiner: CommandRefinementProvider | None = None) -> None:
         super().__init__()
         self._refiner = refiner
 
@@ -63,12 +65,24 @@ class KnowledgeCommandService(Service):
     ) -> CommandResolution:
         command = parse_command(content)
         if command is not None:
+            logger.debug(
+                "[knowledge-command] command accepted mode={} normalized=false attempts=0",
+                command.mode,
+            )
             return CommandResolution(command=command)
 
         mode = command_mode(content)
         if mode is None:
+            logger.debug(
+                "[knowledge-command] command rejected reason=unsupported_marker"
+            )
             return CommandResolution(message=self._unsupported(locale))
 
+        logger.debug(
+            "[knowledge-command] normalization started mode={} max_attempts={}",
+            mode,
+            self.max_attempts,
+        )
         problem = command_problem(content)
         refiner = self._refiner
         if refiner is None:
@@ -76,12 +90,25 @@ class KnowledgeCommandService(Service):
 
             try:
                 refiner = await configured_command_refiner(db=db, cache=cache)
-            except ProviderUnavailableError:
+            except ProviderUnavailableError as error:
+                logger.warning(
+                    "[knowledge-command] provider setup failed mode={} error_type={}",
+                    mode,
+                    type(error).__name__,
+                )
                 return CommandResolution(message=self._unavailable(locale))
 
         attempts = 0
         while attempts < self.max_attempts:
             attempts += 1
+            started = perf_counter()
+            logger.debug(
+                "[knowledge-command] provider_call_started mode={} attempt={}/{} provider={}",
+                mode,
+                attempts,
+                self.max_attempts,
+                type(refiner).__name__,
+            )
             try:
                 rewritten = await refiner.refine(
                     content,
@@ -90,27 +117,69 @@ class KnowledgeCommandService(Service):
                     operation_id=operation_id,
                 )
             except PROVIDER_ERRORS as error:
-                logger.warning(f"[knowledge-command] refiner unavailable: {type(error).__name__}")
+                logger.warning(
+                    "[knowledge-command] provider_call_failed mode={} attempt={}/{} "
+                    "provider={} error_type={} elapsed_ms={:.1f}",
+                    mode,
+                    attempts,
+                    self.max_attempts,
+                    type(refiner).__name__,
+                    type(error).__name__,
+                    (perf_counter() - started) * 1000,
+                )
                 return CommandResolution(
                     attempts=attempts,
                     message=self._unavailable(locale),
                 )
+            elapsed_ms = (perf_counter() - started) * 1000
+            logger.debug(
+                "[knowledge-command] provider_call_completed mode={} attempt={}/{} "
+                "provider={} elapsed_ms={:.1f}",
+                mode,
+                attempts,
+                self.max_attempts,
+                type(refiner).__name__,
+                elapsed_ms,
+            )
 
             candidate = parse_command(rewritten)
             if candidate is not None and candidate.mode == mode:
+                logger.debug(
+                    "[knowledge-command] normalization completed mode={} attempts={} "
+                    "result=valid",
+                    mode,
+                    attempts,
+                )
                 return CommandResolution(
                     command=candidate,
                     refined=True,
                     attempts=attempts,
                 )
             if candidate is not None and candidate.mode != mode:
+                logger.debug(
+                    "[knowledge-command] provider_output_rejected mode={} attempt={} "
+                    "reason=mode_changed",
+                    mode,
+                    attempts,
+                )
                 problem = (
                     "Keep the original command on the first line; never change "
                     "the explicit command or its mode."
                 )
             else:
+                logger.debug(
+                    "[knowledge-command] provider_output_rejected mode={} attempt={} "
+                    "reason=invalid_command_shape",
+                    mode,
+                    attempts,
+                )
                 problem = command_problem(rewritten)
 
+        logger.warning(
+            "[knowledge-command] normalization exhausted mode={} attempts={} result=clarification",
+            mode,
+            attempts,
+        )
         return CommandResolution(
             attempts=attempts,
             message=self._exhausted(locale),

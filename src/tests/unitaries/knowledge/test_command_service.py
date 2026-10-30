@@ -1,6 +1,8 @@
 """Refinamiento acotado del comando explícito antes de buscar."""
 
 import pytest
+from io import StringIO
+from loguru import logger
 
 from src.modules.ai.errors import ProviderUnavailableError
 from src.modules.knowledge.command.services import KnowledgeCommandService
@@ -88,6 +90,26 @@ async def test_an_unavailable_refiner_asks_to_configure_it_explicitly():
     assert resolution.command is None
     assert "modelo" in resolution.message.lower()
     assert resolution.attempts == 1
+
+
+@pytest.mark.asyncio
+async def test_refiner_failure_log_includes_stage_attempt_and_duration_without_input():
+    private_query = "private-query-that-must-not-be-logged"
+    refiner = FakeRefiner([ProviderUnavailableError("sensitive provider detail")])
+    service = KnowledgeCommandService(refiner=refiner)
+    sink = StringIO()
+    sink_id = logger.add(sink, level="DEBUG", format="{message}")
+    try:
+        await service.resolve(f"$[find] {private_query}")
+    finally:
+        logger.remove(sink_id)
+
+    output = sink.getvalue()
+    assert "provider_call_failed" in output
+    assert "attempt=1" in output
+    assert "elapsed_ms=" in output
+    assert private_query not in output
+    assert "sensitive provider detail" not in output
 
 
 @pytest.mark.asyncio

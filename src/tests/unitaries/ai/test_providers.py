@@ -6,12 +6,19 @@ fallback automático.
 """
 
 import math
+from io import StringIO
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from loguru import logger
 
 from src.modules.ai.classifier.services import JevClassifierProvider
-from src.modules.ai.classifier.openrouter import OpenRouterClassifierProvider
+from src.modules.ai.classifier.openrouter import (
+    OpenRouterClassifierProvider,
+    configured_command_provider,
+)
+from src.modules.ai.configuration import AIConfigurationService
 from src.modules.ai.embedding.services import (
     LocalEmbeddingProvider,
     OpenRouterEmbeddingProvider,
@@ -278,6 +285,49 @@ class TestOpenRouterClassifierProvider:
         call = client.chat.completions.create.call_args.kwargs
         assert call["response_format"] == {"type": "json_object"}
         assert "sistemas" in call["messages"][1]["content"]
+
+    @pytest.mark.asyncio
+    async def test_refines_a_command_through_the_classifier_provider(self):
+        client = AsyncMock()
+        client.chat.completions.create.return_value.choices = [
+            AsyncMock(message=AsyncMock(content='{"command":"$[find]\\n<query>prueba</query>"}'))
+        ]
+        provider = OpenRouterClassifierProvider(
+            api_key="test-key", model="test/classifier", client=client
+        )
+
+        command = await provider.refine(
+            "$[find] prueba", "query block missing", locale="es", operation_id="op-test"
+        )
+
+        assert command == "$[find]\n<query>prueba</query>"
+        call = client.chat.completions.create.call_args.kwargs
+        assert call["model"] == "test/classifier"
+        assert call["response_format"]["json_schema"]["name"] == "knowledge_command"
+
+    @pytest.mark.asyncio
+    async def test_command_provider_logs_missing_classifier_model_without_secrets(
+        self, monkeypatch
+    ):
+        from loguru import logger
+
+        async def settings_without_classifier(self, db=None, cache=None):
+            return SimpleNamespace(classifier_model=None, base_url="https://openrouter.ai/api/v1"), None
+
+        monkeypatch.setattr(
+            AIConfigurationService, "get_openrouter_settings", settings_without_classifier
+        )
+        monkeypatch.setattr("core.config.settings.settings.OPENROUTER_API_KEY", "test-key")
+        sink = StringIO()
+        sink_id = logger.add(sink, level="DEBUG", format="{message}")
+        try:
+            with pytest.raises(ProviderUnavailableError):
+                await configured_command_provider()
+        finally:
+            logger.remove(sink_id)
+
+        assert "reason=classifier_model_not_selected" in sink.getvalue()
+        assert "test-key" not in sink.getvalue()
 
     @pytest.mark.asyncio
     async def test_rejects_a_choice_outside_the_supplied_catalog(self):

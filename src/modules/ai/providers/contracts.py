@@ -119,6 +119,19 @@ class ClassifierProvider(Protocol):
     async def classify(self, input: ClassifierInput) -> ClassifierResult: ...
 
 
+class CommandRefinementProvider(Protocol):
+    """Normaliza un comando explícito sin decidir su intención ni permisos."""
+
+    async def refine(
+        self,
+        content: str,
+        problem: str,
+        *,
+        locale: str = "",
+        operation_id: str = "",
+    ) -> str: ...
+
+
 @dataclass(frozen=True)
 class ChoiceClassificationInput:
     """Elección entre opciones que el backend ya construyó.
