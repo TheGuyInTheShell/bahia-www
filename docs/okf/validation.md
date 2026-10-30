@@ -167,9 +167,9 @@ HTTPS y `COOKIE_SECURE=false`, esa cookie puede transmitirse en claro.
 5. **Fijar `COOKIE_SECURE=true`** si el despliegue usa HTTPS.
 6. **Aplicar la migración unificada** contra la base de destino y transferir
    las filas locales de Workspaces y Knowledge desde sus archivos de respaldo.
-7. **Configurar las credenciales de JEV y Gemini**: sin ellas, la
-   clasificación y la síntesis informan de que el proveedor no está
-   disponible, y el resto del flujo sigue funcionando.
+7. **Configurar las credenciales de JEV y el modelo de lenguaje de Options**:
+   sin ellas, la clasificación y la síntesis (`$[find]`) informan de que el
+   proveedor no está disponible, y el resto del flujo sigue funcionando.
 
 ## Nota sobre el validador OKF
 

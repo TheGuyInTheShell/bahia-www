@@ -26,7 +26,7 @@ el código, no en el prompt.
 | `providers` | Contratos `ClassifierProvider`, `SynthesisProvider` y `EmbeddingProvider`, y la política de reintentos. |
 | `commands` | Resolución de la intención: comandos explícitos, clasificación y aclaración. |
 | `classifier` | Clasificación de intención con JEV SDK o adapter JSON de OpenRouter. |
-| `synthesis` | Síntesis de respuestas con Gemini. |
+| `synthesis` | Síntesis de respuestas con el modelo de lenguaje configurado en Options (OpenRouter); Gemini queda como adapter alternativo. |
 | `embedding` | Proveedores locales y OpenRouter para embeddings. |
 | `normalizer` | Normaliza el documento de un commit con el modelo configurado, aplica el mapeo de su respuesta JSON y lo repara con los errores OKF estructurados, sin alterar su significado. |
 | `configuration.py` | Configuración OpenRouter no secreta, tipada y persistida mediante Options; incluye el modelo del clasificador, el modelo de lenguaje para commits y los embeddings. |
@@ -129,5 +129,6 @@ necesario para la auditoría: nunca el razonamiento del modelo.
 | Paquete | Uso |
 |---|---|
 | `langgraph` | Runtime del grafo de operaciones. |
-| `google-genai` | Síntesis con Gemini. |
+| `google-genai` | Adapter alternativo de síntesis con Gemini. |
+| `httpx` | Catálogo, normalizador, comandos y síntesis con OpenRouter. |
 | `typesafe-sdk` | Clasificación con JEV. |

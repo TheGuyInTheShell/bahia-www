@@ -116,7 +116,8 @@ class Settings(BaseSettings):
     # Clasificación y embeddings vía OpenRouter.
     OPENROUTER_API_KEY: str = ""
 
-    # Síntesis de respuestas (Gemini).
+    # Síntesis de respuestas. El modelo por defecto es el de chat configurado
+    # en Options (OpenRouter); Gemini queda como adapter alternativo.
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-2.5-flash"
     SYNTHESIS_MAX_TOKENS: int = 2048
