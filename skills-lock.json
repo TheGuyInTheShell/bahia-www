@@ -50,6 +50,12 @@
       "skillPath": "project-management/discovery/pre-mortem/SKILL.md",
       "computedHash": "4fc5b9c88804702dad21a6f41d741ece710b7b5c76cd85501fef25bd0a001875"
     },
+    "security-audit": {
+      "source": "cloudflare/security-audit-skill",
+      "sourceType": "github",
+      "skillPath": "skills/security-audit/SKILL.md",
+      "computedHash": "e6b2e317de75da97e9de18d842982994803f3a67a4a6d8154a82323dc3de8528"
+    },
     "systematic-debugging": {
       "source": "obra/superpowers",
       "sourceType": "github",
