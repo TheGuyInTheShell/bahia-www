@@ -40,8 +40,8 @@
     "semantic_hash": ""
   },
   "core/config/settings.py": {
-    "mtime": 1793300271.1051223,
-    "ast_hash": "0abdfe27ae20bb7518f92754cdd667c5",
+    "mtime": 1793886836.6262205,
+    "ast_hash": "fc414c4e2120ffd08dfa6698922f4ae8",
     "semantic_hash": ""
   },
   "core/database/__init__.py": {
@@ -460,8 +460,8 @@
     "semantic_hash": ""
   },
   "core/security/shield/socket.py": {
-    "mtime": 1790882734.456585,
-    "ast_hash": "d0c330d8cd1c52ee332a93acc93188c5",
+    "mtime": 1793800920.8577955,
+    "ast_hash": "978e65516956b5b5a55a856eacc6ac2b",
     "semantic_hash": ""
   },
   "core/security/shield/types.py": {
@@ -530,8 +530,8 @@
     "semantic_hash": ""
   },
   "core/tests/test_unified_migrations.py": {
-    "mtime": 1793063388.5212593,
-    "ast_hash": "4797ee40a58613d27e5ae545e7c73e69",
+    "mtime": 1793738422.167622,
+    "ast_hash": "12516136996c2446b4c66ee61e8d7256",
     "semantic_hash": ""
   },
   "core/types/ui/templates.py": {
@@ -565,8 +565,8 @@
     "semantic_hash": ""
   },
   "main.py": {
-    "mtime": 1793212711.1371589,
-    "ast_hash": "5d568bac28ac832d9d5244f5467efe9d",
+    "mtime": 1793886858.1729636,
+    "ast_hash": "bb464fcc42017edb8efedf14f1c8ed68",
     "semantic_hash": ""
   },
   "nodemon.json": {
@@ -750,8 +750,8 @@
     "semantic_hash": ""
   },
   "skills-lock.json": {
-    "mtime": 1790688933.7762463,
-    "ast_hash": "0f6356f8fca794d9bff985e0282ba687",
+    "mtime": 1793817182.7970083,
+    "ast_hash": "38c3ed5f9001ac2f5476be0b12c8d844",
     "semantic_hash": ""
   },
   "src/addons/__init__.py": {
@@ -1345,13 +1345,13 @@
     "semantic_hash": ""
   },
   "src/api/utils/errors.py": {
-    "mtime": 1793281996.3411593,
-    "ast_hash": "468f977b4a4395d96429222ad7ee5dbd",
+    "mtime": 1793738422.167622,
+    "ast_hash": "171c9943974140d74ce97937ca4c9fd1",
     "semantic_hash": ""
   },
   "src/api/workspaces/controller.py": {
-    "mtime": 1793118335.1375363,
-    "ast_hash": "aad92d99822ed3d6d497917fc6217e0c",
+    "mtime": 1793738422.169565,
+    "ast_hash": "cf9e2e0d51c272e142e03d7ea021060d",
     "semantic_hash": ""
   },
   "src/api/workspaces/types.py": {
@@ -2005,8 +2005,8 @@
     "semantic_hash": ""
   },
   "src/modules/auth/shields.py": {
-    "mtime": 1789686945.0013778,
-    "ast_hash": "205c4319f89127453af8a9a05eed40e2",
+    "mtime": 1793798204.5045402,
+    "ast_hash": "25dcdc976f8510979b4e34df162a8532",
     "semantic_hash": ""
   },
   "src/modules/auth/types.py": {
@@ -2490,23 +2490,23 @@
     "semantic_hash": ""
   },
   "src/modules/workspaces/actor/models.py": {
-    "mtime": 1793063391.4983363,
-    "ast_hash": "44d5ec6cd1b196d8f59b1149f93a2435",
+    "mtime": 1793738422.1713583,
+    "ast_hash": "4e69e58016a8015a118f2869d2ae5aa6",
     "semantic_hash": ""
   },
   "src/modules/workspaces/actor/repository.py": {
-    "mtime": 1793063391.5039225,
-    "ast_hash": "79a7cefefc0f71d9deeb400f3b3d85fe",
+    "mtime": 1793738422.1713583,
+    "ast_hash": "983951cf2522d1739c03f246eae186af",
     "semantic_hash": ""
   },
   "src/modules/workspaces/actor/schemas.py": {
-    "mtime": 1793063391.510084,
-    "ast_hash": "c18ebdf62cf951fda9b11c97f10ffb40",
+    "mtime": 1793738422.1723673,
+    "ast_hash": "5ad44c92e3fe0d2dd8bfe04ec8c48480",
     "semantic_hash": ""
   },
   "src/modules/workspaces/actor/services.py": {
-    "mtime": 1793063391.5169477,
-    "ast_hash": "aa9bdcf8ea44622bdbedb63ed38ff458",
+    "mtime": 1793738422.1723673,
+    "ast_hash": "02b2479c581627aa02d60c12d37288a9",
     "semantic_hash": ""
   },
   "src/modules/workspaces/audit/__init__.py": {
@@ -2670,8 +2670,8 @@
     "semantic_hash": ""
   },
   "src/modules/workspaces/events.py": {
-    "mtime": 1792602789.7293994,
-    "ast_hash": "883ca405c7b851f8e8b6c5416cb1b0cd",
+    "mtime": 1793738422.174055,
+    "ast_hash": "3e990829df69cb09d1f158cbd66e03e8",
     "semantic_hash": ""
   },
   "src/modules/workspaces/exceptions.py": {
@@ -2800,18 +2800,18 @@
     "semantic_hash": ""
   },
   "src/modules/workspaces/message/repository.py": {
-    "mtime": 1793063391.624377,
-    "ast_hash": "ac200406e296f5981dab60e67a94d6f0",
+    "mtime": 1793886352.547999,
+    "ast_hash": "271ec8707d4d81598856fac3bb29f450",
     "semantic_hash": ""
   },
   "src/modules/workspaces/message/schemas.py": {
-    "mtime": 1792602789.7636824,
-    "ast_hash": "30898268097fa00d910401a59502cda5",
+    "mtime": 1793886337.4692874,
+    "ast_hash": "f6de29f88c4ff0ba71aa0e7bb5734f82",
     "semantic_hash": ""
   },
   "src/modules/workspaces/message/services.py": {
-    "mtime": 1793063391.6333153,
-    "ast_hash": "2d9d8e46686ddbb638b1c0e87cdd12d7",
+    "mtime": 1793886401.5784633,
+    "ast_hash": "f8669ff2732e8e41ebee714c723b4374",
     "semantic_hash": ""
   },
   "src/modules/workspaces/operation/__init__.py": {
@@ -2875,8 +2875,8 @@
     "semantic_hash": ""
   },
   "src/modules/workspaces/session/exceptions.py": {
-    "mtime": 1792602789.7928333,
-    "ast_hash": "5ebcd16c12d18782681a3e48e72d4555",
+    "mtime": 1793738422.178555,
+    "ast_hash": "a292bcbfb6c3b6b140aa47945b455321",
     "semantic_hash": ""
   },
   "src/modules/workspaces/session/models.py": {
@@ -2885,18 +2885,18 @@
     "semantic_hash": ""
   },
   "src/modules/workspaces/session/repository.py": {
-    "mtime": 1793063391.6524165,
-    "ast_hash": "d0971c6740b943ac1ed87e034d3cd1aa",
+    "mtime": 1793891995.1480055,
+    "ast_hash": "7c7f40822b45fd13aec1c4c8efdd221e",
     "semantic_hash": ""
   },
   "src/modules/workspaces/session/schemas.py": {
-    "mtime": 1792602789.7983992,
-    "ast_hash": "de1b9986ed9e4e2428f9b00b3b4bee6c",
+    "mtime": 1793885335.7456574,
+    "ast_hash": "1bcbb0263dcb08e4d928fcd0a9549736",
     "semantic_hash": ""
   },
   "src/modules/workspaces/session/services.py": {
-    "mtime": 1793063391.6568744,
-    "ast_hash": "9dd1fc9bc9b3ec8ff031196caf12b628",
+    "mtime": 1793892004.31742,
+    "ast_hash": "8de1a13cc0bf6ca242b51769ed0c4d7b",
     "semantic_hash": ""
   },
   "src/modules/workspaces/workspace/__init__.py": {
@@ -2940,8 +2940,8 @@
     "semantic_hash": ""
   },
   "src/sockets/workspaces/socket.py": {
-    "mtime": 1793063391.6663482,
-    "ast_hash": "ac4f8732a5e4af5676a5d2bd429945eb",
+    "mtime": 1793738422.1865509,
+    "ast_hash": "0eb0d32716d00eee442195f5019506d7",
     "semantic_hash": ""
   },
   "src/tests/__init__.py": {
@@ -3010,8 +3010,8 @@
     "semantic_hash": ""
   },
   "src/tests/integration/workspaces/test_workspaces_api.py": {
-    "mtime": 1793065467.901474,
-    "ast_hash": "cd99f4123e8bf89bd42962abfc3cd6d0",
+    "mtime": 1793738422.1874688,
+    "ast_hash": "da5673248b2cf2e2aad9b89b5566dca5",
     "semantic_hash": ""
   },
   "src/tests/unitaries/__init__.py": {
@@ -3115,8 +3115,8 @@
     "semantic_hash": ""
   },
   "src/tests/unitaries/security/test_shield_socket.py": {
-    "mtime": 1790903596.190446,
-    "ast_hash": "11c15fed403ef447075a82674d96f680",
+    "mtime": 1793800962.551944,
+    "ast_hash": "f4893960af41a7f6cec0dbf46eb0ccb1",
     "semantic_hash": ""
   },
   "src/tests/unitaries/test_architecture_guard.py": {
@@ -3195,8 +3195,8 @@
     "semantic_hash": ""
   },
   "src/tests/unitaries/workspaces/test_actor_onboarding.py": {
-    "mtime": 1793063391.755988,
-    "ast_hash": "801a2fccc658ca7b6288060ed2dab670",
+    "mtime": 1793738422.1917098,
+    "ast_hash": "104942318f5bb77a25b954225348952f",
     "semantic_hash": ""
   },
   "src/tests/unitaries/workspaces/test_audit_redaction.py": {
@@ -3225,8 +3225,8 @@
     "semantic_hash": ""
   },
   "src/tests/unitaries/workspaces/test_messaging.py": {
-    "mtime": 1792602789.876383,
-    "ast_hash": "a7b3825586579c41fc06d0d33a71d60b",
+    "mtime": 1793886304.4753606,
+    "ast_hash": "742d2ffae8c9492a2619903c946f3972",
     "semantic_hash": ""
   },
   "src/tests/unitaries/workspaces/test_reconciliation.py": {
@@ -3235,8 +3235,8 @@
     "semantic_hash": ""
   },
   "src/tests/unitaries/workspaces/test_socket_events.py": {
-    "mtime": 1793063391.7822533,
-    "ast_hash": "17ce6a13afb99f4fa14784bef4300167",
+    "mtime": 1793738422.1981838,
+    "ast_hash": "221c995a64476867aab889ecea55a10e",
     "semantic_hash": ""
   },
   "start.sh": {
@@ -4502,6 +4502,126 @@
   "src/tests/e2e/options.spec.ts": {
     "mtime": 1793373031.1762893,
     "ast_hash": "394dde358719d2f1d080062ad840d8a7",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/report-schema.json": {
+    "mtime": 1793817181.2418063,
+    "ast_hash": "e705ada366ad4025f55f943c95d9f590",
+    "semantic_hash": ""
+  },
+  "core/migrations/versions/5f2a9c8e1b47_actor_profiles_multi_actor.py": {
+    "mtime": 1793738422.1645577,
+    "ast_hash": "fe4e222b68727451cc0c35dfef79e2c8",
+    "semantic_hash": ""
+  },
+  "core/tests/test_socket_cors_origins.py": {
+    "mtime": 1793886888.9753964,
+    "ast_hash": "21760eede0b5f8edd095625ea2f8e09f",
+    "semantic_hash": ""
+  },
+  "src/tests/integration/workspaces/test_actor_api.py": {
+    "mtime": 1793738422.1874688,
+    "ast_hash": "4d55847ae9eb8ef63144057d43ecee31",
+    "semantic_hash": ""
+  },
+  "src/tests/integration/workspaces/test_sessions_api.py": {
+    "mtime": 1793885292.7482984,
+    "ast_hash": "de3e116ad7907fa03a49f643aa47b221",
+    "semantic_hash": ""
+  },
+  "src/tests/integration/workspaces/test_two_chats_flow.py": {
+    "mtime": 1793892086.70794,
+    "ast_hash": "ee4d467229ded2b718856b85402f3476",
+    "semantic_hash": ""
+  },
+  "src/tests/unitaries/workspaces/test_actor_repository.py": {
+    "mtime": 1793738422.1929612,
+    "ast_hash": "440d9a8f0e57b9ce86810c8d7f962857",
+    "semantic_hash": ""
+  },
+  "src/tests/unitaries/workspaces/test_session_repository.py": {
+    "mtime": 1793891971.597948,
+    "ast_hash": "0ea1b675038da65857a8a368f2dcdedb",
+    "semantic_hash": ""
+  },
+  "src/tests/unitaries/workspaces/test_sessions.py": {
+    "mtime": 1793891952.4285016,
+    "ast_hash": "657d1393a462e0aedcfe0b7d62b9c5d6",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/AI-AND-LLM.md": {
+    "mtime": 1793817181.219015,
+    "ast_hash": "c5abfaece0f58d5d5058fa07b29791ad",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/ATTACK-CLASSES.md": {
+    "mtime": 1793817181.219015,
+    "ast_hash": "b33b760ff50ffdc0eda5d928f80fb107",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/CLIENT-SIDE.md": {
+    "mtime": 1793817181.2263236,
+    "ast_hash": "f535193f9c655e348e5b904f7f67d34e",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/CLOUD-AND-DEPLOYMENT.md": {
+    "mtime": 1793817181.2263236,
+    "ast_hash": "3396934a06bfa86a84596e661f875300",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/DATA-ISOLATION-AND-LIFECYCLE.md": {
+    "mtime": 1793817181.2280843,
+    "ast_hash": "33d0561cb12415d388a6449d90d2ff3f",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/DESKTOP-MOBILE-AND-LOCAL-IPC.md": {
+    "mtime": 1793817181.2298965,
+    "ast_hash": "f0d96ab77876c447d64ba1cef6f3da5e",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/HUNTING.md": {
+    "mtime": 1793817181.2310743,
+    "ast_hash": "5cb64bcc2971ceb4a7f955ffd741d25f",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/MEMORY-SAFETY-AND-BINARY.md": {
+    "mtime": 1793817181.2325482,
+    "ast_hash": "8d3d5783e9710a299c2c1cbef8ca7463",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/PROTOCOLS-RPC-AND-MESSAGING.md": {
+    "mtime": 1793817181.2342587,
+    "ast_hash": "5137eb203d4b236a081210bb77b21131",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/RECONNAISSANCE.md": {
+    "mtime": 1793817181.23535,
+    "ast_hash": "95ea170b99be883a9f704bfee29b9443",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/RESOURCE-EXHAUSTION-AND-AVAILABILITY.md": {
+    "mtime": 1793817181.23535,
+    "ast_hash": "92a3e104467a5fc71a6ba34bf97828ef",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/SKILL.md": {
+    "mtime": 1793817181.2366061,
+    "ast_hash": "cec212c92a709bfffce1cbb1daca0df1",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/SUPPLY-CHAIN-AND-RELEASE.md": {
+    "mtime": 1793817181.2396705,
+    "ast_hash": "ea6e73711ef3d3acc1201633a172d4b0",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/VALIDATION-AND-REPORTING.md": {
+    "mtime": 1793817181.240677,
+    "ast_hash": "df9bbf7f5058f0f7eaba098b4ce830a2",
+    "semantic_hash": ""
+  },
+  ".agents/skills/security-audit/WEB-PROTOCOL-AND-AUTH.md": {
+    "mtime": 1793817181.240677,
+    "ast_hash": "53943d99f2a3484ce8f37de2be783f8b",
     "semantic_hash": ""
   }
 }
