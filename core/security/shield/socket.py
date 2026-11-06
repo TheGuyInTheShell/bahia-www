@@ -98,7 +98,9 @@ def access_token_from_environ(environ: Optional[dict]) -> Optional[str]:
     except Exception:  # noqa: BLE001 — cookie malformado → sin token
         return None
     morsel = jar.get("access_token")
-    return morsel.value if morsel else None
+    if not morsel or not morsel.value.strip():
+        return None
+    return morsel.value
 
 
 # ---------------------------------------------------------------------------
@@ -204,3 +206,27 @@ def _context(spec: SocketSpec) -> str:
 def register_spec_context(spec: SocketSpec, context: str) -> None:
     """Inyección tardía del contexto (llamado desde Shield.register)."""
     spec.context_holder[0] = context
+
+def access_token_from_socket(ctx: SocketContext) -> Optional[str]:
+    """Extract a handshake JWT, rejecting malformed supplied auth payloads.
+
+    An absent or empty auth object preserves cookie-based clients. A
+    non-empty auth object is authoritative: malformed credentials do not
+    fall back to a cookie.
+    """
+    auth = ctx.auth
+    if auth is None or auth == {}:
+        return access_token_from_environ(ctx.environ)
+    if not isinstance(auth, dict):
+        return None
+
+    token = auth.get("token") or auth.get("access_token")
+    if isinstance(token, str) and token.strip():
+        return token.strip()
+
+    authorization = auth.get("Authorization") or auth.get("authorization")
+    if isinstance(authorization, str):
+        scheme, separator, value = authorization.strip().partition(" ")
+        if separator and scheme.lower() == "bearer" and value.strip():
+            return value.strip()
+    return None

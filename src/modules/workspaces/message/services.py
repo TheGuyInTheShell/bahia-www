@@ -1,12 +1,15 @@
-"""Service: mensajería dirigida.
+"""Service: mensajería privada entre sesiones.
 
 Todos los miembros autorizados, incluido el reader, pueden dirigir mensajes a
-otros Actors. Participar en una conversación no concede edición de
-documentos ni promoción a Knowledge.
+otra sesión del Workspace. Participar en una conversación no concede edición
+de documentos ni promoción a Knowledge.
 
 El mensaje se persiste antes de emitir el evento de socket, y el historial
-se recupera por cursor aunque la sesión estuviera desconectada.
+se recupera por cursor aunque la sesión estuviera desconectada. El cuerpo de
+una conversación solo se entrega a sus dos sesiones participantes.
 """
+
+import uuid
 
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,27 +23,33 @@ from core.lib.decorators.services import Services
 from core.lib.register.service import Service
 
 from ...ai.providers.contracts import resolve_language
-from ..actor.repository import ActorRepository
 from ..authorization.services import AuthorizationService
 from ..command.services import CommandLogService
 from ..cursor import decode_cursor, encode_cursor
 from ..events import EVENT_MESSAGE_CREATED, publish_workspace_event
 from ..exceptions import CapabilityDeniedError
+from ..membership.constants import MEMBERSHIP_ACTIVE
+from ..membership.repository import MembershipRepository
 from ..operation.repository import OperationRepository
 from ..operation.services import OperationService
+from ..session.constants import SESSION_ACTIVE
+from ..session.exceptions import ActorRequiredError, SessionNotActiveError
 from ..session.repository import SessionRepository
 from ..session.services import SessionService
+from .constants import MESSAGE_REQUEST, MESSAGE_RESPONSE
 from .exceptions import MessageTooLargeError, RecipientNotFoundError
 from .repository import MessageRepository
 from .schemas import MessageCreate, MessagePage, MessageRead
 
 
-@Repositories(MessageRepository, SessionRepository, ActorRepository, OperationRepository)
+@Repositories(
+    MessageRepository, SessionRepository, MembershipRepository, OperationRepository
+)
 @Services(AuthorizationService, SessionService, OperationService, CommandLogService)
 class MessageService(Service):
     MessageRepository: MessageRepository
     SessionRepository: SessionRepository
-    ActorRepository: ActorRepository
+    MembershipRepository: MembershipRepository
     OperationRepository: OperationRepository
     AuthorizationService: AuthorizationService
     SessionService: SessionService
@@ -76,10 +85,10 @@ class MessageService(Service):
         if error:
             return None, error
 
-        # La idempotencia se resuelve **antes** de abrir la sesion
-        # emisora: si la sesion es implicita, crearla en cada intento
-        # haria que un reintento semantico fuera un conflicto falso. La
-        # huella recoge la peticion tal y como la hizo la persona.
+        # La idempotencia se resuelve antes de validar las sesiones: la
+        # huella recoge la intención explícita (sesión emisora, sesión
+        # destinataria y texto). Un reintento devuelve el mensaje original
+        # sin repetir el efecto.
         operation = None
         if idempotency_key:
             outcome, error = await self.OperationService.replay_or_create(
@@ -89,7 +98,7 @@ class MessageService(Service):
                 request_payload={
                     "workspace_id": workspace_id,
                     "session_id": payload.session_id,
-                    "recipient_actor_id": payload.recipient_actor_id,
+                    "recipient_session_id": payload.recipient_session_id,
                     "text": payload.text,
                 },
                 workspace_id=workspace_id,
@@ -110,30 +119,46 @@ class MessageService(Service):
                         return stored, None
             operation = outcome.operation
 
-        session, error = await self._resolve_sender_session(
-            workspace_id, user_id, payload, db=db
+        sender_session, error = await self._resolve_sender_session(
+            workspace_id, user_id, payload.session_id, db=db
         )
         if error:
             return None, error
 
-        recipient, recipient_session_id, error = await self._resolve_recipient(
-            workspace_id, payload.recipient_actor_id, db=db
+        recipient_session, error = await self._resolve_recipient_session(
+            workspace_id, payload.recipient_session_id, db=db
         )
         if error:
             return None, error
+
+        # Sin correlación nace una solicitud y el backend abre la clave. Con
+        # correlación solo se acepta una respuesta que invierta exactamente
+        # la dirección de la solicitud original del mismo Workspace.
+        kind = MESSAGE_REQUEST
+        correlation_id = payload.correlation_id or str(uuid.uuid4())
+        if payload.correlation_id is not None:
+            original = await self.MessageRepository.get_request_by_correlation(
+                workspace_id, payload.correlation_id, db=db
+            )
+            if original is None or not self._is_valid_response(
+                original, sender_session.id, recipient_session.id
+            ):
+                return None, RecipientNotFoundError()
+            kind = MESSAGE_RESPONSE
 
         message = await self.MessageRepository.create_message(
             workspace_id=workspace_id,
-            session_id=session.id,
+            session_id=sender_session.id,
             sender_user_id=user_id,
-            sender_actor_id=session.actor_profile_id,
-            recipient_session_id=recipient_session_id,
-            recipient_actor_id=recipient.id,
+            sender_actor_id=sender_session.actor_profile_id,
+            recipient_session_id=recipient_session.id,
+            recipient_actor_id=recipient_session.actor_profile_id,
             body=payload.text,
+            kind=kind,
             language=resolve_language(
                 payload.language, payload.text, fallback=language_fallback or "en"
             ),
-            correlation_id=None,
+            correlation_id=correlation_id,
             operation_id=None,
             db=db,
         )
@@ -143,6 +168,7 @@ class MessageService(Service):
             {
                 "workspace_id": workspace_id,
                 "session_id": message.session_id,
+                "recipient_session_id": message.recipient_session_id,
                 "message": message.model_dump(mode="json"),
             },
         )
@@ -164,6 +190,19 @@ class MessageService(Service):
 
         return message, None
 
+    @staticmethod
+    def _is_valid_response(
+        original: MessageRead,
+        sender_session_id: int,
+        recipient_session_id: int,
+    ) -> bool:
+        """La respuesta debe invertir la dirección de la solicitud original."""
+        return (
+            original.recipient_session_id == sender_session_id
+            and original.session_id == recipient_session_id
+            and sender_session_id != recipient_session_id
+        )
+
     @injectable
     @handle_service_errors
     async def list_messages(
@@ -177,8 +216,9 @@ class MessageService(Service):
     ) -> ServiceResult[MessagePage]:
         """Historial por cursor.
 
-        Autoriza al participante: un reader ve el historial de su sesión,
-        no el de cualquier sesión del workspace.
+        Autoriza al participante: sin sesión explícita solo se ven los
+        mensajes de las sesiones del User; con sesión explícita, esa sesión
+        debe ser suya. Nunca se expone el historial completo del Workspace.
         """
         _, error = await self.AuthorizationService.resolve_capabilities(
             workspace_id, user_id, db=db
@@ -192,12 +232,20 @@ class MessageService(Service):
             )
             if error:
                 return None, error
+            participant_session_ids = [session_id]
+        else:
+            # Sin sesión explícita, el historial se limita a las sesiones
+            # del User: incluye lo que envió y lo que recibió, nunca el
+            # cuerpo de conversaciones ajenas.
+            sessions = await self.SessionRepository.list_sessions(
+                workspace_id, user_id=user_id, db=db
+            )
+            participant_session_ids = [session.id for session in sessions]
 
         position = decode_cursor(after)
         messages = await self.MessageRepository.list_messages(
             workspace_id=workspace_id,
-            session_id=session_id,
-            participant_user_ids=None,
+            participant_session_ids=participant_session_ids,
             after=position,
             limit=limit,
             db=db,
@@ -212,55 +260,70 @@ class MessageService(Service):
         self,
         workspace_id: int,
         user_id: int,
-        payload: MessageCreate,
+        session_id: int,
         db: AsyncSession,
     ):
-        """Sesión emisora y Actor contextual del remitente."""
-        if payload.session_id is not None:
-            session, error = await self.SessionService.require_participant_session(
-                workspace_id, user_id, payload.session_id, db=db
-            )
-            if error:
-                return None, error
-            if payload.actor_profile_id is not None:
-                _, error = await self.AuthorizationService.require_actor_ownership(
-                    payload.actor_profile_id, user_id, workspace_id, db=db
-                )
-                if error:
-                    return None, error
-            return session, None
+        """Sesión emisora explícita, propiedad del User y con Actor vigente."""
+        session, error = await self.SessionService.require_participant_session(
+            workspace_id, user_id, session_id, db=db
+        )
+        if error:
+            return None, error
 
-        own_actor = await self.ActorRepository.get_actor_profile(
+        membership = await self.MembershipRepository.get_membership(
             workspace_id, user_id, db=db
         )
-        if own_actor is None:
-            return None, CapabilityDeniedError(
-                "The actor profile must be completed before sending messages."
-            )
-        session = await self.SessionRepository.create_session(
-            workspace_id=workspace_id,
-            owner_user_id=user_id,
-            actor_profile_id=own_actor.id,
-            kind="user",
-            db=db,
+        if isinstance(membership, tuple):
+            membership = membership[0]
+        if membership is None or getattr(membership, "status", None) != MEMBERSHIP_ACTIVE:
+            return None, CapabilityDeniedError()
+        if session.status != SESSION_ACTIVE:
+            return None, SessionNotActiveError()
+        if session.actor_profile_id is None:
+            return None, ActorRequiredError()
+
+        _, error = await self.AuthorizationService.require_actor_ownership(
+            session.actor_profile_id, user_id, workspace_id, db=db
         )
+        if error:
+            return None, error
         return session, None
 
-    async def _resolve_recipient(self, workspace_id: int, actor_profile_id: int, db):
-        """Actor destinatario alcanzable desde el workspace.
+    async def _resolve_recipient_session(
+        self,
+        workspace_id: int,
+        session_id: int,
+        db: AsyncSession,
+    ):
+        """Sesión destinataria vigente dentro del workspace.
 
-        Un Actor que no existe en este workspace no se revela: la respuesta
-        es la misma que para cualquier otro recurso no visible. Devuelve el
-        Actor y la sesión destinataria, si la tiene.
+        Se revalida de forma independiente del catálogo: la sesión sigue
+        activa, su Actor existe y sigue perteneciendo a su dueño, y el dueño
+        conserva una membresía activa. Cualquier fallo se presenta como
+        destinatario no alcanzable para no revelar estado ajeno.
         """
-        recipient = await self.ActorRepository.get_actor_profile_by_id(
-            actor_profile_id, db=db
-        )
-        if recipient is None or recipient.workspace_id != workspace_id:
-            return None, None, RecipientNotFoundError()
+        session = await self.SessionRepository.get_session(session_id, db=db)
+        if session is None or session.workspace_id != workspace_id:
+            return None, RecipientNotFoundError()
+        if session.status != SESSION_ACTIVE:
+            return None, SessionNotActiveError()
+        if session.actor_profile_id is None:
+            return None, ActorRequiredError()
 
-        sessions = await self.SessionRepository.list_sessions(
-            workspace_id, user_id=recipient.user_id, db=db
+        membership = await self.MembershipRepository.get_membership(
+            workspace_id, session.owner_user_id, db=db
         )
-        recipient_session_id = sessions[0].id if sessions else None
-        return recipient, recipient_session_id, None
+        if isinstance(membership, tuple):
+            membership = membership[0]
+        if membership is None or getattr(membership, "status", None) != MEMBERSHIP_ACTIVE:
+            return None, RecipientNotFoundError()
+
+        _, error = await self.AuthorizationService.require_actor_ownership(
+            session.actor_profile_id,
+            session.owner_user_id,
+            workspace_id,
+            db=db,
+        )
+        if error:
+            return None, RecipientNotFoundError()
+        return session, None

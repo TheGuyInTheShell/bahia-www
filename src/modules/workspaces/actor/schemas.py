@@ -14,6 +14,15 @@ class ActorProfileWrite(BaseModel):
     knowledge_description: str = Field(min_length=1)
 
 
+class ActorProfileUpdate(BaseModel):
+    """Actualización parcial del Actor: solo cambia los campos enviados."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    knowledge_description: str | None = Field(default=None, min_length=1)
+
+
 class ActorProfileRead(BaseModel):
     id: int
     workspace_id: int

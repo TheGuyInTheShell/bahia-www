@@ -15,19 +15,17 @@ from core.lib.decorators.repositories import Repositories
 from core.lib.decorators.services import Services
 from core.lib.register.service import Service
 
-from ..actor.repository import ActorRepository
 from ..authorization.services import AuthorizationService
 from ..exceptions import CapabilityDeniedError
 from .exceptions import ActorRequiredError, SessionNotFoundError
 from .repository import SessionRepository
-from .schemas import ChatSessionCreate, ChatSessionRead
+from .schemas import ChatSessionCreate, ChatSessionRead, RecipientSessionRead
 
 
-@Repositories(SessionRepository, ActorRepository)
+@Repositories(SessionRepository)
 @Services(AuthorizationService)
 class SessionService(Service):
     SessionRepository: SessionRepository
-    ActorRepository: ActorRepository
     AuthorizationService: AuthorizationService
 
     @injectable
@@ -41,8 +39,9 @@ class SessionService(Service):
     ) -> ServiceResult[ChatSessionRead]:
         """Crea una sesión para el User autenticado.
 
-        La sesión selecciona un Actor contextual propio del User. Un Actor
-        ajeno es suplantación y se rechaza.
+        La sesión selecciona un Actor contextual propio del User y lo exige
+        de forma explícita: no hay Actor implícito. Un Actor ajeno es
+        suplantación y se rechaza.
         """
         _, error = await self.AuthorizationService.resolve_capabilities(
             workspace_id, user_id, db=db
@@ -52,18 +51,19 @@ class SessionService(Service):
 
         actor_profile_id = payload.actor_profile_id
         if actor_profile_id is None:
-            own_actor = await self.ActorRepository.get_actor_profile(
-                workspace_id, user_id, db=db
-            )
-            if own_actor is None:
-                return None, ActorRequiredError()
-            actor_profile_id = own_actor.id
-        else:
-            _, error = await self.AuthorizationService.require_actor_ownership(
-                actor_profile_id, user_id, workspace_id, db=db
-            )
-            if error:
-                return None, error
+            return None, ActorRequiredError()
+
+        _, error = await self.AuthorizationService.require_actor_ownership(
+            actor_profile_id, user_id, workspace_id, db=db
+        )
+        if error:
+            return None, error
+
+        existing = await self.SessionRepository.get_active_session_for_actor(
+            workspace_id, user_id, actor_profile_id, db=db
+        )
+        if existing is not None:
+            return existing, None
 
         session = await self.SessionRepository.create_session(
             workspace_id=workspace_id,
@@ -90,6 +90,29 @@ class SessionService(Service):
             return None, error
         sessions = await self.SessionRepository.list_sessions(
             workspace_id, user_id=user_id, db=db
+        )
+        return sessions, None
+
+    @injectable
+    @handle_service_errors
+    async def list_recipient_sessions(
+        self,
+        workspace_id: int,
+        user_id: int,
+        db: AsyncSession = Depends(get_async_db),
+    ) -> ServiceResult[list[RecipientSessionRead]]:
+        """Sesiones destinatarias visibles para el User autenticado.
+
+        La autorización se resuelve contra la membresía actual del User, no
+        contra el Actor: dirigir mensajes no concede permisos adicionales.
+        """
+        _, error = await self.AuthorizationService.resolve_capabilities(
+            workspace_id, user_id, db=db
+        )
+        if error:
+            return None, error
+        sessions = await self.SessionRepository.list_recipient_sessions(
+            workspace_id, db=db
         )
         return sessions, None
 

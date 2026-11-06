@@ -6,10 +6,16 @@ from pydantic import BaseModel, Field
 
 
 class MessageCreate(BaseModel):
-    session_id: int | None = None
-    recipient_actor_id: int
+    """Mensaje privado dirigido a dos sesiones explícitas.
+
+    El remitente y el destinatario se eligen por sesión, nunca por Actor
+    suelto: el servidor deriva los Actors de las sesiones validadas.
+    """
+
+    session_id: int
+    recipient_session_id: int
     text: str
-    actor_profile_id: int | None = None
+    correlation_id: str | None = None
     language: str | None = None
     context_refs: list[str] = Field(default_factory=list)
 

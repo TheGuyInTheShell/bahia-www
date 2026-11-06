@@ -67,26 +67,58 @@ class MessageRepository(Repository):
         return self._to_schema(row)
 
     @injectable
+    async def get_request_by_correlation(
+        self,
+        workspace_id: int,
+        correlation_id: str,
+        db: AsyncSession = Depends(get_async_db),
+    ) -> Optional[MessageRead]:
+        """Solicitud original de una correlación, dentro del Workspace.
+
+        Solo un mensaje ``request`` vigente abre la correlación; una
+        respuesta con la misma clave no sirve como origen y una solicitud
+        de otro Workspace no se revela.
+        """
+        stmt = (
+            select(Message)
+            .where(
+                Message.workspace_id == workspace_id,
+                Message.correlation_id == correlation_id,
+                Message.kind == MESSAGE_REQUEST,
+                Message.is_deleted.is_(False),
+            )
+            .order_by(Message.id.desc())
+            .limit(1)
+        )
+        row = (await db.execute(stmt)).scalars().first()
+        if row is None:
+            return None
+        return self._to_schema(row)
+
+    @injectable
     async def list_messages(
         self,
         workspace_id: int,
-        session_id: int | None = None,
-        participant_user_ids: list[int] | None = None,
+        participant_session_ids: list[int],
         after: tuple[datetime, int] | None = None,
         limit: int = 50,
         db: AsyncSession = Depends(get_async_db),
     ) -> list[MessageRead]:
+        """Mensajes de las sesiones participantes, en orden estable.
+
+        El filtro es de participación, no de pertenencia al Workspace: una
+        sesión ve lo que envió y lo que recibió, nunca el cuerpo de una
+        conversación ajena. Sin sesiones participantes no hay resultados.
+        """
+        if not participant_session_ids:
+            return []
+
         stmt = select(Message).where(
             Message.workspace_id == workspace_id,
             Message.is_deleted.is_(False),
+            (Message.session_id.in_(participant_session_ids))
+            | (Message.recipient_session_id.in_(participant_session_ids)),
         )
-        if session_id is not None:
-            stmt = stmt.where(
-                (Message.session_id == session_id)
-                | (Message.recipient_session_id == session_id)
-            )
-        if participant_user_ids is not None:
-            stmt = stmt.where(Message.sender_user_id.in_(participant_user_ids))
         if after is not None:
             created_at, row_id = after
             stmt = stmt.where(

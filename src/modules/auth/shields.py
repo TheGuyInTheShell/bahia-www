@@ -11,7 +11,7 @@ from core.lib.dependencies.cache import get_cache
 from core.security.shield.socket import (
     SocketContext,
     SocketResolverProvider,
-    access_token_from_environ,
+    access_token_from_socket,
 )
 from src.modules.options.services import OptionsService
 from core.config.settings import settings
@@ -328,7 +328,7 @@ class AuthSocketShield(SocketResolverProvider):
     async def resolve_socket(self, ctx: SocketContext) -> bool:
         try:
             if ctx.action == "connection":
-                token = access_token_from_environ(ctx.environ)
+                token = access_token_from_socket(ctx)
                 payload, error = (
                     self.AuthService.decode_token(token) if token else (None, "missing")
                 )

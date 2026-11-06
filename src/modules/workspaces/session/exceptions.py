@@ -11,3 +11,8 @@ class SessionNotFoundError(WorkspaceError):
 class ActorRequiredError(WorkspaceError):
     message = "The session must select an actor profile of the authenticated user."
     code = "ACTOR_PROFILE_REQUIRED"
+
+
+class SessionNotActiveError(WorkspaceError):
+    message = "The session is not active."
+    code = "SESSION_NOT_ACTIVE"

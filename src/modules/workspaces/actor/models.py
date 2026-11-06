@@ -5,7 +5,7 @@ modelo —título, descripción de conocimiento y requisitos de entrada— y no
 es una identidad de seguridad: nunca concede permisos.
 """
 
-from sqlalchemy import Integer, String, Text, UniqueConstraint
+from sqlalchemy import Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from core.database import BasicBaseAsync
@@ -22,6 +22,7 @@ class ActorProfile(BasicBaseAsync):
     knowledge_description: Mapped[str] = mapped_column(Text, nullable=False, default="")
     entry_requirements: Mapped[str] = mapped_column(Text, nullable=False, default="")
 
-    __table_args__ = (
-        UniqueConstraint("workspace_id", "user_id", name="uq_actor_profile_workspace_user"),
-    )
+    # Un User puede tener varios Actors dentro de un mismo Workspace: cada
+    # conversacion selecciona el Actor contextual. No hay restriccion unica
+    # por (workspace_id, user_id); los Actor conservan su id estable.
+    __table_args__ = ()

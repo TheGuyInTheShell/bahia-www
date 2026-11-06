@@ -24,6 +24,11 @@ EVENT_MESSAGE_COMPLETED = "message.completed"
 EVENT_OPERATION_UPDATED = "operation.updated"
 EVENT_DOCUMENT_INDEX_STATUS = "document.index_status"
 
+# Eventos cuyo cuerpo solo pueden recibir las sesiones participantes.
+MESSAGE_EVENTS = frozenset(
+    {EVENT_MESSAGE_CREATED, EVENT_MESSAGE_UPDATED, EVENT_MESSAGE_COMPLETED}
+)
+
 
 def publish_workspace_event(event: str, workspace_id: int, data: dict[str, Any]) -> None:
     """Publica un evento de notificación para un workspace.
@@ -43,3 +48,8 @@ def publish_workspace_event(event: str, workspace_id: int, data: dict[str, Any])
 def room_for(workspace_id: int) -> str:
     """Nombre de la sala de un workspace."""
     return f"workspace:{workspace_id}"
+
+
+def session_room_for(session_id: int) -> str:
+    """Nombre de la sala privada de una sesión."""
+    return f"session:{session_id}"

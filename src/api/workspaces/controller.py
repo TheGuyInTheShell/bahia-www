@@ -26,7 +26,7 @@ from src.api.workspaces.types import OperationReject
 from src.api.operations.types import QueryOperationRequest, QueryOperationResponse
 from src.modules.ai.operations.services import QueryOperationService
 from src.modules.users.services import UsersService
-from src.modules.workspaces.actor.schemas import ActorProfileWrite
+from src.modules.workspaces.actor.schemas import ActorProfileUpdate, ActorProfileWrite
 from src.modules.workspaces.actor.services import ActorService
 from src.modules.workspaces.authorization.services import AuthorizationService
 from src.modules.documents.commit_index.reindex import CommitIndexReindexService
@@ -361,6 +361,72 @@ class WorkspacesController(Controller):
             return api_error(error, correlation_id(request))
         return result
 
+    @Post("/{workspace_id}/actors")
+    @Shield.need(
+        name="workspaces.actors.create",
+        action="create",
+        type="endpoint",
+        description="Crea un Actor nuevo para el usuario autenticado en el workspace.",
+    )
+    async def create_actor(
+        self,
+        request: Request,
+        workspace_id: int,
+        payload: ActorProfileWrite,
+        db: AsyncSession = Depends(get_async_db),
+    ):
+        user_id = await current_user_id(request, self.UsersService, db)
+        result, error = await self.ActorService.create_actor_profile(
+            workspace_id, user_id, payload
+        )
+        if error:
+            return api_error(error, correlation_id(request))
+        return result
+
+    @Get("/{workspace_id}/actors/mine")
+    @Shield.need(
+        name="workspaces.actors.list",
+        action="read",
+        type="endpoint",
+        description="Lista los perfiles completos de Actor del usuario autenticado en el workspace.",
+    )
+    async def list_my_actors(
+        self,
+        request: Request,
+        workspace_id: int,
+        db: AsyncSession = Depends(get_async_db),
+    ):
+        user_id = await current_user_id(request, self.UsersService, db)
+        result, error = await self.ActorService.list_own_actors(
+            workspace_id, user_id
+        )
+        if error:
+            return api_error(error, correlation_id(request))
+        return result
+
+    @Patch("/{workspace_id}/actors/{actor_id}")
+    @Shield.need(
+        name="workspaces.actors.update",
+        action="update",
+        type="endpoint",
+        description="Actualiza un Actor del usuario autenticado en el workspace cuando es dueño.",
+    )
+    async def update_actor(
+        self,
+        request: Request,
+        workspace_id: int,
+        actor_id: int,
+        payload: ActorProfileUpdate,
+        db: AsyncSession = Depends(get_async_db),
+    ):
+        user_id = await current_user_id(request, self.UsersService, db)
+        result, error = await self.ActorService.update_actor_profile(
+            actor_id, user_id, workspace_id, payload
+        )
+        if error:
+            return api_error(error, correlation_id(request))
+        return result
+
     # --- Invitaciones -------------------------------------------------------
 
     @Post("/{workspace_id}/invitations")
@@ -445,6 +511,27 @@ class WorkspacesController(Controller):
     ):
         user_id = await current_user_id(request, self.UsersService, db)
         result, error = await self.SessionService.list_sessions(
+            workspace_id, user_id
+        )
+        if error:
+            return api_error(error, correlation_id(request))
+        return result
+
+    @Get("/{workspace_id}/recipient-sessions")
+    @Shield.need(
+        name="workspaces.sessions.read",
+        action="read",
+        type="endpoint",
+        description="Lista las sesiones destinatarias visibles para dirigir mensajes.",
+    )
+    async def list_recipient_sessions(
+        self,
+        request: Request,
+        workspace_id: int,
+        db: AsyncSession = Depends(get_async_db),
+    ):
+        user_id = await current_user_id(request, self.UsersService, db)
+        result, error = await self.SessionService.list_recipient_sessions(
             workspace_id, user_id
         )
         if error:

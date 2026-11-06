@@ -11,6 +11,7 @@ from core.security.shield.socket import (
     SocketContext,
     SocketResolverProvider,
     SocketSpec,
+    access_token_from_socket,
     bind_session,
     cleanup_session,
     get_session,
@@ -312,8 +313,7 @@ class TestAuthSocketShield:
 
         ctx = SocketContext(name="s.x", action="subscribe", type_str="socket",
                             context="P2pSockets", scopes=None, sid=SID,
-                            namespace="/p2p", data=None,
-                            claims={"role": 999})
+                            namespace="/p2p", data=None, claims={"role": 999})
 
         assert await shield.resolve_socket(ctx) is False
 
@@ -326,13 +326,10 @@ class TestAuthSocketShield:
 
         ctx = SocketContext(name="s.x", action="subscribe", type_str="socket",
                             context="P2pSockets", scopes=None, sid=SID,
-                            namespace="/p2p", data=None,
-                            claims={"role": 1})
+                            namespace="/p2p", data=None, claims={"role": 1})
 
         assert await shield.resolve_socket(ctx) is True
         assert await shield.resolve_socket(ctx) is True
-
-        # caché: get_permission 1 vez y link check 1 vez (segunda desde cache)
         assert perms.get_permission.await_count == 1
         assert perms.check_role_has_permission.await_count == 1
 
@@ -347,3 +344,133 @@ class TestAuthSocketShield:
                             namespace="/p2p", data=None, claims={"role": 1})
 
         assert await shield.resolve_socket(ctx) is False
+
+
+
+
+# ---------------------------------------------------------------------------
+# Token extraction from handshake auth (extension)
+# ---------------------------------------------------------------------------
+
+
+def test_socket_token_extractor_has_one_context_argument():
+    import inspect
+
+    from core.security.shield import socket as socket_module
+
+    assert list(inspect.signature(access_token_from_socket).parameters) == ["ctx"]
+    assert not hasattr(socket_module, "extract_access_token")
+    assert not hasattr(socket_module, "access_token_from_handshake")
+
+
+def token_context(auth=None, environ=None):
+    return SocketContext(
+        name="x", action="connection", type_str="socket", context="C",
+        scopes=None, sid="sid", namespace="/", environ=environ, auth=auth,
+    )
+
+
+class TestSocketTokenExtraction:
+    def test_helper_token_key(self, token_factory):
+        tok = token_factory()
+        assert access_token_from_socket(token_context(auth={"token": tok})) == tok
+
+    def test_helper_access_token_key(self, token_factory):
+        tok = token_factory()
+        assert access_token_from_socket(token_context(auth={"access_token": tok})) == tok
+
+    def test_helper_bearer_authorization(self, token_factory):
+        tok = token_factory()
+        assert access_token_from_socket(token_context(auth={"Authorization": "Bearer " + tok})) == tok
+        assert access_token_from_socket(token_context(auth={"authorization": "Bearer " + tok})) == tok
+
+    def test_helper_cookie_fallback(self, token_factory):
+        tok = token_factory()
+        assert access_token_from_socket(token_context(environ={"HTTP_COOKIE": "access_token=" + tok})) == tok
+
+    def test_helper_auth_precedence_over_cookie(self, token_factory):
+        t1 = token_factory(sub="a")
+        t2 = token_factory(sub="b")
+        assert access_token_from_socket(token_context(
+            environ={"HTTP_COOKIE": "access_token=" + t2}, auth={"token": t1}
+        )) == t1
+
+    def test_helper_missing_empty_invalid(self):
+        assert access_token_from_socket(token_context()) is None
+        assert access_token_from_socket(token_context(auth={})) is None
+        assert access_token_from_socket(token_context(auth={"token": ""})) is None
+        assert access_token_from_socket(token_context(auth={"token": 123})) is None
+        assert access_token_from_socket(token_context(auth="not-a-dict")) is None
+        assert access_token_from_socket(token_context(environ={"HTTP_COOKIE": "access_token="})) is None
+
+    def test_helper_valid_cookie_invalid_auth_rejected(self, token_factory):
+        tok = token_factory()
+        assert access_token_from_socket(token_context(
+            environ={"HTTP_COOKIE": "access_token=" + tok}, auth={"token": ""}
+        )) is None
+
+    def test_helper_malformed_auth_never_raises(self):
+        for payload in [None, 42, [], {"Authorization": "Basic abc"}, {"token": None}]:
+            try:
+                access_token_from_socket(token_context(auth=payload, environ={"HTTP_COOKIE": "garbage"}))
+            except Exception as e:
+                raise AssertionError("raised " + str(e))
+
+    def test_helper_context_object(self, token_factory):
+        tok = token_factory()
+        ctx = SocketContext(
+            name="x", action="connection", type_str="socket", context="C",
+            scopes=None, sid="sid", namespace="/", environ={}, auth={"token": tok},
+        )
+        assert access_token_from_socket(ctx) == tok
+
+
+@pytest.mark.asyncio
+class TestAuthSocketShieldHandshakeAuth:
+    async def test_connection_auth_token_key(self, shield, token_factory):
+        tok = token_factory(sub="u9", role=3)
+        ctx = SocketContext(name="s.p2p", action="connection", type_str="socket",
+                            context="P2pSockets", scopes=None, sid=SID,
+                            namespace="/p2p", environ={}, auth={"token": tok})
+        assert await shield.resolve_socket(ctx) is True
+        assert ctx.claims["sub"] == "u9"
+
+    async def test_connection_auth_access_token_key(self, shield, token_factory):
+        tok = token_factory(sub="u7", role=2)
+        ctx = SocketContext(name="s.p2p", action="connection", type_str="socket",
+                            context="P2pSockets", scopes=None, sid=SID,
+                            namespace="/p2p", environ={}, auth={"access_token": tok})
+        assert await shield.resolve_socket(ctx) is True
+
+    async def test_connection_auth_bearer(self, shield, token_factory):
+        tok = token_factory(sub="u8", role=1)
+        ctx = SocketContext(name="s.p2p", action="connection", type_str="socket",
+                            context="P2pSockets", scopes=None, sid=SID,
+                            namespace="/p2p", environ={}, auth={"Authorization": "Bearer " + tok})
+        assert await shield.resolve_socket(ctx) is True
+
+    async def test_connection_missing_empty_invalid_rejected(self, shield):
+        for auth in [None, {}, {"token": ""}, {"token": "nope"}]:
+            ctx = SocketContext(name="s.p2p", action="connection", type_str="socket",
+                                context="P2pSockets", scopes=None, sid=SID,
+                                namespace="/p2p", environ={}, auth=auth)
+            assert await shield.resolve_socket(ctx) is False
+
+    async def test_connection_cookie_regression(self, shield, token_factory):
+        tok = token_factory(sub="uc", role=4)
+        ctx = SocketContext(name="s.p2p", action="connection", type_str="socket",
+                            context="P2pSockets", scopes=None, sid=SID,
+                            namespace="/p2p",
+                            environ={"HTTP_COOKIE": "access_token=" + tok}, auth=None)
+        assert await shield.resolve_socket(ctx) is True
+        assert ctx.claims["sub"] == "uc"
+
+    async def test_malformed_auth_never_raises(self, shield):
+        for auth in [42, "str", [], {"token": None}]:
+            ctx = SocketContext(name="s.p2p", action="connection", type_str="socket",
+                                context="P2pSockets", scopes=None, sid=SID,
+                                namespace="/p2p", environ={"HTTP_COOKIE": "garbage"}, auth=auth)
+            try:
+                await shield.resolve_socket(ctx)
+            except Exception as e:
+                raise AssertionError("raised " + str(e))

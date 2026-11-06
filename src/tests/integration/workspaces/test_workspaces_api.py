@@ -304,7 +304,7 @@ class TestIdempotencyHeader:
             send_message.return_value = (message, None)
             response = client.post(
                 "/api/v1/workspaces/7/messages",
-                json={"recipient_actor_id": 20, "text": "hola"},
+                json={"session_id": 100, "recipient_session_id": 200, "text": "hola"},
                 headers={"Idempotency-Key": "clave-1"},
             )
 

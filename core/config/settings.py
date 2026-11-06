@@ -24,6 +24,19 @@ class Settings(BaseSettings):
     AUTH_EXTENSION_ORIGINS: str = ""
     AUTH_DEVICE_CLIENT_IDS: str = "bahia-cli,bahia-mcp"
 
+    def socket_allowed_origins(self) -> list[str]:
+        """Orígenes permitidos por HTTP y por Socket.IO.
+
+        La URL pública y los orígenes de extensión configurados comparten
+        una sola lista, sin duplicados ni espacios accidentales.
+        """
+        extension_origins = [
+            origin.strip()
+            for origin in self.AUTH_EXTENSION_ORIGINS.split(",")
+            if origin.strip()
+        ]
+        return list(dict.fromkeys([self.URL, *extension_origins]))
+
     # Shared encryption secret for automation and bank integration credentials.
     API_KEY_ENC_SECRET: str = "change_me_encryption_secret"
 
