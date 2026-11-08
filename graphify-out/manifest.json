@@ -1300,8 +1300,8 @@
     "semantic_hash": ""
   },
   "src/api/options/types.py": {
-    "mtime": 1793217189.344676,
-    "ast_hash": "971601bff83b02498d0b4781bbafe658",
+    "mtime": 1793974517.7341616,
+    "ast_hash": "74dca0bc9c68f0d741c31a1abf9c8abd",
     "semantic_hash": ""
   },
   "src/api/roles/controller.py": {
@@ -3830,13 +3830,13 @@
     "semantic_hash": ""
   },
   "src/modules/ai/configuration.py": {
-    "mtime": 1793299015.3103623,
-    "ast_hash": "488ac9686848fa98826882b7ca0497df",
+    "mtime": 1793974509.3837934,
+    "ast_hash": "2af8bf33806f75bf96bd1ec5fc2b7362",
     "semantic_hash": ""
   },
   "src/modules/ai/constants.py": {
-    "mtime": 1793063391.2895458,
-    "ast_hash": "4c75268a7c7edd9e045d89038d15ef49",
+    "mtime": 1793974491.0643418,
+    "ast_hash": "eebcfcdaad52d046298fb30c7549e9a2",
     "semantic_hash": ""
   },
   "src/tests/integration/options/test_options_page.py": {
@@ -3850,8 +3850,8 @@
     "semantic_hash": ""
   },
   "src/tests/unitaries/ai/test_configuration.py": {
-    "mtime": 1793299015.3103623,
-    "ast_hash": "523ba6ac1cd9d2d63f04b7e3cc6bdb63",
+    "mtime": 1793974465.4609833,
+    "ast_hash": "1d3d0807cd21178aa28afdf4f705918e",
     "semantic_hash": ""
   },
   "src/app/web/pages/options/index.html": {
@@ -4622,6 +4622,16 @@
   ".agents/skills/security-audit/WEB-PROTOCOL-AND-AUTH.md": {
     "mtime": 1793817181.240677,
     "ast_hash": "53943d99f2a3484ce8f37de2be783f8b",
+    "semantic_hash": ""
+  },
+  "src/modules/knowledge/search/guided.py": {
+    "mtime": 1793975478.2013025,
+    "ast_hash": "75169c8d910e1e37943db430a8625f1d",
+    "semantic_hash": ""
+  },
+  "src/tests/unitaries/knowledge/test_guided_search.py": {
+    "mtime": 1793975325.2795608,
+    "ast_hash": "b3042d6dd86640d53ab577df6a1c8581",
     "semantic_hash": ""
   }
 }
