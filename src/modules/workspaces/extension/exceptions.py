@@ -8,6 +8,7 @@ class UnsupportedDomainError(BaseError):
 
     code = "UNSUPPORTED_DOMAIN"
     message = "No manifest configured for this client/domain."
+    status_code = 404
 
 
 class ManifestNotFoundError(BaseError):
@@ -15,3 +16,4 @@ class ManifestNotFoundError(BaseError):
 
     code = "MANIFEST_NOT_FOUND"
     message = "No compatible manifest found for the requested client/domain/extension version."
+    status_code = 404

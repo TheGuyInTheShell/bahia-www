@@ -1,6 +1,8 @@
 """Repositorio de la operación de commit a Knowledge.
 
-Única capa que toca la base de datos para el estado del flujo de commit.
+Única capa que toca la base de datos para el estado del flujo de commit. La
+operación conserva su snapshot multi-documento (documentos preparados,
+aclaración y decisión) en la misma fila única por ``(user_id, operation_id)``.
 """
 
 from typing import Optional
@@ -14,7 +16,16 @@ from core.lib.decorators.injectable import injectable
 from core.lib.register.repository import Repository
 
 from .models import KnowledgeCommitOperation
-from .schemas import CommitOperationState
+from .schemas import (
+    CommitClarification,
+    CommitDecision,
+    CommitOperationSnapshot,
+    CommitOperationState,
+    PreparedCommitDocument,
+)
+
+#: Campos del snapshot que se escriben juntos en la columna JSON.
+_SNAPSHOT_FIELDS = ("documents", "clarification", "decision")
 
 
 class KnowledgeCommitOperationRepository(Repository):
@@ -41,12 +52,21 @@ class KnowledgeCommitOperationRepository(Repository):
         user_id: int,
         operation_id: str,
         content: str,
+        documents: tuple[PreparedCommitDocument, ...] = (),
+        clarification: CommitClarification | None = None,
+        decision: CommitDecision | None = None,
         db: AsyncSession = Depends(get_async_db),
     ) -> Optional[CommitOperationState]:
+        snapshot = CommitOperationSnapshot(
+            documents=tuple(documents),
+            clarification=clarification,
+            decision=decision,
+        )
         row = KnowledgeCommitOperation(
             user_id=user_id,
             operation_id=operation_id,
             content=content,
+            snapshot=snapshot.to_record(),
         )
         await row.save(db)
         return self._to_schema(row)
@@ -57,16 +77,38 @@ class KnowledgeCommitOperationRepository(Repository):
         row_id: int,
         data: dict,
         db: AsyncSession = Depends(get_async_db),
+        *,
+        user_id: int | None = None,
     ) -> Optional[CommitOperationState]:
+        """Actualiza la operación, opcionalmente solo si pertenece a ``user_id``."""
         row = await KnowledgeCommitOperation.find_one(db, row_id)
-        if row is None:
+        if row is None or (user_id is not None and row.user_id != user_id):
             return None
-        for field, value in data.items():
+
+        changes = dict(data)
+        if any(field in changes for field in _SNAPSHOT_FIELDS):
+            current = CommitOperationSnapshot.from_record(
+                getattr(row, "snapshot", None)
+            )
+            updates = {
+                field: changes.pop(field)
+                for field in _SNAPSHOT_FIELDS
+                if field in changes
+            }
+            snapshot = CommitOperationSnapshot.model_validate(
+                {**current.to_record(), **updates}
+            )
+            row.snapshot = snapshot.to_record()
+
+        for field, value in changes.items():
             setattr(row, field, value)
         await row.save(db)
         return self._to_schema(row)
 
     def _to_schema(self, row) -> CommitOperationState:
+        snapshot = CommitOperationSnapshot.from_record(
+            getattr(row, "snapshot", None)
+        )
         return CommitOperationState(
             id=row.id,
             user_id=row.user_id,
@@ -85,4 +127,7 @@ class KnowledgeCommitOperationRepository(Repository):
             path=row.path,
             commit_sha=row.commit_sha,
             failure_code=row.failure_code,
+            documents=snapshot.documents,
+            clarification=snapshot.clarification,
+            decision=snapshot.decision,
         )

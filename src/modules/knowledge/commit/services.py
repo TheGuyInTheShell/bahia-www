@@ -9,17 +9,21 @@ rechazo lo conserva en la traza.
 
 import hashlib
 import re
+import unicodedata
+from collections.abc import Sequence
 from dataclasses import replace
+from datetime import datetime, timezone
 
 from core.config.settings import settings
 from core.lib.debug import trace
-from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
+from core.lib.decorators.exceptions import BaseError, ServiceResult, handle_service_errors
 from core.lib.decorators.repositories import Repositories
 from core.lib.decorators.services import Services
 from core.lib.register.service import Service
 
 from ...documents.areas import slugify_title
 from ...documents.commit_index.coordinator import CommitCoordinator, MarkdownChange
+from ...documents.errors import CommitFailedError
 from ...documents.commit_index.pipeline import (
     KnowledgeMarkdownIndexer,
     NullCommitIndexer,
@@ -46,6 +50,8 @@ from ..exceptions import ValidationFailedError
 from .classifier import KnowledgeCommitClassifier
 from .constants import (
     ARTIFACT_TYPE,
+    COMMIT_ACTION_APPROVE,
+    COMMIT_ACTION_DECLINE,
     COMMIT_COMMITTED,
     COMMIT_FAILED,
     COMMIT_NEEDS_CLARIFICATION,
@@ -61,13 +67,22 @@ from .exceptions import (
     CommitConflictError,
     CommitNotPreparedError,
     CommitOperationNotFoundError,
+    CommitPreparationFailedError,
 )
 from .repository import KnowledgeCommitOperationRepository
 from .schemas import (
     AreaChoice,
+    CommitDecision,
     CommitOperationState,
+    DocumentClarificationChoice,
     KnowledgeCommitPreparation,
     KnowledgeCommitResult,
+)
+from .specialists import (
+    DEFAULT_SPECIALIST,
+    CommitNormalizerSpecialist,
+    CommitSpecialistCoordinator,
+    SpecialistTask,
 )
 
 #: Llamadas al modelo en total, incluida la normalización inicial.
@@ -77,6 +92,15 @@ MAX_NORMALIZATION_ATTEMPTS = 3
 #: Una reparación de formato solo añade delimitadores y metadatos, así que
 #: perder texto significa que el modelo reescribió o truncó el documento.
 PRESERVATION_RATIO = 0.8
+
+
+def _perspective_key(value: str) -> str:
+    """Compara perspectivas sin depender de caso, acentos ni espacios."""
+    normalized = unicodedata.normalize("NFKD", value)
+    without_marks = "".join(
+        char for char in normalized if unicodedata.category(char) != "Mn"
+    )
+    return " ".join(without_marks.casefold().split())
 
 
 def _content_weight(text: str) -> int:
@@ -136,11 +160,28 @@ class KnowledgeCommitService(Service):
         git: GitService | None = None,
         locator: RepositoryLocator | None = None,
         classifier: KnowledgeCommitClassifier | None = None,
+        coordinator: CommitSpecialistCoordinator | None = None,
     ) -> None:
         super().__init__()
         self._git = git
         self._locator = locator or RepositoryLocator()
         self._classifier = classifier or KnowledgeCommitClassifier()
+        self._documents_coordinator = coordinator
+
+    def _documents_coordinator_service(self) -> CommitSpecialistCoordinator:
+        """Coordinador inyectado o el que reutiliza el normalizador configurado."""
+        if self._documents_coordinator is None:
+            normalizer = getattr(self, "CommitNormalizerService", None)
+            if normalizer is None:
+                from core.lib.register.container import resolve
+
+                normalizer = resolve(CommitNormalizerService)
+            self._documents_coordinator = CommitSpecialistCoordinator(
+                specialists={
+                    DEFAULT_SPECIALIST: CommitNormalizerSpecialist(normalizer)
+                }
+            )
+        return self._documents_coordinator
 
     def _coordinator(self, git: GitService, db) -> CommitCoordinator:
         """Coordina commit e índices; sin base solo se confirma Git."""
@@ -207,6 +248,14 @@ class KnowledgeCommitService(Service):
             )
         choices.sort(key=lambda choice: choice.area)
         return tuple(choices)
+
+    def _destinations(self, git: GitService) -> tuple[AreaChoice, ...]:
+        """Catálogo actual de áreas autorizadas para documentos promocionables."""
+        return tuple(
+            choice
+            for category in PROMOTABLE_CATEGORIES
+            for choice in self._area_choices(git, category)
+        )
 
     def _unique_path(self, git: GitService, path: str) -> str:
         if not git.exists(path):
@@ -544,6 +593,218 @@ class KnowledgeCommitService(Service):
         )
 
     @handle_service_errors
+    async def prepare_documents(
+        self,
+        content: str,
+        *,
+        perspectives: Sequence[str],
+        user_id: int,
+        operation_id: str,
+        locale: str = "",
+        db=None,
+        cache=None,
+    ) -> ServiceResult[CommitOperationState]:
+        """Crea o continúa una operación multi-documento, sin escribir en Git.
+
+        Los especialistas redactan cada perspectiva en paralelo y el resultado
+        completo se conserva en un único snapshot. Si un especialista falla no
+        se publica nada: la operación queda sin confirmar. Lo que sigue
+        inválido tras la única rectificación vuelve como aclaración.
+        """
+        if not content.strip():
+            return None, ValidationFailedError("The document is empty.")
+
+        cleaned = tuple(
+            perspective.strip()
+            for perspective in perspectives
+            if isinstance(perspective, str) and perspective.strip()
+        )
+        if not cleaned:
+            return None, ValidationFailedError(
+                "The promotion needs at least one perspective."
+            )
+        keys = [_perspective_key(perspective) for perspective in cleaned]
+        if len(set(keys)) != len(keys):
+            return None, ValidationFailedError(
+                "The promotion contains duplicate perspectives."
+            )
+        tasks = tuple(
+            SpecialistTask(perspective=perspective)
+            for perspective in cleaned
+        )
+
+        row = await self._operation(user_id, operation_id, db)
+        if row is None:
+            row = await self.KnowledgeCommitOperationRepository.create(
+                user_id, operation_id, content, db=db
+            )
+            if row is None:
+                return None, CommitOperationNotFoundError()
+        elif row.status in (COMMIT_COMMITTED, COMMIT_REJECTED):
+            return row, None
+        elif row.content != content:
+            return None, CommitConflictError()
+        elif row.status == COMMIT_READY and row.documents:
+            return row, None
+
+        try:
+            git = self._git_service()
+            destinations = self._destinations(git)
+            if not destinations:
+                raise AreaUnconfiguredError()
+            snapshot = await self._documents_coordinator_service().prepare(
+                source=content,
+                tasks=tasks,
+                destinations=destinations,
+                git=git,
+                types=PROMOTABLE_TYPES,
+                locale=locale,
+                db=db,
+                cache=cache,
+            )
+        except BaseError as error:
+            await self._mark_preparation_failed(row.id, error.code, db)
+            return None, error
+        except Exception as error:
+            await self._mark_preparation_failed(
+                row.id, CommitPreparationFailedError.code, db
+            )
+            return None, CommitPreparationFailedError(str(error))
+
+        updated = await self.KnowledgeCommitOperationRepository.update(
+            row.id,
+            {
+                "status": (
+                    COMMIT_NEEDS_CLARIFICATION
+                    if snapshot.clarification
+                    else COMMIT_READY
+                ),
+                "needs": (
+                    snapshot.clarification.needs
+                    if snapshot.clarification
+                    else ""
+                ),
+                # La aprobación multi-documento se resuelve desde ``documents``;
+                # el atajo de un solo documento no se deja consumible.
+                "prepared_content": "",
+                "document_type": "",
+                "category": "",
+                "area": "",
+                "type_confidence": 0.0,
+                "area_confidence": 0.0,
+                "normalized": False,
+                "model": "",
+                "failure_code": "",
+                "documents": snapshot.documents,
+                "clarification": snapshot.clarification,
+                "decision": None,
+            },
+            db=db,
+        )
+        if updated is None:
+            return None, CommitOperationNotFoundError()
+        return updated, None
+
+    @handle_service_errors
+    async def continue_documents(
+        self,
+        *,
+        user_id: int,
+        operation_id: str,
+        clarifications: Sequence[DocumentClarificationChoice],
+        locale: str = "",
+        db=None,
+    ) -> ServiceResult[CommitOperationState]:
+        """Aplica una aclaración humana al snapshot, sin escribir en Git.
+
+        Solo cambia el tipo o el área de los documentos referenciados. Después
+        revalida el conjunto completo contra el catálogo actual; lo que siga
+        inválido vuelve como aclaración pendiente.
+        """
+        row = await self._operation(user_id, operation_id, db)
+        if row is None:
+            return None, CommitOperationNotFoundError()
+        if row.status in (COMMIT_COMMITTED, COMMIT_REJECTED):
+            return row, None
+        if not row.documents:
+            return None, CommitNotPreparedError()
+        if not clarifications:
+            return None, ValidationFailedError(
+                "The clarification did not reference any document."
+            )
+
+        choices = {choice.document_id: choice for choice in clarifications}
+        unknown = set(choices) - {
+            document.document_id for document in row.documents
+        }
+        if unknown:
+            return None, ValidationFailedError(
+                "The clarification references a document outside the operation.",
+                details={"document_ids": sorted(unknown)},
+            )
+
+        updated_documents = []
+        for document in row.documents:
+            choice = choices.get(document.document_id)
+            if choice is None:
+                updated_documents.append(document)
+                continue
+            chosen_type = (
+                choice.document_type or document.document_type
+            ).strip()
+            content = document.content
+            if chosen_type:
+                # El tipo elegido es autoridad del backend: el cuerpo debe
+                # declararlo aunque el borrador anterior dijera otra cosa.
+                content = _with_document_type(content, chosen_type)
+            updated_documents.append(
+                document.model_copy(
+                    update={
+                        "content": content,
+                        "document_type": chosen_type,
+                        "category": _category_for_type(chosen_type),
+                        "area": (choice.area or document.area).strip(),
+                    }
+                )
+            )
+
+        git = self._git_service()
+        destinations = self._destinations(git)
+        if not destinations:
+            return None, AreaUnconfiguredError()
+
+        snapshot = self._documents_coordinator_service().revalidate(
+            updated_documents,
+            destinations=destinations,
+            git=git,
+            types=PROMOTABLE_TYPES,
+            locale=locale,
+        )
+        updated = await self.KnowledgeCommitOperationRepository.update(
+            row.id,
+            {
+                "status": (
+                    COMMIT_NEEDS_CLARIFICATION
+                    if snapshot.clarification
+                    else COMMIT_READY
+                ),
+                "needs": (
+                    snapshot.clarification.needs
+                    if snapshot.clarification
+                    else ""
+                ),
+                "documents": snapshot.documents,
+                "clarification": snapshot.clarification,
+                "decision": None,
+                "failure_code": "",
+            },
+            db=db,
+        )
+        if updated is None:
+            return None, CommitOperationNotFoundError()
+        return updated, None
+
+    @handle_service_errors
     async def list_commit_types(self) -> ServiceResult[tuple[str, ...]]:
         """Tipos OKF que el commit explícito acepta en Knowledge."""
         return PROMOTABLE_TYPES, None
@@ -553,6 +814,28 @@ class KnowledgeCommitService(Service):
     async def _operation(self, user_id: int, operation_id: str, db):
         return await self.KnowledgeCommitOperationRepository.get_by_operation_id(
             user_id, operation_id, db=db
+        )
+
+    async def _mark_preparation_failed(
+        self, row_id: int, failure_code: str, db
+    ) -> None:
+        """Deja la operación fallida y auditable, sin snapshot parcial."""
+        await self.KnowledgeCommitOperationRepository.update(
+            row_id,
+            {
+                "status": COMMIT_FAILED,
+                "needs": "",
+                "prepared_content": "",
+                "document_type": "",
+                "category": "",
+                "area": "",
+                "type_confidence": 0.0,
+                "area_confidence": 0.0,
+                "failure_code": failure_code,
+                "documents": (),
+                "clarification": None,
+            },
+            db=db,
         )
 
     def _stored_outcome(self, row: CommitOperationState) -> KnowledgeCommitPreparation:
@@ -638,9 +921,12 @@ class KnowledgeCommitService(Service):
             )
             if row is None:
                 return None, CommitOperationNotFoundError()
+        elif row.status in (COMMIT_COMMITTED, COMMIT_REJECTED):
+            # Un estado terminal no se reabre: se devuelve la traza persistida.
+            return self._stored_outcome(row), None
         elif row.content != content:
             return None, CommitConflictError()
-        elif row.status in (COMMIT_COMMITTED, COMMIT_REJECTED, COMMIT_READY):
+        elif row.status == COMMIT_READY:
             return self._stored_outcome(row), None
 
         if row.status == COMMIT_NEEDS_CLARIFICATION and row.prepared_content:
@@ -679,13 +965,17 @@ class KnowledgeCommitService(Service):
         user_id: int,
         operation_id: str,
         db=None,
-    ) -> ServiceResult[KnowledgeCommitPreparation]:
-        """Escribe en Git el documento preparado de la operación."""
+    ) -> ServiceResult[KnowledgeCommitPreparation | CommitOperationState]:
+        """Escribe en Git el snapshot preparado de la operación."""
         row = await self._operation(user_id, operation_id, db)
         if row is None:
             return None, CommitOperationNotFoundError()
         if row.status == COMMIT_COMMITTED:
+            if row.documents:
+                return row, None
             return self._stored_outcome(row), None
+        if row.documents:
+            return await self._approve_documents(row, user_id=user_id, db=db)
         if row.status != COMMIT_READY or not row.prepared_content:
             return None, CommitNotPreparedError()
 
@@ -728,6 +1018,250 @@ class KnowledgeCommitService(Service):
             None,
         )
 
+    async def _approve_documents(
+        self,
+        row: CommitOperationState,
+        *,
+        user_id: int,
+        db,
+    ) -> ServiceResult[CommitOperationState]:
+        """Confirma todos los documentos del snapshot en un único commit Git."""
+        if row.status != COMMIT_READY or row.clarification is not None:
+            return None, CommitNotPreparedError()
+
+        git = self._git_service()
+        existing = git.find_commit_for_operation(row.operation_id)
+        if existing:
+            # Crash entre el commit Git y la persistencia: se recupera el mismo
+            # commit solo si incluye cada ruta con exactamente ese contenido.
+            if self._matches_existing_commit(git, existing, row.documents):
+                return await self._store_committed_documents(
+                    row,
+                    commit=existing,
+                    outcome=None,
+                    user_id=user_id,
+                    db=db,
+                )
+            await self._mark_approval_failed(
+                row.id, CommitConflictError.code, db
+            )
+            return None, CommitConflictError()
+
+        collision = next(
+            (
+                document
+                for document in row.documents
+                if git.exists(document.path)
+            ),
+            None,
+        )
+        if collision is not None:
+            await self._mark_approval_failed(
+                row.id, CommitConflictError.code, db
+            )
+            return None, CommitConflictError()
+
+        destinations = self._destinations(git)
+        if not destinations:
+            await self._mark_approval_failed(
+                row.id, AreaUnconfiguredError.code, db
+            )
+            return None, AreaUnconfiguredError()
+
+        reasons = self._document_validation_reasons(
+            row.documents, git, destinations
+        )
+        if reasons:
+            await self._mark_approval_failed(
+                row.id, ValidationFailedError.code, db
+            )
+            return None, ValidationFailedError(
+                "The prepared documents are no longer valid: "
+                + ", ".join(reasons),
+                details={"validation_errors": reasons},
+            )
+
+        count = len(row.documents)
+        label = "document" if count == 1 else "documents"
+        try:
+            outcome, error = await self._coordinator(git, db).commit_content(
+                scope=SCOPE_KNOWLEDGE,
+                repo_ref=git.repo_id,
+                workspace_id=None,
+                changes=[
+                    MarkdownChange(document.path, document.content)
+                    for document in row.documents
+                ],
+                git_message=f"Commit {count} {label} to Knowledge",
+                context=CommitContext(
+                    user_id=user_id,
+                    user_label=str(user_id),
+                    operation_id=row.operation_id,
+                    source="knowledge-commit",
+                ),
+                db=db,
+            )
+        except Exception as exc:  # noqa: BLE001 — nunca dejar READY en silencio
+            await self._mark_approval_failed(
+                row.id, CommitFailedError.code, db
+            )
+            return None, CommitFailedError(
+                str(exc) or "The commit failed."
+            )
+        if error:
+            await self._mark_approval_failed(
+                row.id, getattr(error, "code", "COMMIT_FAILED"), db
+            )
+            return None, error
+        return await self._store_committed_documents(
+            row,
+            commit=outcome.commit_sha,
+            outcome=outcome,
+            user_id=user_id,
+            db=db,
+        )
+
+    def _document_validation_reasons(
+        self,
+        documents: Sequence,
+        git: GitService,
+        destinations: Sequence[AreaChoice],
+    ) -> list[str]:
+        """Diagnóstico completo antes de escribir cualquier documento."""
+        validator = ValidationService(git)
+        allowed = {
+            (choice.category, choice.area) for choice in destinations
+        }
+        reasons: list[str] = []
+        paths: set[str] = set()
+        for document in documents:
+            prefix = f"{document.document_id}:"
+            reasons.extend(
+                f"{prefix}{issue.reason}"
+                for issue in validator.validate_okf_detailed(document.content)
+            )
+            if document.document_type not in PROMOTABLE_TYPES:
+                reasons.append(f"{prefix}commit_type_not_promotable")
+            if (
+                document.document_type == ARTIFACT_TYPE
+                and not _is_media_manifest(document.content)
+            ):
+                reasons.append(f"{prefix}commit_artifact_reserved")
+            category = _category_for_type(document.document_type)
+            if not category or category not in PROMOTABLE_CATEGORIES:
+                reasons.append(f"{prefix}commit_category_not_promotable")
+            if document.category != category:
+                reasons.append(f"{prefix}commit_category_mismatch")
+            if (
+                read_frontmatter(document.content).get("type", "")
+                != document.document_type
+            ):
+                reasons.append(f"{prefix}commit_type_mismatch")
+            if (category, document.area) not in allowed:
+                reasons.append(f"{prefix}commit_area_not_authorized")
+            if not self._canonical_document_path(document):
+                reasons.append(f"{prefix}commit_path_not_canonical")
+            if document.path in paths:
+                reasons.append(f"{prefix}commit_path_duplicated")
+            paths.add(document.path)
+        return reasons
+
+    @staticmethod
+    def _canonical_document_path(document) -> bool:
+        """La ruta persistida debe corresponder a su categoría, área y título."""
+        if not document.path or not document.path.endswith(".md"):
+            return False
+        base = (
+            f"{document.category}/{document.area}/"
+            f"{slugify_title(document.title)}"
+        )
+        if not document.path.startswith(base):
+            return False
+        return bool(re.fullmatch(r"(?:-\d+)?\.md", document.path[len(base):]))
+
+    @staticmethod
+    def _matches_existing_commit(
+        git: GitService, commit: str, documents: Sequence
+    ) -> bool:
+        if not documents:
+            return False
+        committed_paths = set(git.commit_bundle(commit).paths)
+        return all(
+            document.path
+            and document.path in committed_paths
+            and git.exists(document.path)
+            and git.read(document.path) == document.content
+            for document in documents
+        )
+
+    async def _mark_approval_failed(
+        self, row_id: int, failure_code: str, db
+    ) -> None:
+        """Deja constancia del fallo sin tocar el snapshot preparado."""
+        await self.KnowledgeCommitOperationRepository.update(
+            row_id, {"failure_code": failure_code}, db=db
+        )
+
+    async def _store_committed_documents(
+        self,
+        row: CommitOperationState,
+        *,
+        commit: str,
+        outcome,
+        user_id: int,
+        db,
+    ) -> ServiceResult[CommitOperationState]:
+        """Persiste el mismo commit para todos los documentos del snapshot."""
+        documents = tuple(
+            document.model_copy(
+                update={
+                    "status": COMMIT_COMMITTED,
+                    "commit": commit,
+                    "reference": stable_reference(
+                        document.path,
+                        hashlib.sha256(
+                            document.content.encode("utf-8")
+                        ).hexdigest(),
+                    ),
+                }
+            )
+            for document in row.documents
+        )
+        decision = CommitDecision(
+            action=COMMIT_ACTION_APPROVE,
+            status=COMMIT_COMMITTED,
+            at=datetime.now(timezone.utc).isoformat(),
+            user_id=user_id,
+            commit=commit,
+            document_index_status=(
+                outcome.document_index_status if outcome else ""
+            ),
+            commit_artifact_status=(
+                outcome.commit_artifact_status if outcome else ""
+            ),
+        )
+        primary = documents[0] if documents else None
+        updated = await self.KnowledgeCommitOperationRepository.update(
+            row.id,
+            {
+                "status": COMMIT_COMMITTED,
+                "needs": "",
+                "path": primary.path if primary else "",
+                "document_type": primary.document_type if primary else "",
+                "category": primary.category if primary else "",
+                "area": primary.area if primary else "",
+                "commit_sha": commit,
+                "failure_code": "",
+                "documents": documents,
+                "clarification": None,
+                "decision": decision,
+            },
+            db=db,
+        )
+        if updated is None:
+            return None, CommitOperationNotFoundError()
+        return updated, None
+
     @handle_service_errors
     async def reject(
         self,
@@ -735,13 +1269,18 @@ class KnowledgeCommitService(Service):
         user_id: int,
         operation_id: str,
         db=None,
-    ) -> ServiceResult[KnowledgeCommitPreparation]:
-        """Descarta la escritura y conserva el documento preparado en la traza."""
+    ) -> ServiceResult[KnowledgeCommitPreparation | CommitOperationState]:
+        """Descarta la escritura y conserva la traza mínima."""
         row = await self._operation(user_id, operation_id, db)
         if row is None:
             return None, CommitOperationNotFoundError()
         if row.status == COMMIT_COMMITTED:
             return None, CommitAlreadyCommittedError()
+        if row.documents:
+            # Un rechazo multi-documento no puede dejar cuerpos preparados.
+            return await self.decline(
+                user_id=user_id, operation_id=operation_id, db=db
+            )
         if row.status != COMMIT_REJECTED:
             await self.KnowledgeCommitOperationRepository.update(
                 row.id, {"status": COMMIT_REJECTED, "needs": ""}, db=db
@@ -755,6 +1294,62 @@ class KnowledgeCommitService(Service):
             ),
             None,
         )
+
+    @handle_service_errors
+    async def decline(
+        self,
+        *,
+        user_id: int,
+        operation_id: str,
+        db=None,
+    ) -> ServiceResult[CommitOperationState]:
+        """Termina la operación y borra el contenido pendiente.
+
+        La declinación es terminal: solo sobreviven el User, el identificador,
+        el estado y la decisión. Los cuerpos preparados no se conservan, de
+        modo que la aprobación posterior no puede escribirlos.
+        """
+        row = await self._operation(user_id, operation_id, db)
+        if row is None:
+            return None, CommitOperationNotFoundError()
+        if row.status == COMMIT_COMMITTED:
+            return None, CommitAlreadyCommittedError()
+        if row.status == COMMIT_REJECTED:
+            return row, None
+
+        decision = CommitDecision(
+            action=COMMIT_ACTION_DECLINE,
+            status=COMMIT_REJECTED,
+            at=datetime.now(timezone.utc).isoformat(),
+            user_id=user_id,
+        )
+        declined = await self.KnowledgeCommitOperationRepository.update(
+            row.id,
+            {
+                "status": COMMIT_REJECTED,
+                "needs": "",
+                "content": "",
+                "prepared_content": "",
+                "document_type": "",
+                "category": "",
+                "area": "",
+                "type_confidence": 0.0,
+                "area_confidence": 0.0,
+                "normalized": False,
+                "model": "",
+                "path": "",
+                "commit_sha": "",
+                "failure_code": "",
+                "documents": (),
+                "clarification": None,
+                "decision": decision,
+            },
+            db=db,
+            user_id=user_id,
+        )
+        if declined is None:
+            return None, CommitOperationNotFoundError()
+        return declined, None
 
     @handle_service_errors
     async def commit(

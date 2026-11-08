@@ -9,7 +9,7 @@ sigue siendo suya.
 import json
 import time
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import httpx
 from fastapi import Depends
@@ -81,6 +81,41 @@ NORMALIZER_RESPONSE_FORMAT = {
     },
 }
 
+#: Instrucciones del borrador de perspectiva. Siempre en inglés. Reutiliza el
+#: modelo configurado para normalizar, pero redacta una perspectiva del aporte
+#: y elige un destino dentro del catálogo ya autorizado por el backend.
+PERSPECTIVE_SYSTEM_PROMPT = (
+    "You draft one perspective of a knowledge contribution as one OKF Markdown "
+    "document. Use only the supplied contribution as evidence. You may organize "
+    "it for the requested perspective, but never add, remove or invent facts, "
+    "names, numbers or claims. Put exactly one `type`, `title` and `description` "
+    "in the YAML frontmatter between two `---` delimiter lines. `type` must be "
+    "one of: {types}. Choose the destination only from the supplied catalog and "
+    "return its `category` and `area` exactly as listed; never invent a "
+    "destination. Never wrap the document in code fences, never add commentary, "
+    "and never claim the document was saved."
+)
+
+#: Contrato de salida del borrador de perspectiva.
+PERSPECTIVE_RESPONSE_FORMAT = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "okf_perspective",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "document": {"type": "string"},
+                "document_type": {"type": "string"},
+                "category": {"type": "string"},
+                "area": {"type": "string"},
+            },
+            "required": ["document", "document_type", "category", "area"],
+        },
+    },
+}
+
 
 #: Instrucciones del sondeo. Pide JSON sin imponer un esquema: la persona
 #: necesita ver la forma real que devuelve el modelo para poder mapearla.
@@ -105,6 +140,18 @@ class CommitNormalization:
     content: str
     model: str
     applied: bool
+
+
+@dataclass(frozen=True)
+class CommitPerspectiveDraft:
+    """Perspectiva redactada con su destino propuesto dentro del catálogo."""
+
+    content: str
+    document_type: str
+    category: str
+    area: str
+    title: str = ""
+    model: str = ""
 
 
 @dataclass(frozen=True)
@@ -199,6 +246,65 @@ class CommitNormalizerProvider:
         if settings.DEBUG_TRACE:
             trace("normalizer.response", **self._diagnostics(response))
         return self._parse(response, mapping)
+
+    async def draft_perspective(
+        self,
+        content: str,
+        *,
+        perspective: str,
+        destinations,
+        allowed_types: Sequence[str] = (),
+        previous: str = "",
+        issues: Sequence[str] = (),
+        locale: str = "",
+    ) -> CommitPerspectiveDraft:
+        """Redacta una perspectiva y elige un destino del catálogo autorizado."""
+        if not self.available:
+            raise ProviderUnavailableError("The commit normalizer is not configured.")
+
+        payload = {
+            "model": self._model,
+            "temperature": 0,
+            "messages": self._perspective_messages(
+                content,
+                perspective=perspective,
+                destinations=destinations,
+                allowed_types=allowed_types,
+                previous=previous,
+                issues=issues,
+                locale=locale,
+            ),
+            "response_format": PERSPECTIVE_RESPONSE_FORMAT,
+        }
+        trace(
+            "normalizer.perspective.request",
+            model=self._model,
+            perspective=perspective,
+            repair=bool(previous and issues),
+            issue_count=len(issues),
+            destination_count=len(destinations),
+        )
+        try:
+            response = await self._post(payload)
+        except httpx.TimeoutException as exc:
+            raise ProviderTimeoutError(
+                "The perspective specialist timed out."
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise ProviderUnavailableError(
+                "The perspective specialist is not reachable."
+            ) from exc
+
+        if response.status_code == 429:
+            raise RateLimitedError("The perspective specialist reached its rate limit.")
+        if response.status_code >= 400:
+            raise ProviderUnavailableError(
+                "The perspective specialist rejected the request "
+                f"({response.status_code})."
+            )
+        if settings.DEBUG_TRACE:
+            trace("normalizer.perspective.response", **self._diagnostics(response))
+        return replace(self._parse_perspective(response), model=self._model)
 
     async def probe(self, content: str, *, allowed_types: Sequence[str] = ()) -> CommitNormalizerProbe:
         """Pide al modelo un JSON sin imponer el esquema del sistema."""
@@ -330,6 +436,80 @@ class CommitNormalizerProvider:
         return messages
 
     @staticmethod
+    def _perspective_messages(
+        content: str,
+        *,
+        perspective: str,
+        destinations,
+        allowed_types: Sequence[str],
+        previous: str,
+        issues: Sequence[str],
+        locale: str,
+    ) -> list[dict[str, str]]:
+        types = ", ".join(allowed_types) or "the supported OKF types"
+        catalog = "\n".join(
+            f"- {destination.category}/{destination.area}: "
+            f"{destination.description}"
+            for destination in destinations
+        ) or "- The catalog is empty."
+        parts = [
+            f"Perspective: {perspective}",
+            f"Authorized destination catalog:\n{catalog}",
+        ]
+        if locale:
+            parts.append(f"Write the document body in the language '{locale}'.")
+        parts.append(f"Contribution:\n{content}")
+        if previous and issues:
+            parts.append(f"Previous draft:\n{previous}")
+            parts.append(
+                "Correct only these problems and return the whole document "
+                "again: " + "; ".join(issues)
+            )
+        return [
+            {
+                "role": "system",
+                "content": PERSPECTIVE_SYSTEM_PROMPT.format(types=types),
+            },
+            {"role": "user", "content": "\n\n".join(parts)},
+        ]
+
+    @staticmethod
+    def _parse_perspective(response: httpx.Response) -> CommitPerspectiveDraft:
+        try:
+            payload = response.json()
+            content = payload["choices"][0]["message"]["content"]
+            data = json.loads(content)
+            document = data["document"]
+            document_type = data["document_type"]
+            category = data["category"]
+            area = data["area"]
+        except (KeyError, IndexError, TypeError, ValueError) as exc:
+            trace(
+                "normalizer.perspective.invalid_output",
+                **CommitNormalizerProvider._diagnostics(response),
+                reason=str(exc),
+            )
+            raise InvalidProviderOutputError(
+                "The perspective specialist did not return a document."
+            ) from exc
+
+        fields = (document, document_type, category, area)
+        if not isinstance(document, str) or not document.strip():
+            raise InvalidProviderOutputError(
+                "The perspective specialist returned an empty document."
+            )
+        if not all(isinstance(value, str) and value.strip() for value in fields[1:]):
+            raise InvalidProviderOutputError(
+                "The perspective specialist returned an incomplete destination."
+            )
+        return CommitPerspectiveDraft(
+            content=document.strip(),
+            document_type=document_type.strip(),
+            category=category.strip(),
+            area=area.strip(),
+        )
+
+    @staticmethod
     def _response_format(mapping_path: str) -> dict:
         """El esquema fijo solo sirve cuando el mapeo apunta al campo directo.
 
@@ -450,6 +630,69 @@ class CommitNormalizerService(Service):
             ),
             None,
         )
+
+    @injectable
+    @handle_service_errors
+    async def perspective_provider(
+        self,
+        db: AsyncSession = Depends(get_async_db),
+        cache: CacheProvider | None = None,
+    ) -> ServiceResult[CommitNormalizerProvider]:
+        """Resuelve una sola vez el proveedor del borrador de perspectivas.
+
+        La configuración se lee antes del fan-out de especialistas para no
+        compartir una ``AsyncSession`` entre llamadas concurrentes.
+        """
+        config, error = await self.AIConfigurationService.get_openrouter_settings(
+            db=db, cache=cache
+        )
+        if error:
+            return None, error
+        if not config.commit_normalizer_model:
+            return None, ProviderUnavailableError(
+                "The commit normalizer is not configured."
+            )
+        return (
+            CommitNormalizerProvider(
+                base_url=config.base_url,
+                api_key=settings.OPENROUTER_API_KEY,
+                model=config.commit_normalizer_model,
+            ),
+            None,
+        )
+
+    @injectable
+    @handle_service_errors
+    async def draft_perspective(
+        self,
+        content: str,
+        *,
+        perspective: str,
+        destinations,
+        allowed_types: Sequence[str] = (),
+        previous: str = "",
+        issues: Sequence[str] = (),
+        locale: str = "",
+        provider: CommitNormalizerProvider | None = None,
+        db: AsyncSession = Depends(get_async_db),
+        cache: CacheProvider | None = None,
+    ) -> ServiceResult[CommitPerspectiveDraft]:
+        """Redacta una perspectiva con el modelo ya configurado para el commit."""
+        if provider is None:
+            provider, error = await self.perspective_provider(db=db, cache=cache)
+            if error:
+                return None, error
+
+        draft = await provider.draft_perspective(
+            content,
+            perspective=perspective,
+            destinations=destinations,
+            allowed_types=allowed_types,
+            previous=previous,
+            issues=issues,
+            locale=locale,
+        )
+        return draft, None
 
     @injectable
     @handle_service_errors

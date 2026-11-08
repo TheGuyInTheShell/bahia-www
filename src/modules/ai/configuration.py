@@ -19,6 +19,10 @@ from .constants import (
     DEFAULT_OPENROUTER_EMBEDDING_DIMENSIONS,
     DEFAULT_OPENROUTER_EMBEDDING_MODEL,
     DEFAULT_OPENROUTER_EMBEDDING_VERSION,
+    DEFAULT_OPENROUTER_FIND_BUDGET,
+    DEFAULT_OPENROUTER_SEARCH_BUDGET,
+    DEFAULT_OPENROUTER_SEARCH_ONE_BUDGET,
+    DEFAULT_OPENROUTER_SYNTHESIS_BUDGET,
 )
 from .normalizer.mapping import MappingError, SYSTEM_MAPPING_FIELDS, validate_path
 from src.modules.options.repository import OptionsRepository
@@ -33,6 +37,10 @@ DEFAULT_OPENROUTER_SETTINGS = {
     "embedding_model": DEFAULT_OPENROUTER_EMBEDDING_MODEL,
     "embedding_version": DEFAULT_OPENROUTER_EMBEDDING_VERSION,
     "embedding_dimensions": DEFAULT_OPENROUTER_EMBEDDING_DIMENSIONS,
+    "find_budget": DEFAULT_OPENROUTER_FIND_BUDGET,
+    "search_budget": DEFAULT_OPENROUTER_SEARCH_BUDGET,
+    "search_one_budget": DEFAULT_OPENROUTER_SEARCH_ONE_BUDGET,
+    "synthesis_budget": DEFAULT_OPENROUTER_SYNTHESIS_BUDGET,
 }
 
 #: La configuración se cachea entera para que el mapeo no se lea de la base
@@ -56,6 +64,18 @@ class OpenRouterSettings(BaseModel):
     )
     embedding_dimensions: int = Field(
         default=DEFAULT_OPENROUTER_EMBEDDING_DIMENSIONS, ge=1, le=65536, strict=True
+    )
+    find_budget: int = Field(
+        default=DEFAULT_OPENROUTER_FIND_BUDGET, ge=0, strict=True
+    )
+    search_budget: int = Field(
+        default=DEFAULT_OPENROUTER_SEARCH_BUDGET, ge=0, strict=True
+    )
+    search_one_budget: int = Field(
+        default=DEFAULT_OPENROUTER_SEARCH_ONE_BUDGET, ge=0, strict=True
+    )
+    synthesis_budget: int = Field(
+        default=DEFAULT_OPENROUTER_SYNTHESIS_BUDGET, ge=0, strict=True
     )
 
     @field_validator(

@@ -46,6 +46,7 @@ class CommitIndexSearchRepository(Repository):
         model_version: str,
         dimensions: int,
         area: str | None = None,
+        category: str | None = None,
         limit: int = 10,
         db: AsyncSession = Depends(get_async_db),
     ) -> list[SearchHit]:
@@ -60,6 +61,8 @@ class CommitIndexSearchRepository(Repository):
         best: dict[str, SearchHit] = {}
         for embedding in embeddings:
             if embedding.repo_ref != repo_ref:
+                continue
+            if category and category not in self._categories_from_content(embedding.content_md):
                 continue
             if area and area not in self._areas_from_content(embedding.content_md):
                 continue
@@ -91,6 +94,17 @@ class CommitIndexSearchRepository(Repository):
     def _areas_from_content(self, content: str) -> list[str]:
         for line in content.splitlines():
             if not line.startswith("areas:"):
+                continue
+            try:
+                values = json.loads(line.partition(":")[2].strip())
+            except ValueError:
+                return []
+            return [str(value) for value in values] if isinstance(values, list) else []
+        return []
+
+    def _categories_from_content(self, content: str) -> list[str]:
+        for line in content.splitlines():
+            if not line.startswith("categories:"):
                 continue
             try:
                 values = json.loads(line.partition(":")[2].strip())

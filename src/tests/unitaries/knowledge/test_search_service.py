@@ -126,6 +126,381 @@ class TestKnowledgeSearchService:
         assert error is None
         assert hits == []
 
+
+class TestGuidedSearchModes:
+    """Cada modo consume el presupuesto configurado en AI Options."""
+
+    def _destinations(self):
+        from src.modules.ai.providers.contracts import AuthorizedDestination
+
+        return [
+            AuthorizedDestination(
+                id=f"knowledge:{category}:sistemas",
+                scope="knowledge",
+                repo_ref="knowledge",
+                workspace_id=None,
+                category=category,
+                area="sistemas",
+                description="documents vectoriales y conocimiento del dominio",
+            )
+            for category in ("definitions", "workflows", "decisions")
+        ]
+
+    def _configuration(self, **overrides):
+        from src.modules.ai.configuration import OpenRouterSettings
+
+        class FakeAIConfiguration:
+            async def get_openrouter_settings(self, db=None, cache=None):
+                return OpenRouterSettings(**overrides), None
+
+        return FakeAIConfiguration()
+
+    def _catalog(self, destinations):
+        async def catalog(area, db):
+            if area:
+                return [d for d in destinations if d.area == area]
+            return list(destinations)
+
+        return catalog
+
+    def _inner_search_spy(self):
+        from src.modules.documents.search.schemas import KnowledgeSearchResultSet
+
+        class InnerSearchSpy:
+            def __init__(self):
+                self.calls = []
+
+            async def search(self, query, area=None, limit=10, db=None, category=None):
+                self.calls.append({"query": query, "area": area, "limit": limit, "category": category})
+                return (
+                    KnowledgeSearchResultSet(hits=[], retrieval="semantic"),
+                    None,
+                )
+
+        return InnerSearchSpy()
+
+    def _service(self, tmp_path, destinations, **budgets):
+        return KnowledgeSearchService(
+            locator=RepositoryLocator(
+                root=tmp_path / "repos", knowledge_ref="knowledge"
+            ),
+            configuration_service=self._configuration(**budgets),
+            catalog=self._catalog(destinations),
+        )
+
+    @pytest.mark.asyncio
+    async def test_search_mode_spends_the_configured_search_budget(self, tmp_path):
+        destinations = self._destinations()
+        spy = self._inner_search_spy()
+        service = self._service(tmp_path, destinations, search_budget=2)
+        service.search = spy.search
+
+        result, error = await service.guided_search("search", "vectoriales", db=None)
+
+        assert error is None
+        assert len(spy.calls) == 2
+        assert all(call["query"] == "vectoriales" for call in spy.calls)
+        assert result.termination == "budget_exhausted"
+        assert result.partial_coverage is True
+
+    @pytest.mark.asyncio
+    async def test_search_one_mode_spends_the_configured_search_one_budget(self, tmp_path):
+        destinations = self._destinations()
+        spy = self._inner_search_spy()
+        service = self._service(tmp_path, destinations, search_one_budget=1)
+        service.search = spy.search
+
+        result, error = await service.guided_search("search:one", "vectoriales", db=None)
+
+        assert error is None
+        assert len(spy.calls) == 1
+        assert result.termination == "budget_exhausted"
+        assert result.partial_coverage is True
+
+    @pytest.mark.asyncio
+    async def test_search_with_a_zero_research_budget_performs_no_search(self, tmp_path):
+        destinations = self._destinations()
+        spy = self._inner_search_spy()
+        service = self._service(tmp_path, destinations, search_budget=0)
+        service.search = spy.search
+
+        result, error = await service.guided_search("search", "vectoriales", db=None)
+
+        assert error is None
+        assert spy.calls == []
+        assert result.hits == []
+        assert result.termination == "budget_exhausted"
+        assert result.partial_coverage is True
+
+    @pytest.mark.asyncio
+    async def test_guided_search_completes_when_the_planner_is_satisfied(self, tmp_path):
+        from src.modules.knowledge.search.guided import (
+            ResearchAction,
+            ResearchPlan,
+        )
+
+        destinations = self._destinations()
+        spy = self._inner_search_spy()
+
+        class SatisfiedPlanner:
+            def __init__(self):
+                self.calls = 0
+
+            async def plan(self, input):
+                self.calls += 1
+                if self.calls == 1:
+                    return ResearchPlan(
+                        actions=(ResearchAction(input.destinations[0].id, "vectoriales"),)
+                    )
+                return ResearchPlan()
+
+        service = KnowledgeSearchService(
+            locator=RepositoryLocator(
+                root=tmp_path / "repos", knowledge_ref="knowledge"
+            ),
+            configuration_service=self._configuration(search_budget=2),
+            catalog=self._catalog(destinations),
+            planner=SatisfiedPlanner(),
+        )
+        service.search = spy.search
+
+        result, error = await service.guided_search("search", "vectoriales", db=None)
+
+        assert error is None
+        assert len(spy.calls) == 1
+        assert result.termination == "completed"
+        assert result.partial_coverage is False
+
+    @pytest.mark.asyncio
+    async def test_guided_search_surfaces_the_planner_clarification(self, tmp_path):
+        destinations = self._destinations()
+        spy = self._inner_search_spy()
+        service = self._service(tmp_path, destinations, search_budget=2)
+        service.search = spy.search
+
+        result, error = await service.guided_search("search", "zzelqvist", db=None)
+
+        assert error is None
+        assert spy.calls == []
+        assert result.hits == []
+        assert result.clarification
+        assert result.termination == "clarification"
+
+    @pytest.mark.asyncio
+    async def test_explicit_area_restricts_destinations_to_that_area(self, tmp_path):
+        git = GitService(tmp_path / "repos" / "knowledge", repo_id="knowledge")
+        git.ensure_repository()
+        for area in ("sistemas", "ventas"):
+            git.write_atomic(
+                f"definitions/{area}/index.md",
+                f"---\ntype: definition\ntitle: {area}\n"
+                f'description: "documents vectoriales del área"\n---\n\n# {area}\n\n'
+                "Área para documentos vectoriales.\n",
+            )
+            git.commit(
+                [f"definitions/{area}/index.md"],
+                f"Seed {area}",
+                CommitContext(user_id=1, user_label="Test", operation_id="seed"),
+            )
+        spy = self._inner_search_spy()
+        service = KnowledgeSearchService(
+            locator=RepositoryLocator(root=tmp_path / "repos", knowledge_ref="knowledge"),
+            configuration_service=self._configuration(search_budget=2),
+        )
+        service.search = spy.search
+
+        result, error = await service.guided_search(
+            "search", "vectoriales", area="sistemas", db=None
+        )
+
+        assert error is None
+        assert spy.calls
+        assert {call["area"] for call in spy.calls} == {"sistemas"}
+
+    @pytest.mark.asyncio
+    async def test_guided_search_scopes_searches_by_destination_category(self, tmp_path):
+        destinations = self._destinations()
+        spy = self._inner_search_spy()
+        service = self._service(tmp_path, destinations, search_budget=2)
+        service.search = spy.search
+
+        result, error = await service.guided_search("search", "vectoriales", db=None)
+
+        assert error is None
+        assert len(spy.calls) == 2
+        assert {call["category"] for call in spy.calls} == {"decisions", "definitions"}
+
+    @pytest.mark.asyncio
+    async def test_destinations_resolve_through_the_shared_catalog_resolver(
+        self, tmp_path, monkeypatch
+    ):
+        destinations = self._destinations()
+
+        async def fake_resolve_destinations(area=None, db=None, catalog=None, fallback=None):
+            return list(destinations)
+
+        monkeypatch.setattr(
+            "src.modules.knowledge.search.services.resolve_destinations",
+            fake_resolve_destinations,
+        )
+        service = self._service(tmp_path, destinations)
+
+        resolved = await service.destinations("sistemas")
+
+        assert resolved == destinations
+
+    @pytest.mark.asyncio
+    async def test_git_derived_catalog_spans_every_area(self, tmp_path):
+        git = GitService(tmp_path / "repos" / "knowledge", repo_id="knowledge")
+        git.ensure_repository()
+        for area in ("sistemas", "ventas"):
+            git.write_atomic(
+                f"definitions/{area}/index.md",
+                f"---\ntype: definition\ntitle: {area}\n"
+                f'description: "documents vectoriales del área"\n---\n\n# {area}\n\n'
+                "Área para documentos vectoriales.\n",
+            )
+            git.commit(
+                [f"definitions/{area}/index.md"],
+                f"Seed {area}",
+                CommitContext(user_id=1, user_label="Test", operation_id="seed"),
+            )
+        spy = self._inner_search_spy()
+        service = KnowledgeSearchService(
+            locator=RepositoryLocator(root=tmp_path / "repos", knowledge_ref="knowledge"),
+            configuration_service=self._configuration(search_budget=2),
+        )
+        service.search = spy.search
+
+        result, error = await service.guided_search("search", "vectoriales", db=None)
+
+        assert error is None
+        assert {call["area"] for call in spy.calls} == {"sistemas", "ventas"}
+
+    @pytest.mark.asyncio
+    async def test_guided_search_reports_the_inner_retrieval(self, tmp_path):
+        from src.modules.documents.search.schemas import KnowledgeSearchResultSet
+
+        destinations = self._destinations()
+
+        class LexicalSpy:
+            def __init__(self):
+                self.calls = 0
+
+            async def search(self, query, area=None, limit=10, db=None, category=None):
+                self.calls += 1
+                return KnowledgeSearchResultSet(hits=[], retrieval="lexical"), None
+
+        spy = LexicalSpy()
+        service = self._service(tmp_path, destinations, search_budget=1)
+        service.search = spy.search
+
+        result, error = await service.guided_search("search", "vectoriales", db=None)
+
+        assert error is None
+        assert result.retrieval == "lexical"
+
+
+class TestCommitIndexCategoryScope:
+    """La pata memo/diff respeta la categoría de la búsqueda guiada."""
+
+    class _Embeddings:
+        def __init__(self):
+            self.kwargs = None
+
+        async def list_ready_chunks(self, **kwargs):
+            self.kwargs = kwargs
+            return []
+
+    class _CommitSearch:
+        def __init__(self):
+            from src.modules.documents.search.schemas import SearchHit
+
+            self.kwargs = None
+            self._hits = {
+                "definitions": SearchHit(
+                    reference="commit:definitions:sistemas",
+                    path="commit:definitions:sistemas",
+                    commit="a" * 40,
+                    excerpt="definitions memo",
+                    score=0.9,
+                    source_kind="commit_memo",
+                ),
+                "reports": SearchHit(
+                    reference="commit:reports:sistemas",
+                    path="commit:reports:sistemas",
+                    commit="b" * 40,
+                    excerpt="reports memo",
+                    score=0.8,
+                    source_kind="commit_memo",
+                ),
+            }
+
+        async def search_similar(self, query_vector, **kwargs):
+            self.kwargs = kwargs
+            category = kwargs.get("category")
+            if category is None:
+                return list(self._hits.values())
+            hit = self._hits.get(category)
+            return [hit] if hit is not None else []
+
+    def _service(self, tmp_path):
+        from src.modules.ai.embedding.services import LocalEmbeddingProvider
+
+        git = GitService(tmp_path / "repos" / "knowledge", repo_id="knowledge")
+        git.ensure_repository()
+        service = KnowledgeSearchService(
+            locator=RepositoryLocator(
+                root=tmp_path / "repos", knowledge_ref="knowledge"
+            ),
+            provider=LocalEmbeddingProvider(dimensions=2),
+        )
+        embeddings = self._Embeddings()
+        commits = self._CommitSearch()
+        service.KnowledgeEmbeddingRepository = embeddings
+        service.CommitIndexSearchRepository = commits
+        return service, embeddings, commits
+
+    @pytest.mark.asyncio
+    async def test_category_scope_excludes_other_categories_commit_hits(
+        self, tmp_path
+    ):
+        service, embeddings, commits = self._service(tmp_path)
+
+        result, error = await service.search(
+            "vectorial",
+            area="sistemas",
+            category="definitions",
+            db=object(),
+        )
+
+        assert error is None
+        assert [hit.path for hit in result.hits] == [
+            "commit:definitions:sistemas"
+        ]
+        assert embeddings.kwargs["category"] == "definitions"
+        assert commits.kwargs["category"] == "definitions"
+
+    @pytest.mark.asyncio
+    async def test_no_category_keeps_the_whole_corpus_commit_hits(self, tmp_path):
+        service, embeddings, commits = self._service(tmp_path)
+
+        result, error = await service.search(
+            "vectorial",
+            area="sistemas",
+            category=None,
+            db=object(),
+        )
+
+        assert error is None
+        assert {hit.path for hit in result.hits} == {
+            "commit:definitions:sistemas",
+            "commit:reports:sistemas",
+        }
+        assert embeddings.kwargs["category"] is None
+        assert commits.kwargs["category"] is None
+
+
 # --- Recuperación semántica -------------------------------------------------
 
 

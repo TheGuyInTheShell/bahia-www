@@ -17,6 +17,7 @@ class AIError(BaseError):
 
     message = "The AI runtime could not complete the operation."
     code = "AI_ERROR"
+    status_code = 500
 
 
 class ProviderUnavailableError(AIError):
@@ -24,6 +25,7 @@ class ProviderUnavailableError(AIError):
 
     message = "The provider is not available."
     code = "PROVIDER_UNAVAILABLE"
+    status_code = 503
 
 
 class ProviderTimeoutError(AIError):
@@ -31,6 +33,7 @@ class ProviderTimeoutError(AIError):
 
     message = "The provider timed out."
     code = "PROVIDER_TIMEOUT"
+    status_code = 504
 
 
 class InvalidProviderOutputError(AIError):
@@ -38,6 +41,7 @@ class InvalidProviderOutputError(AIError):
 
     message = "The provider returned an invalid output."
     code = "INVALID_PROVIDER_OUTPUT"
+    status_code = 502
 
 
 class RateLimitedError(AIError):
@@ -45,6 +49,7 @@ class RateLimitedError(AIError):
 
     message = "The provider rate limit was reached."
     code = "RATE_LIMITED"
+    status_code = 429
 
 
 class ClarificationRequiredError(AIError):
@@ -52,6 +57,7 @@ class ClarificationRequiredError(AIError):
 
     message = "The intent is ambiguous and needs an explicit choice."
     code = "CLARIFICATION_REQUIRED"
+    status_code = 409
 
 
 class ToolNotAllowedError(AIError):
@@ -59,6 +65,7 @@ class ToolNotAllowedError(AIError):
 
     message = "The requested tool is not allowed."
     code = "TOOL_NOT_ALLOWED"
+    status_code = 403
 
 
 class ToolArgumentError(AIError):
@@ -66,6 +73,7 @@ class ToolArgumentError(AIError):
 
     message = "The tool arguments were rejected."
     code = "TOOL_ARGUMENT_INVALID"
+    status_code = 422
 
 
 class PathNotAllowedError(AIError):
@@ -73,6 +81,7 @@ class PathNotAllowedError(AIError):
 
     message = "The path is outside the allowed scope."
     code = "PATH_NOT_ALLOWED"
+    status_code = 403
 
 
 class OperationTimeoutError(AIError):
@@ -80,6 +89,7 @@ class OperationTimeoutError(AIError):
 
     message = "The operation exceeded its time budget."
     code = "OPERATION_TIMEOUT"
+    status_code = 504
 
 
 ServiceResult = CoreServiceResult[T]

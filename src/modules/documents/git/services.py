@@ -251,6 +251,13 @@ class GitService:
         for path in paths:
             self._run("add", "--", path)
 
+    def unstage(self, paths: Iterable[str]) -> None:
+        """Quita del índice las rutas indicadas sin tocar el árbol de trabajo."""
+        pending = tuple(paths)
+        if not pending:
+            return
+        self._run("reset", "-q", "--", *pending, check=False)
+
     def commit(
         self,
         paths: Sequence[str],

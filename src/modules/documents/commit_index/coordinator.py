@@ -113,16 +113,24 @@ class CommitCoordinator:
             return None, CommitFailedError("There is no content to commit.")
 
         previous: dict[str, Optional[str]] = {}
-        for change in changes:
-            path = git.relative_path(change.path)
-            exists = git.exists(path)
-            previous[path] = git.read(path) if exists else None
-            if change.expected_content_hash and exists:
-                if git.content_hash(path) != change.expected_content_hash:
-                    return None, RevisionConflictError(
-                        f"The document '{path}' changed since it was prepared."
-                    )
-            git.write_atomic(path, change.content)
+        written: dict[str, Optional[str]] = {}
+        try:
+            for change in changes:
+                path = git.relative_path(change.path)
+                exists = git.exists(path)
+                previous[path] = git.read(path) if exists else None
+                if change.expected_content_hash and exists:
+                    if git.content_hash(path) != change.expected_content_hash:
+                        return None, RevisionConflictError(
+                            f"The document '{path}' changed since it was prepared."
+                        )
+                git.write_atomic(path, change.content)
+                written[path] = previous[path]
+        except Exception as exc:  # noqa: BLE001 — restaura lo ya escrito
+            self._restore(git, written)
+            return None, CommitFailedError(
+                str(exc) or "The document could not be written."
+            )
         self.events.append("update_docs")
 
         sources = [
@@ -205,6 +213,13 @@ class CommitCoordinator:
         return self._git_factory(repo_ref)
 
     def _restore(self, git: GitService, previous: dict[str, Optional[str]]) -> None:
+        # Un intento fallido no puede dejar rutas preparadas en el índice:
+        # un commit posterior las arrastraría aunque el documento no se haya
+        # confirmado.
+        try:
+            git.unstage(previous)
+        except Exception:  # noqa: BLE001 — restaurar es best-effort
+            pass
         for path, content in previous.items():
             try:
                 if content is None:

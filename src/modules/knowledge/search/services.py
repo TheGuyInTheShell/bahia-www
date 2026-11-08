@@ -11,6 +11,7 @@ from pathlib import Path
 from core.config.settings import settings
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
 from core.lib.decorators.repositories import Repositories
+from core.lib.decorators.services import Services
 from core.lib.register.service import Service
 
 from ...ai.configuration import AIConfigurationService
@@ -24,7 +25,16 @@ from ...documents.git.locator import RepositoryLocator
 from ...documents.git.services import GitService
 from ...documents.search.schemas import KnowledgeSearchResultSet, SearchHit
 from ...documents.search.services import DocumentService, excerpt_of, stable_reference
+from ..exceptions import ValidationFailedError
 from ..embedding.repository import KnowledgeEmbeddingRepository
+from .destinations import knowledge_destinations, resolve_destinations
+from .guided import (
+    TERMINATION_CLARIFICATION,
+    GuidedResearchService,
+)
+from .planner import JevResearchPlanner, resolve_clarification
+
+GUIDED_SEARCH_MODES = frozenset({"search", "search:one"})
 
 
 def select_single_hit(hits: list[SearchHit]) -> tuple[list[SearchHit], bool]:
@@ -39,22 +49,53 @@ def select_single_hit(hits: list[SearchHit]) -> tuple[list[SearchHit], bool]:
 
 
 @Repositories(KnowledgeEmbeddingRepository, CommitIndexSearchRepository)
+@Services(GuidedResearchService)
 class KnowledgeSearchService(Service):
     """Busca en Knowledge global y conserva referencias Git de cada resultado."""
 
     KnowledgeEmbeddingRepository: KnowledgeEmbeddingRepository
     CommitIndexSearchRepository: CommitIndexSearchRepository
+    GuidedResearchService: GuidedResearchService
 
     def __init__(
         self,
         locator: RepositoryLocator | None = None,
         provider=None,
         configuration_service=None,
+        catalog=None,
+        planner=None,
     ) -> None:
         super().__init__()
         self._locator = locator or RepositoryLocator()
         self._provider = provider
         self._configuration = configuration_service or AIConfigurationService()
+        self._catalog = catalog
+        self._planner = planner or JevResearchPlanner()
+
+    async def destinations(self, area: str | None = None, db=None):
+        """Destinos autorizados para la investigación guiada.
+
+        Catálogo inyectable para pruebas; en producción se deriva del
+        corpus canónico (las carpetas de área con su ``index.md``). La
+        resolución del catálogo vive en el módulo de destinations para
+        que búsqueda y find compartan una sola vía.
+        """
+        return await resolve_destinations(
+            area=area, db=db, catalog=self._catalog, fallback=self._git_destinations
+        )
+
+    def _git_destinations(self, area, db):
+        return knowledge_destinations(self._git(), area=area)
+
+    async def _budget_for(self, mode: str, db=None):
+        configuration, error = await self._configuration.get_openrouter_settings(db=db)
+        if error:
+            return None, error
+        if mode == "search:one":
+            return configuration.search_one_budget, None
+        if mode == "search":
+            return configuration.search_budget, None
+        return None, ValidationFailedError("The search mode is not supported.")
 
     async def _semantic_provider(self):
         if self._provider is not None:
@@ -71,12 +112,62 @@ class KnowledgeSearchService(Service):
         return GitService(Path(root), repo_id=self._locator.knowledge_ref())
 
     @handle_service_errors
+    async def guided_search(
+        self,
+        mode: str,
+        query: str,
+        area: str | None = None,
+        limit: int = 10,
+        db=None,
+        *,
+        locale: str = "",
+    ) -> ServiceResult[KnowledgeSearchResultSet]:
+        """Investigación guiada por presupuesto sobre destinos autorizados."""
+        normalized = (mode or "search").strip()
+        if normalized not in GUIDED_SEARCH_MODES:
+            return None, ValidationFailedError("The search mode is not supported.")
+        query = (query or "").strip()
+        if not query:
+            return KnowledgeSearchResultSet(hits=[], retrieval="lexical"), None
+        budget, error = await self._budget_for(normalized, db=db)
+        if error:
+            return None, error
+        destinations = await self.destinations(area, db)
+        result, error = await self.GuidedResearchService.research(
+            normalized,
+            query,
+            destinations,
+            budget,
+            search=self,
+            planner=self._planner,
+            db=db,
+        )
+        if error:
+            return None, error
+        language = (locale or "").strip() or "en"
+        clarification = (
+            resolve_clarification(result.clarification, language)
+            if result.termination == TERMINATION_CLARIFICATION
+            else None
+        )
+        limit = max(1, min(int(limit or 10), 50))
+        return KnowledgeSearchResultSet(
+            hits=list(result.hits[:limit]),
+            retrieval=result.retrieval,
+            partial_coverage=result.partial_coverage,
+            termination=result.termination,
+            clarification=clarification,
+        ), None
+
+    @handle_service_errors
     async def search(
         self,
         query: str,
         area: str | None = None,
         limit: int = 10,
         db=None,
+        *,
+        category: str | None = None,
     ) -> ServiceResult[KnowledgeSearchResultSet]:
         if not query.strip():
             return KnowledgeSearchResultSet(hits=[], retrieval="lexical"), None
@@ -85,10 +176,9 @@ class KnowledgeSearchService(Service):
             return KnowledgeSearchResultSet(hits=[], retrieval="lexical"), None
 
         area_slug = (area or "").strip()
+        categories = (category,) if category else KNOWLEDGE_CATEGORIES
         prefixes = (
-            tuple(f"{category}/{area_slug}" for category in KNOWLEDGE_CATEGORIES)
-            if area_slug
-            else None
+            tuple(f"{slug}/{area_slug}" for slug in categories) if area_slug else None
         )
         lexical = DocumentService(git).search_lexical(
             query,
@@ -108,6 +198,7 @@ class KnowledgeSearchService(Service):
                 model_version=provider.model_version,
                 dimensions=provider.dimensions,
                 area=area_slug or None,
+                category=category,
                 db=db,
             )
             commit_hits = await self._commit_search().search_similar(
@@ -119,6 +210,7 @@ class KnowledgeSearchService(Service):
                 model_version=provider.model_version,
                 dimensions=provider.dimensions,
                 area=area_slug or None,
+                category=category,
                 limit=limit,
                 db=db,
             )

@@ -30,6 +30,7 @@ def test_find_response_contains_synthesis_without_search_hits():
         "clarification": None,
         "summary": "Summary",
         "citations": ["definitions/topic/index.md@abc"],
+        "partial_coverage": False,
     }
 
 
@@ -42,7 +43,20 @@ def test_search_response_contains_hits_without_synthesis_fields():
         "ambiguous": False,
         "clarification": None,
         "hits": [],
+        "partial_coverage": False,
     }
+
+
+def test_search_response_exposes_the_partial_coverage_signal():
+    response = KnowledgeSearchResponse(hits=[], partial_coverage=True)
+
+    assert response.model_dump()["partial_coverage"] is True
+
+
+def test_find_response_exposes_the_partial_coverage_signal():
+    response = KnowledgeFindResponse(summary="Summary", citations=[], partial_coverage=True)
+
+    assert response.model_dump()["partial_coverage"] is True
 
 
 def test_search_and_find_are_distinct_api_routes():

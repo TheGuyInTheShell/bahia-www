@@ -6,6 +6,11 @@ El contrato de `001-two-chat-workspace-flow` define la forma del error:
 
 Los códigos son de dominio y estables; el estado HTTP se deriva del código
 para que el cliente no tenga que adivinarlo.
+
+Este diccionario solo cubre errores de dominio que el API traduce. Los
+errores de middleware, rate limit, proveedores AI y manifiestos de
+extensión pertenecen a su propia capa: cada clase declara su
+``status_code`` y ``api_error`` lo respeta.
 """
 
 from typing import Any
@@ -37,9 +42,15 @@ STATUS_BY_CODE: dict[str, int] = {
     "KNOWLEDGE_AREA_NOT_FOUND": 404,
     "KNOWLEDGE_ACTOR_PROFILE_NOT_FOUND": 404,
     "AREA_NOT_CONFIGURED": 409,
+    "AREA_NOT_FOUND": 404,
+    "CATEGORY_NOT_PROMOTABLE": 422,
     "COMMIT_OPERATION_NOT_FOUND": 404,
     "COMMIT_NOT_PREPARED": 409,
     "COMMIT_ALREADY_COMMITTED": 409,
+    "COMMIT_CONFLICT": 409,
+    "COMMIT_FAILED": 500,
+    "COMMIT_PREPARATION_FAILED": 422,
+    "SPECIALIST_FAILED": 502,
     # Validación y conflictos
     "VALIDATION_FAILED": 422,
     "IDEMPOTENCY_KEY_REQUIRED": 400,
@@ -47,16 +58,7 @@ STATUS_BY_CODE: dict[str, int] = {
     "REVISION_CONFLICT": 409,
     "MESSAGE_TOO_LARGE": 413,
     "WORKSPACE_ARCHIVED": 409,
-    # Extension domain manifests
-    "MANIFEST_NOT_FOUND": 404,
-    "MANIFEST_VERSION_CONFLICT": 409,
-    "UNSUPPORTED_DOMAIN": 404,
-    # Proveedores y límites
-    "PROVIDER_TIMEOUT": 504,
-    "PROVIDER_UNAVAILABLE": 503,
-    "INVALID_PROVIDER_OUTPUT": 502,
-    "RATE_LIMITED": 429,
-    "CLARIFICATION_REQUIRED": 409,
+    "SYSTEM_ERROR": 500,
 }
 
 DEFAULT_STATUS = 400
@@ -65,6 +67,22 @@ DEFAULT_STATUS = 400
 def status_for_code(code: str) -> int:
     """Estado HTTP asociado a un código de dominio."""
     return STATUS_BY_CODE.get(code, DEFAULT_STATUS)
+
+
+def _layer_owned_status(error: BaseError) -> int | None:
+    """Estado declarado por la propia capa, ignorando el default de ``BaseError``.
+
+    Los errores de proveedor, plataforma o manifiesto declaran ``status_code``
+    en su clase. Los errores API/dominio no lo declaran y se resuelven con el
+    diccionario de códigos.
+    """
+    for cls in type(error).__mro__:
+        if cls is BaseError:
+            return None
+        value = cls.__dict__.get("status_code")
+        if value is not None:
+            return value
+    return None
 
 
 def api_error(
@@ -82,7 +100,16 @@ def api_error(
     del body, y una ``HTTPException`` lo envolvería en ``detail``.
     """
     code = getattr(error, "code", "SYSTEM_ERROR")
-    resolved_status = status_code if status_code is not None else status_for_code(code)
+    if status_code is not None:
+        resolved_status = status_code
+    else:
+        # La capa que define el error es dueña de su estado HTTP; el
+        # diccionario resuelve los códigos de dominio del API.
+        resolved_status = (
+            _layer_owned_status(error)
+            or STATUS_BY_CODE.get(code)
+            or DEFAULT_STATUS
+        )
     return JSONResponse(
         status_code=resolved_status,
         content={

@@ -2,6 +2,10 @@
 
 from dataclasses import dataclass
 
+from pydantic import BaseModel, ConfigDict
+
+from .constants import COMMIT_READY
+
 
 @dataclass(frozen=True)
 class AreaChoice:
@@ -10,6 +14,15 @@ class AreaChoice:
     category: str
     area: str
     description: str
+
+
+@dataclass(frozen=True)
+class DocumentClarificationChoice:
+    """Elección humana para un documento concreto de la operación."""
+
+    document_id: str
+    document_type: str = ""
+    area: str = ""
 
 
 @dataclass(frozen=True)
@@ -55,6 +68,95 @@ class KnowledgeCommitResult:
     artifacts: tuple = ()
 
 
+class PreparedDocumentLink(BaseModel):
+    """Enlace Markdown propuesto hacia otro destino canónico del corpus."""
+
+    model_config = ConfigDict(frozen=True)
+
+    path: str
+    title: str
+    description: str = ""
+
+
+class PreparedCommitDocument(BaseModel):
+    """Documento preparado dentro de una operación multi-documento.
+
+    Conserva su cuerpo, su destino validable, los enlaces que lo relacionan
+    con otros documentos y el estado del especialista y de la rectificación
+    que lo produjeron. El destino se resuelve en el backend; la extensión no
+    reenvía estos datos para aprobarlos.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    document_id: str
+    content: str
+    document_type: str = ""
+    category: str = ""
+    area: str = ""
+    title: str = ""
+    path: str = ""
+    status: str = COMMIT_READY
+    links: tuple[PreparedDocumentLink, ...] = ()
+    specialist: str = ""
+    specialist_status: str = ""
+    rectification_status: str = ""
+    rectification_attempts: int = 0
+    message: str = ""
+    commit: str = ""
+    reference: str = ""
+
+
+class CommitClarification(BaseModel):
+    """Aclaración pendiente sobre el conjunto preparado.
+
+    ``needs`` describe qué falta decidir; las opciones solo se exponen para
+    que la persona elija un destino ya autorizado.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    needs: str
+    message: str = ""
+    document_ids: tuple[str, ...] = ()
+    type_choices: tuple[str, ...] = ()
+    area_choices: tuple[AreaChoice, ...] = ()
+
+
+class CommitDecision(BaseModel):
+    """Decisión final de la operación, conservada como traza mínima."""
+
+    model_config = ConfigDict(frozen=True)
+
+    action: str
+    status: str
+    at: str = ""
+    user_id: int = 0
+    commit: str = ""
+    message: str = ""
+    document_index_status: str = ""
+    commit_artifact_status: str = ""
+
+
+class CommitOperationSnapshot(BaseModel):
+    """Snapshot completo persistido en la operación de commit."""
+
+    model_config = ConfigDict(frozen=True)
+
+    documents: tuple[PreparedCommitDocument, ...] = ()
+    clarification: CommitClarification | None = None
+    decision: CommitDecision | None = None
+
+    def to_record(self) -> dict:
+        """Forma JSON que vive en la columna ``snapshot``."""
+        return self.model_dump(mode="json")
+
+    @classmethod
+    def from_record(cls, data: dict | None) -> "CommitOperationSnapshot":
+        """Reconstruye el snapshot tipado desde la columna."""
+        return cls.model_validate(data or {})
+
+
 @dataclass(frozen=True)
 class CommitOperationState:
     """Traza persistida de una operación de commit."""
@@ -76,3 +178,6 @@ class CommitOperationState:
     path: str
     commit_sha: str
     failure_code: str
+    documents: tuple[PreparedCommitDocument, ...] = ()
+    clarification: CommitClarification | None = None
+    decision: CommitDecision | None = None

@@ -128,9 +128,6 @@ class TestErrorEnvelope:
             "WORKSPACE_NOT_FOUND",
             "IDEMPOTENCY_KEY_REUSED",
             "MESSAGE_TOO_LARGE",
-            "PROVIDER_UNAVAILABLE",
-            "PROVIDER_TIMEOUT",
-            "RATE_LIMITED",
             "VALIDATION_FAILED",
             "REVISION_CONFLICT",
         ):
@@ -141,6 +138,41 @@ class TestErrorEnvelope:
 
         assert status_for_code("CAPABILITY_DENIED") == 403
         assert status_for_code("MESSAGE_TOO_LARGE") == 413
-        assert status_for_code("PROVIDER_UNAVAILABLE") == 503
-        assert status_for_code("PROVIDER_TIMEOUT") == 504
         assert status_for_code("IDEMPOTENCY_KEY_REUSED") == 409
+
+    def test_layer_owned_errors_carry_their_own_status(self):
+        from src.api.utils.errors import STATUS_BY_CODE, api_error
+        from src.modules.ai.errors import (
+            InvalidProviderOutputError,
+            ProviderTimeoutError,
+            ProviderUnavailableError,
+            RateLimitedError,
+        )
+        from src.modules.platforms.exceptions import (
+            PlatformManifestNotFoundError,
+            PlatformManifestVersionConflictError,
+        )
+        from src.modules.workspaces.extension.exceptions import (
+            ManifestNotFoundError,
+            UnsupportedDomainError,
+        )
+
+        layer_owned = {
+            "PROVIDER_UNAVAILABLE": (ProviderUnavailableError, 503),
+            "PROVIDER_TIMEOUT": (ProviderTimeoutError, 504),
+            "INVALID_PROVIDER_OUTPUT": (InvalidProviderOutputError, 502),
+            "RATE_LIMITED": (RateLimitedError, 429),
+            "MANIFEST_NOT_FOUND": (PlatformManifestNotFoundError, 404),
+            "MANIFEST_VERSION_CONFLICT": (
+                PlatformManifestVersionConflictError,
+                409,
+            ),
+            "UNSUPPORTED_DOMAIN": (UnsupportedDomainError, 404),
+        }
+        for code, (error_class, expected) in layer_owned.items():
+            assert code not in STATUS_BY_CODE
+            error = error_class()
+            assert error.status_code == expected
+            assert api_error(error).status_code == expected
+
+        assert ManifestNotFoundError.status_code == 404

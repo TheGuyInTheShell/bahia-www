@@ -36,6 +36,16 @@ class CommitNotPreparedError(KnowledgeError):
     code = "COMMIT_NOT_PREPARED"
 
 
+class CommitPreparationFailedError(KnowledgeError):
+    message = "The promotion could not be prepared."
+    code = "COMMIT_PREPARATION_FAILED"
+
+
 class CommitAlreadyCommittedError(KnowledgeError):
     message = "The commit was already written and cannot be rejected."
     code = "COMMIT_ALREADY_COMMITTED"
+
+
+class SpecialistFailedError(KnowledgeError):
+    message = "A perspective specialist could not produce its document."
+    code = "SPECIALIST_FAILED"

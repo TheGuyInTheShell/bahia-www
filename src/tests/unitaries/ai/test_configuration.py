@@ -5,6 +5,10 @@ import pytest
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from src.api.options.types import (
+    OpenRouterSettingsResponse,
+    OpenRouterSettingsUpdate,
+)
 from src.modules.ai.configuration import (
     DEFAULT_OPENROUTER_SETTINGS,
     AIConfigurationService,
@@ -24,6 +28,53 @@ def test_default_openrouter_settings_include_the_api_root_and_embedding_model():
     assert (settings.embedding_model, settings.embedding_version, settings.embedding_dimensions) == (
         "baai/bge-m3", "1", 1024
     )
+
+
+BUDGET_FIELDS = ("find_budget", "search_budget", "search_one_budget", "synthesis_budget")
+
+
+def test_rejects_invalid_research_and_synthesis_budgets():
+    invalid_values = [-1, True, "2", 1.5]
+    for field in BUDGET_FIELDS:
+        for value in invalid_values:
+            with pytest.raises(ValidationError):
+                OpenRouterSettings.model_validate({field: value})
+            with pytest.raises(ValidationError):
+                OpenRouterSettingsUpdate(**{field: value})
+
+
+def test_defaults_preserve_mode_budget_order():
+    settings = OpenRouterSettings()
+
+    assert settings.find_budget == 3
+    assert settings.search_budget == 2
+    assert settings.search_one_budget == 1
+    assert settings.synthesis_budget == 1
+    assert settings.find_budget > settings.search_budget > settings.search_one_budget
+    for field in BUDGET_FIELDS:
+        assert DEFAULT_OPENROUTER_SETTINGS[field] == getattr(settings, field)
+    assert settings.model_dump() == DEFAULT_OPENROUTER_SETTINGS
+
+
+def test_update_and_response_include_the_four_budgets():
+    update = OpenRouterSettingsUpdate(
+        find_budget=3,
+        search_budget=2,
+        search_one_budget=1,
+        synthesis_budget=1,
+    )
+
+    assert update.model_dump(exclude_unset=True) == {
+        "find_budget": 3,
+        "search_budget": 2,
+        "search_one_budget": 1,
+        "synthesis_budget": 1,
+    }
+    response = OpenRouterSettingsResponse(**OpenRouterSettings().model_dump())
+    assert response.find_budget == 3
+    assert response.search_budget == 2
+    assert response.search_one_budget == 1
+    assert response.synthesis_budget == 1
 
 
 @pytest.mark.parametrize(

@@ -50,7 +50,16 @@ class IndexedChunk:
 
 @dataclass(frozen=True)
 class KnowledgeSearchResultSet:
-    """Resultados y el tipo de recuperación que los produjo."""
+    """Resultados y el tipo de recuperación que los produjo.
+
+    ``partial_coverage`` indica que la investigación guiada se detuvo
+    antes de agotar los destinos autorizados (cuota o repetición);
+    ``clarification`` porta la pregunta que la persona debe responder
+    cuando ningún destino es claro.
+    """
 
     hits: list[SearchHit] = field(default_factory=list)
     retrieval: str = "lexical"
+    partial_coverage: bool = False
+    termination: str = "completed"
+    clarification: str | None = None

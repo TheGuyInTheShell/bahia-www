@@ -14,6 +14,10 @@ class OpenRouterSettingsUpdate(BaseModel):
     embedding_model: str | None = None
     embedding_version: str | None = None
     embedding_dimensions: int | None = Field(default=None, ge=1, le=65536, strict=True)
+    find_budget: int | None = Field(default=None, ge=0, strict=True)
+    search_budget: int | None = Field(default=None, ge=0, strict=True)
+    search_one_budget: int | None = Field(default=None, ge=0, strict=True)
+    synthesis_budget: int | None = Field(default=None, ge=0, strict=True)
 
 
 class OpenRouterSettingsResponse(BaseModel):
@@ -24,6 +28,10 @@ class OpenRouterSettingsResponse(BaseModel):
     embedding_model: str
     embedding_version: str
     embedding_dimensions: int
+    find_budget: int
+    search_budget: int
+    search_one_budget: int
+    synthesis_budget: int
 
 
 class OpenRouterProbeRequest(BaseModel):

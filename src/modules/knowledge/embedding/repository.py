@@ -98,6 +98,7 @@ class KnowledgeEmbeddingRepository(Repository):
         model_version: str,
         dimensions: int,
         area: str | None = None,
+        category: str | None = None,
         db: AsyncSession = Depends(get_async_db),
     ) -> list[IndexedChunk]:
         """Fragmentos buscables del corpus global con identidad exacta."""
@@ -123,6 +124,10 @@ class KnowledgeEmbeddingRepository(Repository):
             if area:
                 parts = document.path.split("/")
                 if len(parts) < 3 or parts[1] != area:
+                    continue
+            if category:
+                parts = document.path.split("/")
+                if len(parts) < 2 or parts[0] != category:
                     continue
             chunks.append(
                 IndexedChunk(

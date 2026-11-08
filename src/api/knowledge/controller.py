@@ -20,6 +20,10 @@ from core.security.shield import Shield
 from src.api.utils.auth import active_locale, correlation_id, current_user_id
 from src.api.utils.errors import api_error
 from src.api.knowledge.types import (
+    KnowledgeCommitClarification,
+    KnowledgeCommitDecision,
+    KnowledgeCommitDocumentLink,
+    KnowledgeCommitPreparedDocument,
     KnowledgeCommitRequest,
     KnowledgeCommitResponse,
     KnowledgeCommitTypesResponse,
@@ -28,6 +32,7 @@ from src.api.knowledge.types import (
     KnowledgeSearchRequest,
     KnowledgeSearchResponse,
 )
+from src.modules.knowledge.commit.schemas import DocumentClarificationChoice
 from src.modules.knowledge.area.schemas import KnowledgeAreaWrite
 from src.modules.knowledge.area.services import KnowledgeAreaService
 from src.modules.knowledge.actor.schemas import KnowledgeActorWrite
@@ -59,6 +64,129 @@ def _ensure_find_command(content: str) -> None:
             status_code=422,
             detail="POST /knowledge/find only accepts the $[find] command.",
         )
+
+
+def _commit_document_link(link) -> KnowledgeCommitDocumentLink:
+    return KnowledgeCommitDocumentLink(
+        path=link.path,
+        title=link.title,
+        description=link.description,
+    )
+
+
+def _commit_document(document) -> KnowledgeCommitPreparedDocument:
+    return KnowledgeCommitPreparedDocument(
+        document_id=document.document_id,
+        content=document.content,
+        type=document.document_type,
+        category=document.category,
+        area=document.area,
+        title=document.title,
+        path=document.path,
+        status=document.status,
+        links=[_commit_document_link(link) for link in document.links],
+        specialist=document.specialist,
+        specialist_status=document.specialist_status,
+        rectification_status=document.rectification_status,
+        rectification_attempts=document.rectification_attempts,
+        message=document.message,
+        commit=document.commit,
+        reference=document.reference,
+    )
+
+
+def _commit_clarification(clarification):
+    if clarification is None:
+        return None
+    return KnowledgeCommitClarification(
+        needs=clarification.needs,
+        message=clarification.message,
+        document_ids=list(clarification.document_ids),
+        type_choices=list(clarification.type_choices),
+        area_choices=[
+            {
+                "category": choice.category,
+                "area": choice.area,
+                "description": choice.description,
+            }
+            for choice in clarification.area_choices
+        ],
+    )
+
+
+def _commit_decision(decision):
+    if decision is None:
+        return None
+    return KnowledgeCommitDecision(
+        action=decision.action,
+        status=decision.status,
+        at=decision.at,
+        user_id=decision.user_id,
+        commit=decision.commit,
+        message=decision.message,
+        document_index_status=decision.document_index_status,
+        commit_artifact_status=decision.commit_artifact_status,
+    )
+
+
+def _commit_response(result, operation_id: str) -> KnowledgeCommitResponse:
+    """Mapea la preparación legacy o el estado multi-documento al contrato HTTP."""
+    documents = getattr(result, "documents", ())
+    clarification = getattr(result, "clarification", None)
+    decision = getattr(result, "decision", None)
+    type_choices = list(getattr(result, "type_choices", ()))
+    area_choices = list(getattr(result, "area_choices", ()))
+    if clarification is not None:
+        type_choices = list(clarification.type_choices)
+        area_choices = list(clarification.area_choices)
+
+    message = getattr(result, "message", "")
+    if not message and clarification is not None:
+        message = clarification.message
+    if not message and decision is not None:
+        message = decision.message
+
+    return KnowledgeCommitResponse(
+        operation_id=getattr(result, "operation_id", "") or operation_id,
+        status=getattr(result, "status", ""),
+        content=getattr(result, "content", ""),
+        normalized=getattr(result, "normalized", False),
+        model=getattr(result, "model", ""),
+        type=getattr(result, "document_type", ""),
+        category=getattr(result, "category", ""),
+        area=getattr(result, "area", ""),
+        needs=(
+            getattr(result, "needs", "")
+            or (clarification.needs if clarification is not None else "")
+        ),
+        type_confidence=getattr(result, "type_confidence", 0.0),
+        area_confidence=getattr(result, "area_confidence", 0.0),
+        type_choices=type_choices,
+        area_choices=[
+            {
+                "category": choice.category,
+                "area": choice.area,
+                "description": choice.description,
+            }
+            for choice in area_choices
+        ],
+        message=message,
+        path=getattr(result, "path", ""),
+        commit=getattr(result, "commit", "")
+        or getattr(result, "commit_sha", ""),
+        reference=getattr(result, "reference", ""),
+        document_index_status=(
+            getattr(result, "document_index_status", "")
+            or getattr(decision, "document_index_status", "")
+        ),
+        commit_artifact_status=(
+            getattr(result, "commit_artifact_status", "")
+            or getattr(decision, "commit_artifact_status", "")
+        ),
+        documents=[_commit_document(document) for document in documents],
+        clarification=_commit_clarification(clarification),
+        decision=_commit_decision(decision),
+    )
 
 
 @Shield.register(context="Knowledge API")
@@ -267,9 +395,16 @@ class KnowledgeController(Controller):
         user_id = await current_user_id(request, self.UsersService, db)
         correlation = correlation_id(request)
         token = bind_correlation(correlation)
+        cache = getattr(request.app.state, "CACHE", None)
         try:
             if payload.action == "approve":
                 result, error = await self.KnowledgeCommitService.approve(
+                    user_id=user_id,
+                    operation_id=payload.operation_id,
+                    db=db,
+                )
+            elif payload.action == "decline":
+                result, error = await self.KnowledgeCommitService.decline(
                     user_id=user_id,
                     operation_id=payload.operation_id,
                     db=db,
@@ -280,6 +415,35 @@ class KnowledgeController(Controller):
                     operation_id=payload.operation_id,
                     db=db,
                 )
+            elif payload.clarifications:
+                result, error = (
+                    await self.KnowledgeCommitService.continue_documents(
+                        user_id=user_id,
+                        operation_id=payload.operation_id,
+                        clarifications=[
+                            DocumentClarificationChoice(
+                                document_id=item.document_id,
+                                document_type=item.type or "",
+                                area=item.area or "",
+                            )
+                            for item in payload.clarifications
+                        ],
+                        locale=active_locale(request),
+                        db=db,
+                    )
+                )
+            elif payload.perspectives is not None:
+                result, error = (
+                    await self.KnowledgeCommitService.prepare_documents(
+                        payload.content,
+                        perspectives=payload.perspectives,
+                        user_id=user_id,
+                        operation_id=payload.operation_id,
+                        locale=active_locale(request),
+                        db=db,
+                        cache=cache,
+                    )
+                )
             else:
                 result, error = await self.KnowledgeCommitService.start(
                     payload.content,
@@ -289,7 +453,7 @@ class KnowledgeController(Controller):
                     area=payload.area,
                     locale=active_locale(request),
                     db=db,
-                    cache=getattr(request.app.state, "CACHE", None),
+                    cache=cache,
                 )
             if error:
                 return api_error(
@@ -297,34 +461,7 @@ class KnowledgeController(Controller):
                     correlation,
                     details=getattr(error, "details", None),
                 )
-            return KnowledgeCommitResponse(
-                operation_id=result.operation_id or payload.operation_id,
-                status=result.status,
-                content=result.content,
-                normalized=result.normalized,
-                model=result.model,
-                type=result.document_type,
-                category=result.category,
-                area=result.area,
-                needs=result.needs,
-                type_confidence=result.type_confidence,
-                area_confidence=result.area_confidence,
-                type_choices=list(result.type_choices),
-                area_choices=[
-                    {
-                        "category": choice.category,
-                        "area": choice.area,
-                        "description": choice.description,
-                    }
-                    for choice in result.area_choices
-                ],
-                message=result.message,
-                path=result.path,
-                commit=result.commit,
-                reference=result.reference,
-                document_index_status=result.document_index_status,
-                commit_artifact_status=result.commit_artifact_status,
-            )
+            return _commit_response(result, payload.operation_id)
         finally:
             reset_correlation(token)
 
@@ -453,19 +590,27 @@ class KnowledgeController(Controller):
                 clarification=None,
                 hits=[],
             )
-        result, error = await self.KnowledgeSearchService.search(
-            query, area=area, limit=payload.limit, db=db
+        result, error = await self.KnowledgeSearchService.guided_search(
+            mode,
+            query,
+            area=area,
+            limit=payload.limit,
+            db=db,
+            locale=active_locale(request),
         )
         if error:
             return api_error(error, correlation_id(request))
         ambiguous = False
+        hits = result.hits
         if mode == "search:one":
-            result.hits, ambiguous = select_single_hit(result.hits)
+            hits, ambiguous = select_single_hit(hits)
         return KnowledgeSearchResponse(
             scope="global",
             retrieval=result.retrieval,
             ambiguous=ambiguous,
-            hits=result.hits,
+            clarification=result.clarification,
+            partial_coverage=result.partial_coverage,
+            hits=hits,
         )
 
     @Post("/find")
@@ -511,9 +656,15 @@ class KnowledgeController(Controller):
         if error:
             return api_error(error, correlation_id(request))
         return KnowledgeFindResponse(
-            retrieval="semantic" if result else "lexical",
-            summary=result.synthesis.text if result else None,
-            citations=list(result.synthesis.citations) if result else [],
+            retrieval=result.retrieval if result else "lexical",
+            clarification=result.clarification if result else None,
+            summary=result.synthesis.text if result and result.synthesis else None,
+            citations=(
+                list(result.synthesis.citations)
+                if result and result.synthesis
+                else []
+            ),
+            partial_coverage=result.partial_coverage if result else False,
         )
 
     @Get("/documents/{document_id}")

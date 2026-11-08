@@ -4,6 +4,8 @@ Usa un repositorio temporal, una base SQLite en memoria y un provider
 determinista. No depende del corpus ni de la base local.
 """
 
+import sqlite3
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -162,6 +164,7 @@ def knowledge_api_client(tmp_path, monkeypatch):
             {
                 "client": client,
                 "git": git,
+                "db_path": tmp_path / "app.db",
                 "headers": {"Authorization": "Bearer test"},
             },
         )()
@@ -465,6 +468,562 @@ def test_search_accepts_the_whole_bubble_and_uses_the_refined_query(
     body = search.json()
     assert body["clarification"] is None
     assert any(hit["path"] == path for hit in body["hits"])
+
+
+DEFINITION_CONTENT = (
+    "---\ntype: definition\ntitle: Local vector index definition\n"
+    "description: Definition of the local vector index.\n---\n\n"
+    "The local vector index is stored in SQLite.\n"
+)
+
+
+def _seed_definitions_area(git):
+    from src.modules.documents.areas import area_index_content
+    from src.modules.documents.git.schemas import CommitContext
+
+    path = "definitions/sistemas/index.md"
+    git.write_atomic(
+        path,
+        area_index_content(
+            "definitions",
+            "Sistemas",
+            "Definitions about systems and storage.",
+        ),
+    )
+    git.commit(
+        [path], "Seed definitions area", CommitContext(user_id=1, user_label="Test")
+    )
+
+
+def _stub_perspective_drafts(monkeypatch, *, invalid_decision_area=False):
+    from src.modules.ai.normalizer.services import (
+        CommitNormalizerService,
+        CommitPerspectiveDraft,
+    )
+
+    async def perspective_provider(self, db=None, cache=None):
+        return object(), None
+
+    async def draft_perspective(
+        self,
+        content,
+        *,
+        perspective,
+        destinations,
+        allowed_types,
+        previous="",
+        issues=(),
+        locale="",
+        provider=None,
+        db=None,
+        cache=None,
+    ):
+        if perspective == "definition":
+            return (
+                CommitPerspectiveDraft(
+                    content=DEFINITION_CONTENT,
+                    document_type="definition",
+                    category="definitions",
+                    area="sistemas",
+                    title="Local vector index definition",
+                    model="test/model",
+                ),
+                None,
+            )
+        area = "todavia-inexistente" if invalid_decision_area else "sistemas"
+        return (
+            CommitPerspectiveDraft(
+                content=CONTENT,
+                document_type="decision",
+                category="decisions",
+                area=area,
+                title="Local vector index decision",
+                model="test/model",
+            ),
+            None,
+        )
+
+    monkeypatch.setattr(
+        CommitNormalizerService, "perspective_provider", perspective_provider
+    )
+    monkeypatch.setattr(
+        CommitNormalizerService, "draft_perspective", draft_perspective
+    )
+
+
+def _stub_rectifying_perspectives(monkeypatch):
+    """Especialistas falsos: una definición rectifica y una decisión no.
+
+    Registra las llamadas por perspectiva y el fan-out concurrente para
+    comprobar que el coordinador ejecuta en paralelo y concede exactamente
+    una ronda de rectificación.
+    """
+    import asyncio
+
+    from src.modules.ai.normalizer.services import (
+        CommitNormalizerService,
+        CommitPerspectiveDraft,
+    )
+
+    state = {"calls": {}, "in_flight": 0, "max_in_flight": 0}
+
+    async def perspective_provider(self, db=None, cache=None):
+        return object(), None
+
+    async def draft_perspective(
+        self,
+        content,
+        *,
+        perspective,
+        destinations,
+        allowed_types,
+        previous="",
+        issues=(),
+        locale="",
+        provider=None,
+        db=None,
+        cache=None,
+    ):
+        state["calls"][perspective] = state["calls"].get(perspective, 0) + 1
+        state["in_flight"] += 1
+        state["max_in_flight"] = max(
+            state["max_in_flight"], state["in_flight"]
+        )
+        try:
+            await asyncio.sleep(0.01)
+        finally:
+            state["in_flight"] -= 1
+
+        rectifying = bool(previous) and state["calls"][perspective] > 1
+        if perspective == "definition":
+            return (
+                CommitPerspectiveDraft(
+                    content=DEFINITION_CONTENT,
+                    document_type="definition",
+                    category="definitions",
+                    area="sistemas" if rectifying else "todavia-inexistente",
+                    title="Local vector index definition",
+                    model="test/model",
+                ),
+                None,
+            )
+        return (
+            CommitPerspectiveDraft(
+                content=CONTENT,
+                document_type="decision",
+                category="decisions",
+                area="todavia-inexistente",
+                title="Local vector index decision",
+                model="test/model",
+            ),
+            None,
+        )
+
+    monkeypatch.setattr(
+        CommitNormalizerService, "perspective_provider", perspective_provider
+    )
+    monkeypatch.setattr(
+        CommitNormalizerService, "draft_perspective", draft_perspective
+    )
+    return state
+
+
+def _prepare_multi_document(
+    client, headers, operation_id: str, *, content: str = "original contribution"
+):
+    return client.post(
+        "/api/v1/knowledge/commit",
+        json={
+            "content": content,
+            "operation_id": operation_id,
+            "action": "prepare",
+            "perspectives": ["definition", "decision"],
+        },
+        headers=headers,
+    )
+
+
+def test_multi_document_prepare_and_approve_commit_one_sha(
+    knowledge_api_client, monkeypatch
+):
+    _seed_definitions_area(knowledge_api_client.git)
+    _stub_perspective_drafts(monkeypatch)
+    client = knowledge_api_client.client
+    head = knowledge_api_client.git.head_commit()
+
+    prepared = _prepare_multi_document(
+        client, knowledge_api_client.headers, "multi-api-1"
+    )
+    assert prepared.status_code == 200, prepared.text
+    body = prepared.json()
+    assert body["status"] == "ready"
+    assert body["clarification"] is None
+    assert len(body["documents"]) == 2
+    assert {document["type"] for document in body["documents"]} == {
+        "definition",
+        "decision",
+    }
+    assert all(document["links"] for document in body["documents"])
+    assert knowledge_api_client.git.head_commit() == head
+
+    committed = client.post(
+        "/api/v1/knowledge/commit",
+        json={"operation_id": "multi-api-1", "action": "approve"},
+        headers=knowledge_api_client.headers,
+    )
+    assert committed.status_code == 200, committed.text
+    committed_body = committed.json()
+    assert committed_body["status"] == "committed"
+    assert committed_body["commit"]
+    assert len(committed_body["documents"]) == 2
+    assert all(
+        document["commit"] == committed_body["commit"]
+        for document in committed_body["documents"]
+    )
+    assert committed_body["decision"]["action"] == "approve"
+    assert committed_body["decision"]["commit"] == committed_body["commit"]
+    assert committed_body["document_index_status"] == "ready"
+    assert committed_body["commit_artifact_status"] == "ready"
+    assert committed_body["decision"]["document_index_status"] == "ready"
+    assert committed_body["decision"]["commit_artifact_status"] == "ready"
+    assert knowledge_api_client.git.head_commit() == committed_body["commit"]
+
+    repeated = client.post(
+        "/api/v1/knowledge/commit",
+        json={"operation_id": "multi-api-1", "action": "approve"},
+        headers=knowledge_api_client.headers,
+    )
+    assert repeated.status_code == 200, repeated.text
+    assert repeated.json()["commit"] == committed_body["commit"]
+    assert knowledge_api_client.git.head_commit() == committed_body["commit"]
+
+
+def test_multi_document_rectification_then_human_clarification_commits_one_sha(
+    knowledge_api_client, monkeypatch
+):
+    """Especialistas en paralelo, una rectificación, aclaración humana y un SHA."""
+    _seed_definitions_area(knowledge_api_client.git)
+    state = _stub_rectifying_perspectives(monkeypatch)
+    client = knowledge_api_client.client
+    git = knowledge_api_client.git
+    head = git.head_commit()
+
+    prepared = _prepare_multi_document(
+        client, knowledge_api_client.headers, "multi-api-6"
+    )
+
+    assert prepared.status_code == 200, prepared.text
+    body = prepared.json()
+    assert body["status"] == "needs_clarification"
+    assert body["needs"] == "document"
+    assert len(body["documents"]) == 2
+    # Dos especialistas ejecutados a la vez y llamados dos veces cada uno:
+    # la primera redacción y exactamente una rectificación.
+    assert state["max_in_flight"] == 2
+    assert state["calls"] == {"definition": 2, "decision": 2}
+
+    definition = next(
+        document
+        for document in body["documents"]
+        if document["type"] == "definition"
+    )
+    decision = next(
+        document for document in body["documents"] if document["type"] == "decision"
+    )
+    assert definition["rectification_status"] == "applied"
+    assert definition["rectification_attempts"] == 1
+    assert definition["status"] == "ready"
+    assert decision["rectification_status"] == "failed"
+    assert decision["rectification_attempts"] == 1
+    assert decision["status"] == "needs_clarification"
+    assert body["clarification"]["document_ids"] == [decision["document_id"]]
+    assert git.head_commit() == head
+    assert not git.exists(definition["path"])
+    assert not git.exists(decision["path"])
+
+    continued = client.post(
+        "/api/v1/knowledge/commit",
+        json={
+            "operation_id": "multi-api-6",
+            "action": "prepare",
+            "clarifications": [
+                {"document_id": decision["document_id"], "area": "sistemas"}
+            ],
+        },
+        headers=knowledge_api_client.headers,
+    )
+
+    assert continued.status_code == 200, continued.text
+    continued_body = continued.json()
+    assert continued_body["operation_id"] == "multi-api-6"
+    assert continued_body["status"] == "ready"
+    assert continued_body["clarification"] is None
+    # La aclaración humana no vuelve a convocar especialistas.
+    assert state["calls"] == {"definition": 2, "decision": 2}
+    assert git.head_commit() == head
+
+    approved = client.post(
+        "/api/v1/knowledge/commit",
+        json={"operation_id": "multi-api-6", "action": "approve"},
+        headers=knowledge_api_client.headers,
+    )
+
+    assert approved.status_code == 200, approved.text
+    approved_body = approved.json()
+    assert approved_body["status"] == "committed"
+    commit = approved_body["commit"]
+    assert commit
+    assert git.head_commit() == commit
+    paths = {document["path"] for document in approved_body["documents"]}
+    assert len(paths) == 2
+    assert set(git.commit_bundle(commit).paths) == paths
+    assert all(
+        document["commit"] == commit
+        for document in approved_body["documents"]
+    )
+    committed = {
+        document["type"]: document["path"]
+        for document in approved_body["documents"]
+    }
+    assert git.head_commit_for(committed["definition"]) == commit
+    assert git.head_commit_for(committed["decision"]) == commit
+    assert approved_body["document_index_status"] == "ready"
+    assert approved_body["commit_artifact_status"] == "ready"
+    with sqlite3.connect(knowledge_api_client.db_path) as connection:
+        kinds = {
+            row[0]
+            for row in connection.execute(
+                "select kind from commit_index_records where commit_sha = ?",
+                (commit,),
+            )
+        }
+    assert kinds == {"memo", "diff"}
+
+
+def test_multi_document_prepare_rejects_blank_perspectives(
+    knowledge_api_client, monkeypatch
+):
+    _seed_definitions_area(knowledge_api_client.git)
+    _stub_perspective_drafts(monkeypatch)
+    client = knowledge_api_client.client
+    head = knowledge_api_client.git.head_commit()
+
+    response = client.post(
+        "/api/v1/knowledge/commit",
+        json={
+            "content": "contribution",
+            "operation_id": "multi-api-blank",
+            "action": "prepare",
+            "perspectives": ["", "   "],
+        },
+        headers=knowledge_api_client.headers,
+    )
+
+    assert response.status_code == 422, response.text
+    assert response.json()["error"]["code"] == "VALIDATION_FAILED"
+    assert knowledge_api_client.git.head_commit() == head
+
+
+def test_multi_document_prepare_rejects_duplicate_perspectives(
+    knowledge_api_client, monkeypatch
+):
+    _seed_definitions_area(knowledge_api_client.git)
+    _stub_perspective_drafts(monkeypatch)
+    client = knowledge_api_client.client
+    head = knowledge_api_client.git.head_commit()
+
+    response = client.post(
+        "/api/v1/knowledge/commit",
+        json={
+            "content": "contribution",
+            "operation_id": "multi-api-duplicate",
+            "action": "prepare",
+            "perspectives": ["Arquitectura", "arquitectura"],
+        },
+        headers=knowledge_api_client.headers,
+    )
+
+    assert response.status_code == 422, response.text
+    assert response.json()["error"]["code"] == "VALIDATION_FAILED"
+    assert knowledge_api_client.git.head_commit() == head
+
+
+def test_multi_document_clarification_continues_the_same_operation(
+    knowledge_api_client, monkeypatch
+):
+    _seed_definitions_area(knowledge_api_client.git)
+    _stub_perspective_drafts(monkeypatch, invalid_decision_area=True)
+    client = knowledge_api_client.client
+    head = knowledge_api_client.git.head_commit()
+
+    prepared = _prepare_multi_document(
+        client, knowledge_api_client.headers, "multi-api-2"
+    )
+    assert prepared.status_code == 200, prepared.text
+    body = prepared.json()
+    assert body["status"] == "needs_clarification"
+    assert body["clarification"] is not None
+    invalid = next(
+        document
+        for document in body["documents"]
+        if document["type"] == "decision"
+    )
+    assert body["clarification"]["document_ids"] == [invalid["document_id"]]
+
+    continued = client.post(
+        "/api/v1/knowledge/commit",
+        json={
+            "operation_id": "multi-api-2",
+            "action": "prepare",
+            "clarifications": [
+                {
+                    "document_id": invalid["document_id"],
+                    "type": "decision",
+                    "area": "sistemas",
+                }
+            ],
+        },
+        headers=knowledge_api_client.headers,
+    )
+    assert continued.status_code == 200, continued.text
+    continued_body = continued.json()
+    assert continued_body["operation_id"] == "multi-api-2"
+    assert continued_body["status"] == "ready"
+    assert continued_body["clarification"] is None
+    decision = next(
+        document
+        for document in continued_body["documents"]
+        if document["type"] == "decision"
+    )
+    assert decision["area"] == "sistemas"
+    assert knowledge_api_client.git.head_commit() == head
+
+
+def test_multi_document_decline_clears_and_writes_no_git(
+    knowledge_api_client, monkeypatch
+):
+    _seed_definitions_area(knowledge_api_client.git)
+    _stub_perspective_drafts(monkeypatch)
+    client = knowledge_api_client.client
+    prepared = _prepare_multi_document(
+        client, knowledge_api_client.headers, "multi-api-3"
+    )
+    assert prepared.status_code == 200, prepared.text
+    head = knowledge_api_client.git.head_commit()
+
+    declined = client.post(
+        "/api/v1/knowledge/commit",
+        json={"operation_id": "multi-api-3", "action": "decline"},
+        headers=knowledge_api_client.headers,
+    )
+
+    assert declined.status_code == 200, declined.text
+    body = declined.json()
+    assert body["status"] == "rejected"
+    assert body["documents"] == []
+    assert body["content"] == ""
+    assert body["decision"]["action"] == "decline"
+    assert knowledge_api_client.git.head_commit() == head
+
+
+def test_multi_document_approval_git_failure_returns_500(
+    knowledge_api_client, monkeypatch
+):
+    """Un fallo de Git no confirma parcialmente ni publica índices."""
+    _seed_definitions_area(knowledge_api_client.git)
+    _stub_perspective_drafts(monkeypatch)
+    client = knowledge_api_client.client
+    git = knowledge_api_client.git
+    prepared = _prepare_multi_document(
+        client, knowledge_api_client.headers, "multi-api-5"
+    )
+    assert prepared.status_code == 200, prepared.text
+    document_paths = [
+        document["path"] for document in prepared.json()["documents"]
+    ]
+    assert len(document_paths) == 2
+    head = git.head_commit()
+
+    from src.modules.documents.git.services import GitService
+
+    original_commit = GitService.commit
+
+    def failing_commit(self, *args, **kwargs):
+        raise RuntimeError("git down")
+
+    monkeypatch.setattr(GitService, "commit", failing_commit)
+
+    response = client.post(
+        "/api/v1/knowledge/commit",
+        json={"operation_id": "multi-api-5", "action": "approve"},
+        headers=knowledge_api_client.headers,
+    )
+
+    assert response.status_code == 500, response.text
+    assert response.json()["error"]["code"] == "COMMIT_FAILED"
+    # Ningún documento quedó escrito, preparado en el índice ni indexado.
+    assert git.head_commit() == head
+    assert all(not git.exists(path) for path in document_paths)
+    with sqlite3.connect(knowledge_api_client.db_path) as connection:
+        assert (
+            connection.execute(
+                "select count(*) from commit_index_records"
+            ).fetchone()[0]
+            == 0
+        )
+        assert (
+            connection.execute(
+                "select count(*) from knowledge_embeddings"
+            ).fetchone()[0]
+            == 0
+        )
+        operation = connection.execute(
+            "select status, failure_code from knowledge_commit_operations "
+            "where operation_id = 'multi-api-5'"
+        ).fetchone()
+    assert operation == ("ready", "COMMIT_FAILED")
+
+    # El fallo es auditable y la operación sigue siendo aprobable.
+    monkeypatch.setattr(GitService, "commit", original_commit)
+    retried = client.post(
+        "/api/v1/knowledge/commit",
+        json={"operation_id": "multi-api-5", "action": "approve"},
+        headers=knowledge_api_client.headers,
+    )
+
+    assert retried.status_code == 200, retried.text
+    retried_body = retried.json()
+    assert retried_body["status"] == "committed"
+    assert git.head_commit() == retried_body["commit"]
+    assert set(git.commit_bundle(retried_body["commit"]).paths) == set(
+        document_paths
+    )
+
+
+def test_multi_document_reject_routes_to_decline_semantics(
+    knowledge_api_client, monkeypatch
+):
+    _seed_definitions_area(knowledge_api_client.git)
+    _stub_perspective_drafts(monkeypatch)
+    client = knowledge_api_client.client
+    prepared = _prepare_multi_document(
+        client, knowledge_api_client.headers, "multi-api-4"
+    )
+    assert prepared.status_code == 200, prepared.text
+    head = knowledge_api_client.git.head_commit()
+
+    rejected = client.post(
+        "/api/v1/knowledge/commit",
+        json={"operation_id": "multi-api-4", "action": "reject"},
+        headers=knowledge_api_client.headers,
+    )
+
+    assert rejected.status_code == 200, rejected.text
+    body = rejected.json()
+    assert body["status"] == "rejected"
+    assert body["documents"] == []
+    assert body["decision"]["action"] == "decline"
+    assert knowledge_api_client.git.head_commit() == head
 
 
 def test_search_does_not_run_when_the_refiner_cannot_produce_a_valid_command(

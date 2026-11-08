@@ -1,0 +1,260 @@
+"""API: presupuestos por modo, citas y cobertura parcial.
+
+Usa un repositorio Git temporal y una base SQLite en memoria, como el
+resto de pruebas de integración de Knowledge.
+"""
+
+import json
+import sqlite3
+import uuid
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from main import app
+
+
+@pytest.fixture
+def guided_api_client(tmp_path, monkeypatch):
+    from core.config.settings import settings
+    from core.database import get_async_db
+    from core.security.shield.provider import ResolverProvider
+    from core.security.shield.shield import Shield
+    from src.modules.documents.git.schemas import CommitContext
+    from src.modules.documents.git.services import GitService
+    from src.modules.options.models import Options
+
+    repos = tmp_path / "repos"
+    monkeypatch.setattr(settings, "WORKSPACE_REPOS_ROOT", repos)
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "")
+    monkeypatch.setattr(settings, "KNOWLEDGE_REPO_REF", "knowledge")
+
+    from core.lib.register.container import reset
+
+    reset()
+
+    git = GitService(repos / "knowledge", repo_id="knowledge")
+    git.ensure_repository()
+    git.write_atomic(
+        "decisions/sistemas/index.md",
+        "---\ntype: decision\ntitle: Sistemas\n"
+        'description: "Documents vectoriales del corpus decisiones"\n'
+        "---\n\n# Sistemas\n\nÁrea para documentos vectoriales.\n",
+    )
+    git.commit(
+        ["decisions/sistemas/index.md"],
+        "Seed area",
+        CommitContext(user_id=1, user_label="Test", operation_id="seed"),
+    )
+    for name in ("uno", "dos"):
+        path = f"decisions/sistemas/{name}.md"
+        git.write_atomic(path, f"# {name}\n\nDecisiones vectoriales comunes del corpus.\n")
+        git.commit(
+            [path],
+            f"Seed {name}",
+            CommitContext(user_id=1, user_label="Test", operation_id="seed"),
+        )
+
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'app.db'}")
+
+    async def prepare_database():
+        async with engine.begin() as connection:
+            await connection.run_sync(Options.__table__.create)
+
+    import asyncio
+
+    asyncio.run(prepare_database())
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def override_db():
+        async with session_factory() as session:
+            yield session
+
+    from src.modules.users.services import UsersService
+
+    async def fake_current_user(self, token, db=None):
+        return type("User", (), {"id": 1})(), None
+
+    monkeypatch.setattr(UsersService, "get_current_user_api", fake_current_user)
+    app.dependency_overrides[get_async_db] = override_db
+
+    class AllowAll(ResolverProvider):
+        def resolve(self, *args, **kwargs):
+            return True
+
+    original = Shield._resolvers.get("Knowledge API")
+    Shield._resolvers["Knowledge API"] = AllowAll()
+
+    from src.modules.ai.providers.contracts import SynthesisResult
+
+    synthesis_calls = []
+
+    class FakeSynthesisProvider:
+        async def generate(self, input):
+            synthesis_calls.append(input)
+            return SynthesisResult(
+                text="<result>Síntesis con cita</result>",
+                citations=tuple(source.reference for source in input.context),
+                model="test",
+                language=input.language,
+            )
+
+    import src.modules.knowledge.find.services as find_module
+
+    async def factory(db=None, cache=None):
+        return FakeSynthesisProvider()
+
+    monkeypatch.setattr(find_module, "configured_synthesis_provider", factory)
+
+    with TestClient(app, client=("127.0.0.1", 50031)) as client:
+        yield type(
+            "GuidedApi",
+            (),
+            {
+                "client": client,
+                "git": git,
+                "db_path": tmp_path / "app.db",
+                "synthesis_calls": synthesis_calls,
+                "headers": {"Authorization": "Bearer test"},
+            },
+        )()
+
+    app.dependency_overrides.pop(get_async_db, None)
+    if original:
+        Shield._resolvers["Knowledge API"] = original
+    else:
+        Shield._resolvers.pop("Knowledge API", None)
+
+
+def _seed_openrouter_budgets(db_path, **overrides):
+    """Persiste presupuestos reales en la configuración cacheada de AI Options."""
+    from src.modules.ai.configuration import DEFAULT_OPENROUTER_SETTINGS
+
+    payload = {**DEFAULT_OPENROUTER_SETTINGS, **overrides}
+    with sqlite3.connect(db_path) as connection:
+        connection.execute(
+            "insert into options "
+            "(context, name, value, uid, created_at, updated_at, is_deleted) "
+            "values (?, ?, ?, ?, datetime('now'), datetime('now'), 0)",
+            (
+                "ai",
+                "openrouter",
+                json.dumps(payload, separators=(",", ":")),
+                uuid.uuid4().hex,
+            ),
+        )
+        connection.commit()
+
+
+def _seed_definitions_area(git):
+    from src.modules.documents.areas import area_index_content
+    from src.modules.documents.git.schemas import CommitContext
+
+    index_path = "definitions/sistemas/index.md"
+    document_path = "definitions/sistemas/vector.md"
+    git.write_atomic(
+        index_path,
+        area_index_content(
+            "definitions",
+            "Sistemas",
+            "Definiciones vectoriales del corpus.",
+        ),
+    )
+    git.write_atomic(
+        document_path,
+        "---\ntype: definition\ntitle: Vector\n"
+        "description: Definición de los documentos vectoriales.\n---\n\n"
+        "Los documentos vectoriales se indexan desde Git.\n",
+    )
+    git.commit(
+        [index_path, document_path],
+        "Seed definitions",
+        CommitContext(user_id=1, user_label="Test", operation_id="seed"),
+    )
+
+
+def test_search_exposes_the_partial_coverage_signal(guided_api_client):
+    response = guided_api_client.client.post(
+        "/api/v1/knowledge/search",
+        json={"query": "vectoriales"},
+        headers=guided_api_client.headers,
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["partial_coverage"] is False
+    assert body["hits"]
+    assert body["ambiguous"] is False
+
+
+def test_search_one_reports_ambiguity_instead_of_asserting_a_winner(
+    guided_api_client,
+):
+    response = guided_api_client.client.post(
+        "/api/v1/knowledge/search",
+        json={"query": "vectoriales", "mode": "search:one"},
+        headers=guided_api_client.headers,
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["ambiguous"] is True
+    assert len(body["hits"]) >= 2
+
+
+def test_find_answers_with_exact_citations_and_partial_coverage(guided_api_client):
+    response = guided_api_client.client.post(
+        "/api/v1/knowledge/find",
+        json={"content": "$[find]\n<query>vectoriales</query>"},
+        headers=guided_api_client.headers,
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["summary"] == "<result>Síntesis con cita</result>"
+    assert body["citations"]
+    assert body["partial_coverage"] is False
+
+
+def test_quota_exhaustion_synthesizes_separately_with_citations(guided_api_client):
+    """La cuota se agota, la síntesis corre aparte y la respuesta cita lo recuperado."""
+    _seed_definitions_area(guided_api_client.git)
+    _seed_openrouter_budgets(
+        guided_api_client.db_path,
+        search_budget=1,
+        find_budget=1,
+        synthesis_budget=1,
+    )
+    headers = guided_api_client.headers
+
+    search = guided_api_client.client.post(
+        "/api/v1/knowledge/search",
+        json={"query": "vectoriales"},
+        headers=headers,
+    )
+
+    assert search.status_code == 200, search.text
+    body = search.json()
+    assert body["clarification"] is None
+    assert body["partial_coverage"] is True
+    assert body["hits"]
+    # Dos destinos compiten por la consulta; la cuota solo alcanzó a uno.
+    assert {hit["path"].split("/")[0] for hit in body["hits"]} == {"decisions"}
+
+    find = guided_api_client.client.post(
+        "/api/v1/knowledge/find",
+        json={"content": "$[find]\n<query>vectoriales</query>"},
+        headers=headers,
+    )
+
+    assert find.status_code == 200, find.text
+    found = find.json()
+    assert found["partial_coverage"] is True
+    assert found["summary"] == "<result>Síntesis con cita</result>"
+    assert found["citations"]
+    # Una sola invocación de síntesis, separada de la cuota de investigación.
+    assert len(guided_api_client.synthesis_calls) == 1
+    sources = guided_api_client.synthesis_calls[0].context
+    assert [source.reference for source in sources] == found["citations"]
+    assert {source.path.split("/")[0] for source in sources} == {"decisions"}
