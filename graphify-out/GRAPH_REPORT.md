@@ -1,16 +1,16 @@
-# Graph Report - backend  (2026-11-06)
+# Graph Report - backend  (2026-11-11)
 
 ## Corpus Check
-- 889 files · ~346,814 words
+- 904 files · ~373,579 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 9882 nodes · 25232 edges · 584 communities (445 shown, 139 thin omitted)
-- Extraction: 75% EXTRACTED · 25% INFERRED · 0% AMBIGUOUS · INFERRED: 6297 edges (avg confidence: 0.52)
+- 10539 nodes · 27830 edges · 598 communities (466 shown, 132 thin omitted)
+- Extraction: 75% EXTRACTED · 25% INFERRED · 0% AMBIGUOUS · INFERRED: 7072 edges (avg confidence: 0.52)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `37b3fe48`
+- Built from commit: `f57f7dc1`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -495,6 +495,7 @@
 - [[_COMMUNITY_Community 558|Community 558]]
 - [[_COMMUNITY_Community 559|Community 559]]
 - [[_COMMUNITY_Community 560|Community 560]]
+- [[_COMMUNITY_Community 561|Community 561]]
 - [[_COMMUNITY_Community 562|Community 562]]
 - [[_COMMUNITY_Community 564|Community 564]]
 - [[_COMMUNITY_Community 565|Community 565]]
@@ -503,31 +504,43 @@
 - [[_COMMUNITY_Community 568|Community 568]]
 - [[_COMMUNITY_Community 569|Community 569]]
 - [[_COMMUNITY_Community 570|Community 570]]
+- [[_COMMUNITY_Community 571|Community 571]]
+- [[_COMMUNITY_Community 572|Community 572]]
 - [[_COMMUNITY_Community 573|Community 573]]
 - [[_COMMUNITY_Community 574|Community 574]]
 - [[_COMMUNITY_Community 575|Community 575]]
 - [[_COMMUNITY_Community 576|Community 576]]
 - [[_COMMUNITY_Community 577|Community 577]]
 - [[_COMMUNITY_Community 578|Community 578]]
+- [[_COMMUNITY_Community 579|Community 579]]
+- [[_COMMUNITY_Community 580|Community 580]]
+- [[_COMMUNITY_Community 581|Community 581]]
+- [[_COMMUNITY_Community 582|Community 582]]
 - [[_COMMUNITY_Community 583|Community 583]]
+- [[_COMMUNITY_Community 584|Community 584]]
 - [[_COMMUNITY_Community 585|Community 585]]
 - [[_COMMUNITY_Community 586|Community 586]]
+- [[_COMMUNITY_Community 587|Community 587]]
 - [[_COMMUNITY_Community 588|Community 588]]
 - [[_COMMUNITY_Community 589|Community 589]]
 - [[_COMMUNITY_Community 590|Community 590]]
+- [[_COMMUNITY_Community 591|Community 591]]
+- [[_COMMUNITY_Community 593|Community 593]]
 - [[_COMMUNITY_Community 594|Community 594]]
+- [[_COMMUNITY_Community 596|Community 596]]
+- [[_COMMUNITY_Community 600|Community 600]]
 
 ## God Nodes (most connected - your core abstractions)
-1. `Service` - 342 edges
-2. `Shield` - 302 edges
-3. `ServiceResult` - 294 edges
-4. `BaseModel` - 209 edges
-5. `Repository` - 185 edges
-6. `Select` - 146 edges
-7. `AutomationVersionRead` - 138 edges
-8. `NodeContext` - 135 edges
-9. `AutomationRead` - 124 edges
-10. `AutomationExecutionRead` - 122 edges
+1. `Service` - 353 edges
+2. `Shield` - 306 edges
+3. `ServiceResult` - 305 edges
+4. `BaseModel` - 221 edges
+5. `Repository` - 190 edges
+6. `BaseError` - 176 edges
+7. `Select` - 146 edges
+8. `AutomationVersionRead` - 138 edges
+9. `NodeContext` - 135 edges
+10. `AutomationRead` - 124 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `T` --uses--> `CacheProvider`  [INFERRED]
@@ -536,13 +549,14 @@
   plugins/redis/includes/provider.py → core/lib/base/cache_provider.py
 - `CacheProvider` --uses--> `CacheProvider`  [INFERRED]
   src/addons/automations/runtime/cache.py → core/lib/base/cache_provider.py
-- `Any` --uses--> `BaseError`  [INFERRED]
-  src/api/utils/errors.py → core/lib/decorators/exceptions.py
-- `BaseError` --uses--> `BaseError`  [INFERRED]
-  src/api/utils/errors.py → core/lib/decorators/exceptions.py
+- `AsyncSession` --uses--> `BaseError`  [INFERRED]
+  src/addons/automations/presentation/api/helpers.py → core/lib/decorators/exceptions.py
+- `Request` --uses--> `BaseError`  [INFERRED]
+  src/addons/automations/presentation/api/helpers.py → core/lib/decorators/exceptions.py
 
 ## Import Cycles
 - 1-file cycle: `core/utils/fastapi/fastapi_class.py -> core/utils/fastapi/fastapi_class.py`
+- 1-file cycle: `core/lib/dependencies/cache.py -> core/lib/dependencies/cache.py`
 - 1-file cycle: `core/lib/register/auto_router_api.py -> core/lib/register/auto_router_api.py`
 - 1-file cycle: `core/lib/register/auto_router_templates.py -> core/lib/register/auto_router_templates.py`
 - 1-file cycle: `core/lib/register/controller.py -> core/lib/register/controller.py`
@@ -561,21 +575,20 @@
 - 1-file cycle: `core/security/guards/extension.py -> core/security/guards/extension.py`
 - 1-file cycle: `main.py -> main.py`
 - 1-file cycle: `core/utils/clock.py -> core/utils/clock.py`
-- 1-file cycle: `extension/fastapi-plugins/fastapi-plugins.py -> extension/fastapi-plugins/fastapi-plugins.py`
 
-## Communities (584 total, 139 thin omitted)
+## Communities (598 total, 132 thin omitted)
 
 ### Community 0 - "Community 0"
-Cohesion: 0.12
+Cohesion: 0.11
 Nodes (73): AutomationEventClaimModel, AutomationExecutionCreate, AutomationExecutionModel, AutomationMemberCreate, AutomationMemberModel, AutomationModel, AutomationTemplateModel, AutomationVersionCreate (+65 more)
 
 ### Community 1 - "Community 1"
 Cohesion: 0.05
-Nodes (100): AutomationGraph, JavascriptRunner, NodeDefinition, NodeBase, Base de los nodos: puertos, definición, y el `execute` que todos comparten.  Una, Lo que hace el nodo. La config ya está validada y normalizada., Un nodo del grafo: puertos declarados, config declarada, un `run`.      `execute, DecisionConfig (+92 more)
+Nodes (97): AutomationGraph, NodeEnvelope, JavascriptRunner, NodeDefinition, NodeBase, Base de los nodos: puertos, definición, y el `execute` que todos comparten.  Una, Lo que hace el nodo. La config ya está validada y normalizada., Un nodo del grafo: puertos declarados, config declarada, un `run`.      `execute (+89 more)
 
 ### Community 2 - "Community 2"
 Cohesion: 0.06
-Nodes (58): CommitIndexSearchRepository, Búsqueda por similitud sobre los artefactos de commit.  Nunca cruza scopes ni wo, Recupera fragmentos memo/diff del scope autorizado., _source_kind(), CommitIndexSearchRepository, cosine_similarity(), Similitud del coseno entre dos vectores., KnowledgeEmbeddingRepository (+50 more)
+Nodes (31): cosine_similarity(), Similitud del coseno entre dos vectores., Buscador léxico sobre el corpus Git de un Workspace.  Se construye por búsqueda, Recupera fragmentos del repositorio autorizado de un Workspace., WorkspaceCorpusSearcher, CorpusSearcher, document_title(), DocumentService (+23 more)
 
 ### Community 3 - "Community 3"
 Cohesion: 0.01
@@ -586,32 +599,32 @@ Cohesion: 0.01
 Nodes (187): landing.cap_audit, landing.cap_audit_body, landing.cap_documents, landing.cap_documents_body, landing.cap_promotion, landing.cap_promotion_body, landing.cap_search, landing.cap_search_body (+179 more)
 
 ### Community 5 - "Community 5"
-Cohesion: 0.05
-Nodes (37): P, R, TAction, Any, Channel, LiveEvents, Clase base Template para controladores de vistas con templates.  Proporciona u, Clase base para controladores de websockets. (+29 more)
+Cohesion: 0.09
+Nodes (20): Any, ChatSessionRead, MessageService, publish_workspace_event(), Publicación de eventos de notificación del workspace.  Socket.IO es un canal d, Publica un evento de notificación para un workspace.      La publicación no es, Nombre de la sala de un workspace., Nombre de la sala privada de una sesión. (+12 more)
 
 ### Community 6 - "Community 6"
-Cohesion: 0.07
-Nodes (36): BaseException, backoff_delay(), DispatcherMetrics, ExecutionDispatcher, ExecutionPublisher, _monotonic(), PoisonMessageError, PublishOutcome (+28 more)
+Cohesion: 0.06
+Nodes (33): BaseException, ExecutionDispatcher, ExecutionHandler, ExecutionQueue, InMemoryExecutionQueue, backoff_delay(), DispatcherMetrics, ExecutionDispatcher (+25 more)
 
 ### Community 7 - "Community 7"
-Cohesion: 0.08
-Nodes (42): AutomationError, AutomationForbiddenError, AutomationNotFoundError, DraftInvalidError, DraftNotFoundError, DraftRevisionConflictError, DuplicateEventError, ExecutionNodesForbiddenError (+34 more)
+Cohesion: 0.06
+Nodes (67): AutomationError, AutomationForbiddenError, AutomationNotFoundError, DraftInvalidError, DraftNotFoundError, DraftRevisionConflictError, DuplicateEventError, ExecutionNodesForbiddenError (+59 more)
 
 ### Community 8 - "Community 8"
-Cohesion: 0.06
-Nodes (40): Protocol for swappable storage backends., StorageProvider, Request, CreateMediaResource, get_storage(), Extract the StorageProvider instance from the application state.     Raises Runt, MediaError, MediaNotFoundError (+32 more)
+Cohesion: 0.17
+Nodes (10): MediaResource, MediaRepository, mock_create_payload(), mock_media_row(), TestMediaRepositoryCreate, TestMediaRepositoryDelete, TestMediaRepositoryGetById, TestMediaRepositoryGetByUserAndKind (+2 more)
 
 ### Community 9 - "Community 9"
 Cohesion: 0.19
 Nodes (16): ClientGrant, Short-lived PKCE authorization code or device authorization., ClientGrantRepository, Compare-and-swap the poll timestamp to prevent concurrent polling., ClientGrantData, CreateClientGrant, DeviceGrantResponse, ClientGrantData (+8 more)
 
 ### Community 10 - "Community 10"
-Cohesion: 0.10
-Nodes (34): _destination(), FakePlanner, FakeSearch, _hit(), Coordinador reutilizable de investigación para Knowledge.  El coordinador aplica, test_research_deduplicates_equivalent_actions(), test_research_returns_partial_coverage_when_budget_exhausts(), test_research_spends_mode_budget_and_stops_at_last_request() (+26 more)
+Cohesion: 0.04
+Nodes (107): configured_research_planner_provider(), Construye el planner JEV con el clasificador guardado en Options., CommitIndexSearchRepository, ServiceResult, Investigación acotada de `$[find]` antes de una única síntesis.  Una ronda es un, Errores base del dominio de Knowledge., ValidationFailedError, Módulo: Knowledge.  Base de Knowledge: catálogo de áreas, referencias a docume (+99 more)
 
 ### Community 11 - "Community 11"
-Cohesion: 0.17
-Nodes (27): ActorProfileWrite, InvitationAlreadyRedeemedError, InvitationError, InvitationExpiredError, InvitationRevokedError, Errores del módulo de Invitation., InvitationCreated, InvitationRead (+19 more)
+Cohesion: 0.09
+Nodes (42): datetime, Constantes de estado del concepto Invitation., InvitationAlreadyRedeemedError, InvitationError, InvitationExpiredError, InvitationRevokedError, Errores del módulo de Invitation., Invitation (+34 more)
 
 ### Community 12 - "Community 12"
 Cohesion: 0.08
@@ -622,24 +635,24 @@ Cohesion: 0.13
 Nodes (23): can(), Matriz de capacidades por nivel de acceso compartido.  El owner no pasa por aquí, Indica si un nivel concreto concede una capacidad., Nivel efectivo del usuario: `manager` para el owner, grant o `None`., SharingService, AccessLevel, AccessLevel, Any (+15 more)
 
 ### Community 14 - "Community 14"
-Cohesion: 0.16
-Nodes (17): IdempotencyService, build_event_key(), Construcción de claves durables de idempotencia., ExecutionMode, AutomationEventClaimCreate, EventClaimResult, _claim(), _execution() (+9 more)
+Cohesion: 0.15
+Nodes (18): IdempotencyService, build_event_key(), Construcción de claves durables de idempotencia., ExecutionMode, AutomationEventClaimCreate, AutomationEventClaimRead, EventClaimResult, _claim() (+10 more)
 
 ### Community 15 - "Community 15"
-Cohesion: 0.10
-Nodes (40): datetime, automation_read(), execution_read(), ExecutionServiceStub, Draft read, optimistic revision, node traces and the execution worker.  These, Minimal `AutomationService` surface: repositories are mocked, logic is real., A `viewer` and a `runner` read the draft; writing still needs `update`., Callers that do not opt in to optimistic concurrency are unaffected. (+32 more)
+Cohesion: 0.06
+Nodes (73): PoisonMessageError, PublishOutcome, QueueFullError, The job can neither run nor be retried; it goes to dead-letter., Backpressure: the queue is at capacity, so the job was not accepted., Redact and truncate before it ever reaches the database., safe_payload(), RuntimeError (+65 more)
 
 ### Community 16 - "Community 16"
-Cohesion: 0.05
-Nodes (59): AuthShieldApi, AuthShieldApp, AuthSocketShield, Resuelve permisos type='socket' sobre conexiones y eventos.      - action="con, SignInShield, SysInitShield, CacheProvider, Request (+51 more)
+Cohesion: 0.10
+Nodes (27): Any, conn_spec(), evt_spec(), FakeResolver, live_session(), make_event_handler(), Tests del núcleo Shield Socket (spec 013) y del resolver de app., sio_mock() (+19 more)
 
 ### Community 17 - "Community 17"
 Cohesion: 0.03
-Nodes (76): test_rejects_invalid_research_and_synthesis_budgets(), test_update_and_response_include_the_four_budgets(), OTPEnableRequest, UserSignIn, UserTokenData, CapabilityState, KnowledgeEditorState, Schemas del módulo de autorización. (+68 more)
+Nodes (96): test_rejects_invalid_research_and_synthesis_budgets(), test_update_and_response_include_the_four_budgets(), OTPEnableRequest, UserSignIn, UserTokenData, CapabilityState, KnowledgeEditorState, Schemas del módulo de autorización. (+88 more)
 
 ### Community 18 - "Community 18"
 Cohesion: 0.07
-Nodes (56): _Call, _coalesce(), _DataRoot, _decode_string(), _default(), _evaluate(), evaluate_template(), _EvaluationContext (+48 more)
+Nodes (58): _Call, _coalesce(), _DataRoot, _decode_string(), _default(), _evaluate(), evaluate_template(), _EvaluationContext (+50 more)
 
 ### Community 19 - "Community 19"
 Cohesion: 0.07
@@ -647,27 +660,27 @@ Nodes (36): ApprovalPolicy, DuplicateCandidate, context(), Promoción de conteni
 
 ### Community 20 - "Community 20"
 Cohesion: 0.07
-Nodes (35): ConfigurableMixin, PublishedVersion, Contratos internos del runtime (spec 020, contracts/domain.md).  Los handlers re, TriggerAdapter, TriggerEnvelope, SignatureValidator, JsonObject, JsonObject (+27 more)
+Nodes (37): ConfigurableMixin, PublishedVersion, Contratos internos del runtime (spec 020, contracts/domain.md).  Los handlers re, TriggerEnvelope, Un nodo trigger de una definición publicada, ya normalizado.      Un `dict[str, _TriggerNode, SignatureValidator, JsonObject (+29 more)
 
 ### Community 21 - "Community 21"
-Cohesion: 0.07
-Nodes (49): NodeStatus, Parse every expression wrapper without executing it., validate_expression_templates(), AutomationGraph, compile_graph(), _cycle(), GraphEdge, GraphNode (+41 more)
+Cohesion: 0.06
+Nodes (65): NodeHandler, NodeStatus, NodeHandler, TriggerAdapter, automation_node(), _AutomationNode, iter_registered_nodes(), _NodeDefinition (+57 more)
 
 ### Community 22 - "Community 22"
-Cohesion: 0.08
-Nodes (43): Addon, AutomationsAddon, Automations addon: a self-contained functional unit (spec 020)., Addon automations — visual automations on a LogicFlow canvas (spec 020)., ExecutionSnapshot, Arranca todos los addons registrados, sin halting de la app., ready_addons(), set_dispatcher() (+35 more)
+Cohesion: 0.07
+Nodes (52): Addon, AutomationsAddon, Automations addon: a self-contained functional unit (spec 020)., Addon automations — visual automations on a LogicFlow canvas (spec 020)., Addon, Any, ExecutionSnapshot, Addon (+44 more)
 
 ### Community 23 - "Community 23"
-Cohesion: 0.06
-Nodes (47): AutomationVersionRead, GraphValidationError, ExecutionOutcome, ExecutionStore, Worker handler: runs the graph and persists one trace per node.  This is the p, Everything the handler needs from persistence. The addon wires the real one., Runs one execution to its final status, persisting a trace per node.      `eve, run_execution() (+39 more)
+Cohesion: 0.15
+Nodes (18): ReplayRequest, ExecutionOutcome, ExecutionStore, Worker handler: runs the graph and persists one trace per node.  This is the p, Everything the handler needs from persistence. The addon wires the real one., Runs one execution to its final status, persisting a trace per node.      `eve, run_execution(), NodeTrace (+10 more)
 
 ### Community 24 - "Community 24"
-Cohesion: 0.08
-Nodes (52): API controller for listing available permissions.  Directory → HTTP path:     sr, test_repository_get_or_create_is_idempotent_for_the_unique_context_name(), async_sessionmaker, BulkPermission, BulkPermissionResult, CreatePermission, commit_index_db(), knowledge_db() (+44 more)
+Cohesion: 0.09
+Nodes (46): API controller for listing available permissions.  Directory → HTTP path:     sr, async_sessionmaker, BulkPermission, BulkPermissionResult, CreatePermission, commit_index_db(), knowledge_db(), Permission (+38 more)
 
 ### Community 25 - "Community 25"
-Cohesion: 0.17
-Nodes (12): Controller API: canje de invitaciones.  Superficie separada porque el canje no, Any, BaseError, JSONResponse, ActorProfileWrite, AsyncSession, Request, correlation_id() (+4 more)
+Cohesion: 0.06
+Nodes (49): CommitIndexReindexService, Reindexa los registros memo/diff de un commit ya confirmado., InvitationCreate, KnowledgeController, KnowledgeCommitRequest, KnowledgeFindRequest, KnowledgeSearchRequest, MembershipCapabilitiesUpdate (+41 more)
 
 ### Community 26 - "Community 26"
 Cohesion: 0.08
@@ -678,80 +691,80 @@ Cohesion: 0.07
 Nodes (50): _blank(), ConfigReport, ConfigurableMixin, _constraints(), _control(), _declared_type(), _defs_of(), _enum_values() (+42 more)
 
 ### Community 28 - "Community 28"
-Cohesion: 0.13
-Nodes (24): KnowledgeActorNotFoundError, KnowledgeActorProfile, Contexto global de Knowledge asociado a un único User., KnowledgeActorRepository, KnowledgeActorRead, KnowledgeActorWrite, KnowledgeActorService, build_service() (+16 more)
+Cohesion: 0.11
+Nodes (25): KnowledgeActorNotFoundError, KnowledgeActorProfile, Contexto global de Knowledge asociado a un único User., KnowledgeActorRepository, KnowledgeActorRead, KnowledgeActorWrite, KnowledgeActorService, build_service() (+17 more)
 
 ### Community 29 - "Community 29"
-Cohesion: 0.07
-Nodes (61): Controller API de bahía.  Superficie de solo lectura de la app bahía: cifras d, Resuelve referencias de repositorio dentro de la raíz del corpus., Raíz física de los repositorios del corpus.          Se lee de la configuració, Raíz física del repositorio referenciado.          La referencia nunca se usa, Referencia lógica del repositorio de un workspace., Referencia lógica del repositorio global de Knowledge., RepositoryLocator, BahiaOverview (+53 more)
+Cohesion: 0.16
+Nodes (31): BahiaObservabilityService, _parse_iso(), Workspaces con su número de miembros y sesiones abiertas., Sesiones abiertas con su Actor y el usuario que las dirige.          El Actor, Añade nombre, usuario y rol a partir de la base de identidad., Log de comandos, de la más reciente a la más antigua., Comandos registrados, para poblar el filtro del log., Servicio Git del repositorio referenciado. (+23 more)
 
 ### Community 30 - "Community 30"
-Cohesion: 0.06
-Nodes (57): ActorProfileNotFoundError, ActorProfileRequiredError, ActorProfile, Contexto mutable de un User dentro de un Workspace., ActorRepository, ActorProfileRead, ActorProfileUpdate, ActorProfileWrite (+49 more)
+Cohesion: 0.11
+Nodes (18): ActorService, ActorProfileRead, ActorProfileWrite, actor_read(), build_service(), Onboarding del Actor.  La primera vez que un User entra a un Workspace define, Entrar de nuevo no vuelve a exigir la definición., Un User con dos Actors en un Workspace puede crear el segundo. (+10 more)
 
 ### Community 31 - "Community 31"
 Cohesion: 0.18
 Nodes (12): R, handle_sync_errors(), Sync version of the (Value, Error) methodology decorator., BoomError, The `(value, error)` decorator must roll back the session, not a business method, Same shape as `AutomationService`: a `rollback` that is not a session., `handle_sync_errors` shares the recovery loop, so it needs the same guard., ServiceWithABusinessRollback (+4 more)
 
 ### Community 32 - "Community 32"
-Cohesion: 0.13
-Nodes (27): AsyncSession, ServiceResult, WorkspaceListItem, WorkspaceRead, WorkspaceUpdate, Path, RepositoryLocator, Crea el repositorio y las carpetas base de un Workspace. (+19 more)
+Cohesion: 0.06
+Nodes (53): AuthorizationError, Errores del módulo de autorización., Service: autorización centrada en el User.  La identidad y las capacidades per, MembershipNotFoundError, Errores del módulo de Membership., Service: membresías y acceso al Workspace.  Un usuario entra a un workspace pú, IdempotencyKeyRequiredError, OperationService (+45 more)
 
 ### Community 33 - "Community 33"
-Cohesion: 0.06
-Nodes (48): ActorImpersonationError, El Actor pertenece a otro User o a otro Workspace., AuthorizationService, Verifica que el Actor pertenece al User autenticado.          Un Actor de otra, Workspace visible. Un workspace archivado sigue siendo legible., Workspace abierto a escritura. Archivado significa solo lectura., Capacidades del User en el Workspace.          Sin membresía no hay capacidade, Comprueba una capacidad del User en el Workspace.          La comprobación se (+40 more)
+Cohesion: 0.05
+Nodes (56): preview(), Extracto acotado de un texto, con marca visible de truncamiento., Síntesis basada en las fuentes recuperadas por la investigación guiada.  Find co, _destination(), Contratos de una consulta operativa explícita., Consulta operativa explícita: catálogo autorizado, selección y búsqueda.  El bac, Protocol, AuthorizedDestination (+48 more)
 
 ### Community 34 - "Community 34"
-Cohesion: 0.13
-Nodes (18): MetaUsers, Convierte DENTRO de la sesión viva — nunca escapar ORM (regla #4)., Inserta o actualiza y CONSOLIDA (commit) — durabilidad inmediata., _to_read(), UsersMetaRepository, MetaUsersRead, Schema plano del ORM MetaUsers — seguro tras cerrar la sesión.      (regla #4:, MetaUsers (+10 more)
+Cohesion: 0.08
+Nodes (27): MetaUsers, Convierte DENTRO de la sesión viva — nunca escapar ORM (regla #4)., Inserta o actualiza y CONSOLIDA (commit) — durabilidad inmediata., _to_read(), UsersMetaRepository, MetaUsersRead, Schema plano del ORM MetaUsers — seguro tras cerrar la sesión.      (regla #4:, Update a meta in the database. (+19 more)
 
 ### Community 35 - "Community 35"
-Cohesion: 0.06
-Nodes (33): NodeHandler, Protocol, NodeHandler, automation_node(), _AutomationNode, iter_registered_nodes(), _NodeDefinition, Decorador `@automation_node` para registrar nodos de un addon externo.  El reg (+25 more)
+Cohesion: 0.05
+Nodes (33): Valida un dict MANIFEST sin importarlo como negocio (puro, sin side effects)., validate_manifest(), NodeContext, NodeResult, builtin_modules(), test_validate_manifest_rejects_missing_entrypoint(), El formulario se compone en Python y se enlaza en TypeScript, y los dos     se, test_every_method_the_form_calls_exists_in_the_editor() (+25 more)
 
 ### Community 36 - "Community 36"
-Cohesion: 0.11
-Nodes (23): CommitIndexReindexService, Reindexa los registros memo/diff de un commit ya confirmado., InvitationCreate, KnowledgeController, KnowledgeCommitRequest, KnowledgeFindRequest, KnowledgeSearchRequest, MembershipCapabilitiesUpdate (+15 more)
+Cohesion: 0.07
+Nodes (76): CheckpointCallback, Clasificación del destino de un commit a Knowledge.  El clasificador es el model, Tipos OKF que un commit explícito puede promover a Knowledge., SpecialistFailedError, KnowledgeCommitOperation, Modelo de la operación de commit a Knowledge.  Una operación conserva la traza c, Operación de commit con su documento preparado y su estado auditable., Repositorio de la operación de commit a Knowledge.  Única capa que toca la base (+68 more)
 
 ### Community 37 - "Community 37"
 Cohesion: 0.12
 Nodes (13): Colors, load(), Palette, PRESETS, preview(), request(), root, setModeColors() (+5 more)
 
 ### Community 38 - "Community 38"
-Cohesion: 0.10
-Nodes (20): _partial(), Phase 6: API, menú, palette y adaptador Drawflow., El partial no sabe qué campos tiene un tipo: se los pide., Antes un trigger recibía un 404 «nodo desconocido» de un formulario que     sí, El panel extiende layouts/panel.html, que usa `_injectable` de la app., They mean opposite things: confusing them sends users hunting a bug., Regression: the fields were static text, so a new node was unconfigurable., Pydantic emite `anyOf` para `str | None`, no `type`: se confunde con     un cam (+12 more)
+Cohesion: 0.08
+Nodes (17): P, R, TAction, Any, Channel, LiveEvents, Clase base Template para controladores de vistas con templates.  Proporciona u, Clase base para controladores de websockets. (+9 more)
 
 ### Community 39 - "Community 39"
-Cohesion: 0.08
-Nodes (20): ABC, AdminCore, ApschedulerCron, Bridge plugin exposing the APScheduler-based cron scheduler on     `app.state.C, FastAPI, Path, Plugin, MediaStoragePlugin (+12 more)
+Cohesion: 0.07
+Nodes (28): AdminCore, ApschedulerCron, Bridge plugin exposing the APScheduler-based cron scheduler on     `app.state.C, FastAPI, Path, Plugin, warn_cache_unavailable(), MediaStoragePlugin (+20 more)
 
 ### Community 40 - "Community 40"
-Cohesion: 0.11
-Nodes (35): Any, APIRouter, FastAPI, RouteDefinition, RouteRegistry, Template, Any, FastAPI (+27 more)
+Cohesion: 0.14
+Nodes (25): Any, FastAPI, RouteDefinition, Template, literals_first(), Rutas literales antes que las parametrizadas.      Starlette matchea en orden, auto_router_templates(), _build_router_from_definitions() (+17 more)
 
 ### Community 41 - "Community 41"
 Cohesion: 0.11
-Nodes (32): NodeJavascriptRunner, PublishedVersion, test_cron_subscription_applies_owner_and_node_schedule_config(), test_manual_trigger_uses_configured_event_key_field(), context(), envelope(), Phase 5: triggers, handlers, integraciones y sandbox JavaScript., test_cron_trigger_registers_and_removes_provider_job() (+24 more)
+Nodes (33): HttpRequestNode, NodeJavascriptRunner, PublishedVersion, test_cron_subscription_applies_owner_and_node_schedule_config(), test_manual_trigger_uses_configured_event_key_field(), context(), envelope(), Phase 5: triggers, handlers, integraciones y sandbox JavaScript. (+25 more)
 
 ### Community 42 - "Community 42"
 Cohesion: 0.06
-Nodes (53): AuthenticationError, AuthError, OTPError, Base exception for authentication module., TokenError, TokenExpiredError, UserAlreadyExistsError, UserNotFoundError (+45 more)
+Nodes (52): AuthenticationError, AuthError, OTPError, Base exception for authentication module., TokenError, TokenExpiredError, UserAlreadyExistsError, UserNotFoundError (+44 more)
 
 ### Community 43 - "Community 43"
-Cohesion: 0.06
-Nodes (77): KnowledgeCommitClassifier, Elige el área del documento entre las existentes en la categoría., Clasifica tipo y área sobre catálogos cerrados que arma el backend., Elige el tipo OKF del documento entre los promocionables., Tipos OKF que un commit explícito puede promover a Knowledge., AreaNotFoundError, AreaUnconfiguredError, CategoryNotPromotableError (+69 more)
+Cohesion: 0.07
+Nodes (74): KnowledgeCommitClassifier, Clasifica tipo y área sobre catálogos cerrados que arma el backend., PromotionEvidenceService, Recupera documentos similares dentro del catálogo ya autorizado., AreaNotFoundError, AreaUnconfiguredError, CategoryNotPromotableError, CommitAlreadyCommittedError (+66 more)
 
 ### Community 44 - "Community 44"
 Cohesion: 0.05
-Nodes (39): Any, NodeContext, builtin_modules(), context(), envelope(), form_fields(), El contrato de configuración de cada nodo y trigger.  Una clase es autoconteni, La deriva que importa: un campo del schema que el formulario no pinta     es un (+31 more)
+Nodes (32): Any, NodeContext, context(), envelope(), form_fields(), El contrato de configuración de cada nodo y trigger.  Una clase es autoconteni, La deriva que importa: un campo del schema que el formulario no pinta     es un, Que un campo aparezca en el formulario es otra cosa que que se pueda     escrib (+24 more)
 
 ### Community 45 - "Community 45"
-Cohesion: 0.11
-Nodes (23): Constantes del índice de commits., CommitIndexEmbedding, CommitIndexRecord, Índice de commits del corpus canónico.  Cada commit Git exitoso produce exactame, Manifiesto virtual ``memo`` o ``diff`` de un commit.      La unicidad es ``(repo, Vector de un fragmento de un registro ``memo`` o ``diff``., Reindexación explícita de los artefactos de un commit.  La reindexación reconsti, CommitIndexRepository (+15 more)
+Cohesion: 0.13
+Nodes (17): CommitIndexEmbedding, CommitIndexRecord, Índice de commits del corpus canónico.  Cada commit Git exitoso produce exactame, Manifiesto virtual ``memo`` o ``diff`` de un commit.      La unicidad es ``(repo, Vector de un fragmento de un registro ``memo`` o ``diff``., CommitIndexRepository, Sustituye los vectores del registro por los del contenido vigente.          Los, Fragmentos buscables del scope con identidad de modelo exacta. (+9 more)
 
 ### Community 46 - "Community 46"
-Cohesion: 0.08
-Nodes (50): current_user_id(), Resuelve el id del usuario autenticado; 401 si no hay sesión válida., CompletedProcess, BaseError, Base exception for all system errors., DiffResult, CommitFailedError, DocumentError (+42 more)
+Cohesion: 0.12
+Nodes (30): CompletedProcess, DiffResult, Aplicación de una propuesta de edición.  Aplicar es un paso distinto de propon, CommitBundle, CommitContext, CommitResult, DiffResult, MergeResult (+22 more)
 
 ### Community 47 - "Community 47"
 Cohesion: 0.10
@@ -762,12 +775,12 @@ Cohesion: 0.09
 Nodes (24): TestAuditRedaction, AuditEvent, Modelo: AuditEvent.  Registro append-only de decisiones y mutaciones. Guarda u, Entrada de auditoría de una decisión o mutación., AuditRepository, Repositorio del módulo de Audit.  Única capa que toca la base de Workspaces pa, AuditEventRead, Schemas del módulo de Audit. (+16 more)
 
 ### Community 49 - "Community 49"
-Cohesion: 0.14
-Nodes (21): ChangePasswordRequest, ConfirmOTPRequest, DisableOTPRequest, HTTPException, LocalePreferenceRequest, LocalePreferenceResponse, PersonalizationPayload, PersonalizationResponse (+13 more)
+Cohesion: 0.17
+Nodes (12): InvitationService, ActorProfileWrite, InvitationRead, WorkspaceRead, actor_profile(), build_service(), invitation(), Dos canjes simultáneos: solo uno reclama la invitación. (+4 more)
 
 ### Community 50 - "Community 50"
-Cohesion: 0.06
-Nodes (17): create_paginated_roles(), create_permission_result(), create_role_with_stats(), TestAdminPartialAssignUser, TestAdminPartialCreateRole, TestAdminPartialDeleteRole, TestAdminPartialEditorData, TestAdminPartialRoleDeleteModal (+9 more)
+Cohesion: 0.05
+Nodes (18): create_paginated_roles(), create_permission_result(), create_role_with_stats(), TestAdminPartialAssignUser, TestAdminPartialCreateRole, TestAdminPartialDeleteRole, TestAdminPartialEditorData, TestAdminPartialRoleDeleteModal (+10 more)
 
 ### Community 51 - "Community 51"
 Cohesion: 0.08
@@ -778,91 +791,91 @@ Cohesion: 0.12
 Nodes (11): CacheProvider, AutomationCache, CacheProvider, Any, MemoryCache, Cache primitives y coordinator de automations (Phase 4)., test_automation_cache_dedupe_and_owner_lock(), test_automation_cache_namespaces_test_and_live() (+3 more)
 
 ### Community 53 - "Community 53"
-Cohesion: 0.05
-Nodes (38): Manifiestos Markdown para recursos no Markdown.  El repositorio canónico guarda, test_asset_manifest_is_listed_as_markdown_and_no_binary_is_stored(), test_asset_manifest_is_valid_okf_and_preserves_its_resource(), _assert_area(), Corpus de prueba del RAG.  La arquitectura pactada separa categorías en Knowle, _seed_module(), test_pruning_known_legacy_paths_is_explicit(), test_running_the_seed_twice_creates_no_extra_commits() (+30 more)
+Cohesion: 0.06
+Nodes (25): Taxonomía acordada del corpus.  Knowledge y cada workspace comparten seis cate, test_a_flat_category_document_exposes_its_category_and_area(), test_a_job_document_exposes_its_area_not_the_job_title(), test_definitions_and_workflows_are_valid_okf_document_types(), GitService, Crea el repositorio si no existe.          La rama por defecto es ``main`` y e, Normaliza una ruta y la comprueba contra la raíz del repositorio.          Se, Ruta relativa y normalizada dentro del repositorio. (+17 more)
 
 ### Community 54 - "Community 54"
 Cohesion: 0.07
 Nodes (29): catalog_error, catalog_update_error, catalog_updated, decision_catalog_error, error, json_valid, load_error, mapping_hint (+21 more)
 
 ### Community 55 - "Community 55"
-Cohesion: 0.11
-Nodes (24): deliver(), _fire(), indexed_count(), El camino que faltaba: un evento externo que arranca una ejecución live.  Hast, Una sesión por operación: esto corre en una task, sin request., Reconstruye el índice desde `automations` donde live está habilitado.      Dev, Remove scheduler jobs before the addon or its provider shuts down., Los nodos trigger de una definición publicada.      `compile_graph` ya valida (+16 more)
+Cohesion: 0.10
+Nodes (21): deliver(), _fire(), indexed_count(), Una sesión por operación: esto corre en una task, sin request., Reconstruye el índice desde `automations` donde live está habilitado.      Dev, Remove scheduler jobs before the addon or its provider shuts down., Los nodos trigger de una definición publicada.      `compile_graph` ya valida, Entrega un evento a las automatizaciones live suscritas a ese trigger.      De (+13 more)
 
 ### Community 56 - "Community 56"
-Cohesion: 0.08
-Nodes (19): Resolución de la intención.  Un comando explícito prevalece. Sin marcador deci, Sin clasificador no se degrada a una interpretación silenciosa., resolver(), TestCommandExtraction, TestPrecedence, ClassifierProvider, CommandMatch, extract_command() (+11 more)
+Cohesion: 0.10
+Nodes (15): Resolución de la intención.  Un comando explícito prevalece. Sin marcador deci, TestCommandExtraction, ClassifierProvider, CommandMatch, extract_command(), Comandos explícitos ``$[...]``.  El contrato define siete comandos: ``conversa, Comando explícito detectado en un texto., ¿El comando pertenece al contrato? (+7 more)
 
 ### Community 58 - "Community 58"
-Cohesion: 0.12
-Nodes (16): FakeEmbeddingProvider, _git(), Provider determinista: cualquier texto se proyecta a (1, 0)., _seed_commit(), test_query_and_commit_embeddings_use_the_same_model_identity(), test_semantic_search_merges_markdown_and_commit_hits(), test_semantic_search_returns_commit_diff_sources(), test_stale_artifacts_are_not_returned_as_semantic_results() (+8 more)
+Cohesion: 0.05
+Nodes (29): _ClarificationPlanner, _CommitSearch, _Embeddings, FakeEmbeddingProvider, _git(), _InstructionPlanner, Plan determinista para probar la orquestación, no la planificación., Cada modo consume el presupuesto configurado en AI Options. (+21 more)
 
 ### Community 59 - "Community 59"
-Cohesion: 0.14
-Nodes (21): DocumentNotFoundError, ValidationFailedError, DocumentRef, Referencia documental del corpus de un Workspace., DocumentRepository, DocumentRefRead, DocumentRefService, Marca el índice del documento como vigente. (+13 more)
+Cohesion: 0.12
+Nodes (24): DocumentNotFoundError, ValidationFailedError, DocumentRef, Referencia documental del corpus de un Workspace., DocumentRepository, DocumentContent, DocumentRefRead, DocumentRefService (+16 more)
 
 ### Community 60 - "Community 60"
-Cohesion: 0.10
-Nodes (30): Participación de un User en un Workspace con sus capacidades., WorkspaceMembership, MembershipRepository, Confirma la transacción coordinada de onboarding., Revierte la transacción coordinada de onboarding., Workspaces en los que el User tiene una membresía activa., MembershipRead, MembershipState (+22 more)
+Cohesion: 0.09
+Nodes (33): Participación de un User en un Workspace con sus capacidades., WorkspaceMembership, MembershipRepository, Repositorio del módulo de Membership.  Única capa que toca la base de Workspac, Confirma la transacción coordinada de onboarding., Revierte la transacción coordinada de onboarding., Workspaces en los que el User tiene una membresía activa., MembershipRead (+25 more)
 
 ### Community 61 - "Community 61"
 Cohesion: 0.07
 Nodes (29): catalog_error, catalog_update_error, catalog_updated, decision_catalog_error, error, json_valid, load_error, mapping_hint (+21 more)
 
 ### Community 62 - "Community 62"
-Cohesion: 0.08
-Nodes (31): ActorRequiredError, Errores del módulo de ChatSession., SessionNotFoundError, ChatSessionCreate, ChatSessionRead, Schemas del módulo de ChatSession., Sesión destinataria visible para dirigir mensajes.      El catálogo no revela, RecipientSessionRead (+23 more)
+Cohesion: 0.05
+Nodes (46): Constantes de estado del concepto Membership., Modelo: WorkspaceMembership.  Relación User–Workspace con rol y capacidades. U, Service: mensajería privada entre sesiones.  Todos los miembros autorizados, i, Constantes de estado del concepto ChatSession., ActorRequiredError, Errores del módulo de ChatSession., SessionNotActiveError, SessionNotFoundError (+38 more)
 
 ### Community 63 - "Community 63"
-Cohesion: 0.05
-Nodes (59): Any, Any, PermissionDefinition, Any, CanNode, PermissionDefinition, Any, BasicResolverProvider (+51 more)
+Cohesion: 0.11
+Nodes (24): Any, PermissionDefinition, Any, CanNode, PermissionDefinition, Any, PermissionNode, Error de registro de permisos (duplicados, contexto inválido, etc.). (+16 more)
 
 ### Community 64 - "Community 64"
-Cohesion: 0.11
-Nodes (18): Renderiza el HTML del panel con los globals que la app inyecta., The placeholder is the exact bug this bundle exists to close., The seven zones of `ui-shell.md` became three regions.      Command bar, build, The five views moved from a blocking modal to the inspector.      `general` is, A flow editor that only works with a mouse is not usable (NFR-005)., `hx-get=""` made htmx request the page itself, which answered 400., A node type is unknown until a node is picked, so page load cannot ask., A panel that looks merely empty is indistinguishable from a broken one. (+10 more)
+Cohesion: 0.09
+Nodes (22): _editor_source(), Renderiza el HTML del panel con los globals que la app inyecta., El estado del editor vive en TypeScript; el marcado solo lo enlaza., The placeholder is the exact bug this bundle exists to close., The data already arrived; what was missing was the markup that paints it., The seven zones of `ui-shell.md` became three regions.      Command bar, build, The five views moved from a blocking modal to the inspector.      `general` is, A flow editor that only works with a mouse is not usable (NFR-005). (+14 more)
 
 ### Community 65 - "Community 65"
-Cohesion: 0.11
-Nodes (29): Partial agrupador de la app bahía.  El descubrimiento de partials exige un ``par, Any, APIRouter, FastAPI, Partial, RouteDefinition, RouteRegistry, Registro que almacena y valida definiciones de rutas por clase.      Cada clas (+21 more)
+Cohesion: 0.09
+Nodes (42): Partial agrupador de la app bahía.  El descubrimiento de partials exige un ``par, APIRouter, RouteRegistry, Any, APIRouter, FastAPI, Partial, RouteDefinition (+34 more)
 
 ### Community 66 - "Community 66"
-Cohesion: 0.13
-Nodes (29): TemplateService, ExecutionService, AutomationRead, _automation(), _execution_service_for(), _live_automation(), Persistencia y services de automatizations: DTOs, ownership y mappings., The editor's first request must not grow with the number of shares.      `list_o (+21 more)
+Cohesion: 0.14
+Nodes (45): AutomationTemplateUpdate, AutomationUpdate, AutomationCreate, AutomationExecutionRead, AutomationRead, AutomationTemplateCreate, AutomationTemplateUpdate, AutomationVersionRead (+37 more)
 
 ### Community 67 - "Community 67"
 Cohesion: 0.10
 Nodes (19): Any, ChannelEvent, EventDependency, ExecutionPolicy, listen a the execution of a function and emit to an event, subscribe to an event, forced emit to event_key, test() (+11 more)
 
 ### Community 68 - "Community 68"
-Cohesion: 0.11
-Nodes (23): ChatSession, Constantes de estado del concepto Membership., Modelo: WorkspaceMembership.  Relación User–Workspace con rol y capacidades. U, Constantes de estado del concepto ChatSession., ChatSession, Modelo: ChatSession.  Conversación lógica e independiente dentro de un Workspa, Sesión de chat independiente dentro de un Workspace., Repositorio del módulo de ChatSession.  Única capa que toca la base de Workspa (+15 more)
+Cohesion: 0.17
+Nodes (17): ChatSession, ChatSession, Sesión de chat independiente dentro de un Workspace., Sesión activa más reciente del Actor dentro del Workspace.          Reutilizar, SessionRepository, AsyncSession, ChatSessionRead, ActorProfile (+9 more)
 
 ### Community 69 - "Community 69"
 Cohesion: 0.10
 Nodes (32): The three-region workspace: store correctness, versions, inspector, empty states, `x-text` on a `data-lucide` element replaces the placeholder that     `createIc, Two identical primary buttons is how four actions read as one., `zoomIn`/`zoomOut`/`fitView` existed with no caller in the markup., The regression: `lg:grid-cols-[260px_1fr]` produced no     `grid-template-colum, A flow editor that only works with a mouse is not usable., A panel that looks complete and empty is indistinguishable from a panel     tha, Redaction happens in the backend; a client-side mask is late and     bypassable (+24 more)
 
 ### Community 70 - "Community 70"
-Cohesion: 0.21
-Nodes (9): publish_execution(), Helpers del árbol API de automations (spec 020, contracts/api.md)., Enqueues an execution **after** the commit.      Enqueueing first would run a, InMemoryExecutionQueue, get_dispatcher(), InMemoryPublisher, Process dispatcher. Installed by the addon in `register()`., Publishes into the process-local in-memory queue. (+1 more)
+Cohesion: 0.13
+Nodes (17): AuthSocketShield, Resuelve permisos type='socket' sobre conexiones y eventos.      - action="con, SignInShield, SysInitShield, shield(), TestSocketTokenExtraction, token_context(), token_factory() (+9 more)
 
 ### Community 71 - "Community 71"
 Cohesion: 0.10
 Nodes (31): Constantes de estado del concepto Operation., IdempotencyKeyReusedError, OperationNotFoundError, Errores del módulo de Operation., La misma clave con un cuerpo distinto., Operation, Modelo: Operation.  Operación de negocio con estado visible y clave de idempot, Operación con estado auditable e idempotencia por usuario. (+23 more)
 
 ### Community 72 - "Community 72"
-Cohesion: 0.06
-Nodes (55): build_node_palette(), build_trigger_palette(), NodeCapabilities, NodeTypeMetadata, Read model del registry: metadata que consume la palette del editor., Lo que consume la palette del editor.      El `configuration_schema` ya viene, Same reasoning as `build_node_palette`: rebuilt, and cached upstream., TriggerTypeMetadata (+47 more)
+Cohesion: 0.11
+Nodes (32): Any, Path, _anchors(), _code(), _evaluate(), _fake_icon_set(), _js(), _pascal() (+24 more)
 
 ### Community 73 - "Community 73"
-Cohesion: 0.21
-Nodes (10): MessageRepository, Mensajes de las sesiones participantes, en orden estable.          El filtro e, Solicitud original de una correlación, dentro del Workspace.          Solo un, AsyncSession, MessageRead, datetime, Message, add_message() (+2 more)
+Cohesion: 0.15
+Nodes (17): Message, Mensaje dirigido entre dos sesiones de un Workspace., MessageRepository, Mensajes de las sesiones participantes, en orden estable.          El filtro e, Solicitud original de una correlación, dentro del Workspace.          Solo un, AsyncSession, datetime, MessageRead (+9 more)
 
 ### Community 74 - "Community 74"
-Cohesion: 0.10
-Nodes (18): AuthorizationService, La app no es una membresía de workspace., ActorProfileRead, MembershipRead, WorkspaceRead, capabilities_for_role(), has_capability(), Capacidades de un rol de Workspace. (+10 more)
+Cohesion: 0.07
+Nodes (31): ActorImpersonationError, El Actor pertenece a otro User o a otro Workspace., AuthorizationService, Verifica que el Actor pertenece al User autenticado.          Un Actor de otra, Workspace visible. Un workspace archivado sigue siendo legible., Workspace abierto a escritura. Archivado significa solo lectura., Capacidades del User en el Workspace.          Sin membresía no hay capacidade, Comprueba una capacidad del User en el Workspace.          La comprobación se (+23 more)
 
 ### Community 75 - "Community 75"
-Cohesion: 0.20
+Cohesion: 0.22
 Nodes (9): Any, AsyncSession, Self, DatabaseQueryError, BaseAsync, EntityCRUDMixin, Column set and CRUD helpers shared by every entity registry.      A mixin (not, Select (+1 more)
 
 ### Community 76 - "Community 76"
@@ -870,44 +883,44 @@ Cohesion: 0.11
 Nodes (17): _chunks(), KnowledgeMarkdownIndexer, Publica el índice Markdown del corpus global., Publica el índice Markdown de un Workspace., WorkspaceMarkdownIndexer, build_indexer(), FakeDocuments, FakeEmbeddings (+9 more)
 
 ### Community 77 - "Community 77"
-Cohesion: 0.17
-Nodes (14): build(), catalog(), FakeKnowledgeSearch, FakeSelector, FakeSynthesis, FakeWorkspaceSearch, Consulta operativa explícita: catálogo, selección y límites.  El selector solo p, test_an_empty_instruction_does_not_search() (+6 more)
+Cohesion: 0.08
+Nodes (24): build(), catalog(), FakeKnowledgeSearch, FakeSelector, FakeSynthesis, FakeWorkspaceSearch, Consulta operativa explícita: catálogo, selección y límites.  El selector solo p, test_an_empty_instruction_does_not_search() (+16 more)
 
 ### Community 78 - "Community 78"
-Cohesion: 0.16
-Nodes (21): Role, RQRole, RQUpdateRole, RSRole, RSRoleList, RSRoleWithStats, RSRoleWithStatsListPaginated, Actualiza un rol existente. (+13 more)
+Cohesion: 0.15
+Nodes (23): Role, RQRole, RQUpdateRole, RSRole, RSRoleList, RSRoleWithStats, RSRoleWithStatsListPaginated, Actualiza un rol existente. (+15 more)
 
 ### Community 79 - "Community 79"
 Cohesion: 0.16
-Nodes (70): AutomationsController, API de automatizaciones.  Rutas bajo el prefijo declarado por el manifest (`/a, 404 when nothing is saved yet: the client treats it as an empty graph., Server-side filters and keyset pagination (FR-031).          The limits and th, http_status_for(), raise_http(), Mapea un error de dominio a su status HTTP estable., Convierte un `ServiceResult` error en `HTTPException` con código estable. (+62 more)
+Nodes (49): AutomationsController, API de automatizaciones.  Rutas bajo el prefijo declarado por el manifest (`/a, 404 when nothing is saved yet: the client treats it as an empty graph., Server-side filters and keyset pagination (FR-031).          The limits and th, http_status_for(), publish_execution(), raise_http(), Helpers del árbol API de automations (spec 020, contracts/api.md). (+41 more)
 
 ### Community 80 - "Community 80"
-Cohesion: 0.04
-Nodes (88): Defaults shared by the persisted AI configuration and provider adapters., AIError, ClarificationRequiredError, InvalidProviderOutputError, OperationTimeoutError, PathNotAllowedError, ProviderTimeoutError, ProviderUnavailableError (+80 more)
+Cohesion: 0.03
+Nodes (81): Defaults shared by the persisted AI configuration and provider adapters., InvalidProviderOutputError, ProviderTimeoutError, ProviderUnavailableError, RateLimitedError, Errores del runtime de IA.  Los códigos son los del contrato HTTP: un proveedo, El proveedor no está configurado o no responde., El proveedor agotó su tiempo. (+73 more)
 
 ### Community 81 - "Community 81"
 Cohesion: 0.10
 Nodes (18): Reconciliación entre Git y la base de datos.  Un commit de Git y la fila que l, Reconcilia una operación con el commit que produjo.          La operación se m, Estado de un documento frente a su commit., Resultado de reconciliar una operación., Reconcilia el estado de Git con los registros de la base., ¿Existe el commit en el repositorio?, Comprueba y repara el registro de un documento.          Si el commit no exist, ReconciliationReport (+10 more)
 
 ### Community 82 - "Community 82"
-Cohesion: 0.09
-Nodes (15): TestClassifierProvider, TestJevChoiceClassification, JevClassifierProvider, Elige una opción de un catálogo cerrado que ya construyó el backend., Convierte la excepción del SDK en un error de dominio estable., Clasificador sobre el SDK oficial de JEV., ¿Hay credenciales configuradas?, Clasifica la intención de una petición. (+7 more)
+Cohesion: 0.12
+Nodes (11): test_authorize_continues_through_web_sign_in_when_cookie_is_missing(), test_authorize_requires_exact_registered_redirect_and_preserves_state(), test_device_approval_requires_csrf_and_binds_the_current_user(), test_device_authorization_browser_approval_and_token_exchange(), test_device_code_returns_rfc8628_response(), test_device_verification_requires_login_then_preserves_user_code(), test_pkce_token_exchange_returns_common_bearer_session(), test_web_sign_in_continuation_accepts_only_local_paths() (+3 more)
 
 ### Community 83 - "Community 83"
-Cohesion: 0.09
-Nodes (17): datetime, missing_capabilities(), Capacidades exigidas que no están concedidas., decode_cursor(), encode_cursor(), Cursores opacos para paginación de historial.  El historial es concurrente: el, Codifica la posición de la última fila devuelta., Decodifica un cursor. Devuelve ``None`` si no hay cursor.      Un cursor mal f (+9 more)
+Cohesion: 0.14
+Nodes (5): TestEmbeddingProvider, LocalEmbeddingProvider, Proyecta un texto a un vector de dimensión fija y normalizado., Provider de embeddings local, determinista y sin red., El provider local siempre está disponible.
 
 ### Community 84 - "Community 84"
-Cohesion: 0.13
-Nodes (16): datetime, Constantes de estado del concepto Invitation., Invitation, Modelo: Invitation.  Invitación privada de un solo canje. Solo se guarda el ha, Invitación de acceso a un Workspace privado., InvitationRepository, Repositorio del módulo de Invitation.  Única capa que toca la base de Workspac, Confirma el canje, la membresía y el Actor en una transacción. (+8 more)
+Cohesion: 0.12
+Nodes (32): KnowledgeFindResearchService, Ejecuta una herramienta ya validada y devuelve si cambió contenido., Evidencia verificada y estado final de la investigación., Ejecuta el ciclo semilla → especialista → jurado → verificación., ResearchOperationResult, KnowledgeFindResult, FakePlanner, FakeSearch (+24 more)
 
 ### Community 85 - "Community 85"
 Cohesion: 0.07
 Nodes (12): Any, clean_registry(), CustomContextController, ExampleController, MockProvider, Limpia el registro antes y despues de cada test., Un `(name, type)` con dos acciones no puede abortar el escaneo.      `permissi, Compartir un permiso entre endpoints es lo normal, no un error.      La fila e (+4 more)
 
 ### Community 86 - "Community 86"
-Cohesion: 0.10
-Nodes (18): Any, _await(), cast_request(), _controller_stub(), _flow(), _payload(), A branch that reaches Finish is not a failure: the two states are distinct., The error existed, nothing was wired to it, and the run called it handled. (+10 more)
+Cohesion: 0.05
+Nodes (39): Any, Any, BasicResolverProvider, CanNode, P, R, ResolverProvider, T (+31 more)
 
 ### Community 87 - "Community 87"
 Cohesion: 0.07
@@ -922,28 +935,28 @@ Cohesion: 0.07
 Nodes (30): editor_source(), `layouts/panel.html` guards its icon pass on `window.lucide`, and nothing     d, Five states are documented: saved, saving, unsaved, conflict, error., Discarding the graph over a bad port is the expensive failure., They mean opposite things: one is a handled error branch, the other is a     br, Regressions that cost real work when they broke., Without this the badge jumps from "guardado" to "guardando" and the user     ca, `run()` swallowed the error and then reloaded anyway, discarding the     user's (+22 more)
 
 ### Community 90 - "Community 90"
-Cohesion: 0.08
-Nodes (32): Runtime de operaciones sobre LangGraph.  El grafo es síncrono por petición, si, registry(), state(), TestAuditPayload, TestGraphExecution, OperationState, Estado de una operación en curso.      ``tool_calls`` y ``tool_results`` son l, Idioma de la respuesta de esta operación.          Precedencia: el idioma que (+24 more)
+Cohesion: 0.12
+Nodes (23): OperationState, Estado de una operación en curso.      ``tool_calls`` y ``tool_results`` son l, Idioma de la respuesta de esta operación.          Precedencia: el idioma que, Carga útil de auditoría.          Incluye usuario, Actor, sesión, workspace y, OperationRuntime, Ejecuta las herramientas permitidas.          Una herramienta no permitida o c, Sintetiza la respuesta a partir del contexto recuperado.          Sin provider, Cierra la operación con su decisión y sus motivos. (+15 more)
 
 ### Community 91 - "Community 91"
-Cohesion: 0.05
-Nodes (29): prompt_constants(), Prompts, idioma de salida y aislamiento de la configuración.  El spec fija tre, La extensión y la CLI configuran su propio destino., Valores de las constantes que son prompts de sistema., TestClassifierLocale, TestDomainConfiguration, TestLanguageResolution, TestOutputLanguage (+21 more)
+Cohesion: 0.09
+Nodes (13): prompt_constants(), Prompts, idioma de salida y aislamiento de la configuración.  El spec fija tre, La extensión y la CLI configuran su propio destino., Valores de las constantes que son prompts de sistema., TestClassifierLocale, TestDomainConfiguration, TestLanguageResolution, TestSystemPrompts (+5 more)
 
 ### Community 92 - "Community 92"
 Cohesion: 0.13
 Nodes (21): ModuleType, Path, ModuleType, Path, ModuleType, Path, test_native_pyturso_async_engine(), test_native_pyturso_sync_engine() (+13 more)
 
 ### Community 93 - "Community 93"
-Cohesion: 0.11
-Nodes (15): ExecutionDispatcher, ExecutionHandler, ExecutionQueue, ExecutionQueue, ExecutionWorker, Worker lifecycle over an execution queue., Consumes queued executions with bounded concurrency and bounded retries.      Co, UUID (+7 more)
+Cohesion: 0.13
+Nodes (11): ExecutionQueue, ExecutionWorker, Worker lifecycle over an execution queue., Consumes queued executions with bounded concurrency and bounded retries.      Co, UUID, UUID, _NeverFails, test_the_worker_acknowledges_a_poison_message() (+3 more)
 
 ### Community 94 - "Community 94"
-Cohesion: 0.09
-Nodes (38): Any, APIRouter, Controller, FastAPI, RouteDefinition, RouteRegistry, auto_router_api(), _build_router_from_definitions() (+30 more)
+Cohesion: 0.10
+Nodes (30): Any, Controller, FastAPI, RouteDefinition, FastAPI, auto_router_api(), _build_router_from_definitions(), _compute_http_route() (+22 more)
 
 ### Community 95 - "Community 95"
-Cohesion: 0.05
-Nodes (26): TestEmbeddingProvider, context(), FailingProvider, Índice de embeddings del corpus.  El índice es derivado: un fallo de indexació, Reindexar es una acción explícita, no un efecto colateral., Provider que siempre falla: simula un fallo de embeddings., El fallo de indexación nunca revierte el commit., TestIndexSync (+18 more)
+Cohesion: 0.08
+Nodes (22): context(), FailingProvider, Reindexar es una acción explícita, no un efecto colateral., Provider que siempre falla: simula un fallo de embeddings., El fallo de indexación nunca revierte el commit., TestIndexSync, configured_embedding_provider(), Construye el provider de indexación con opciones persistidas si existen. (+14 more)
 
 ### Community 96 - "Community 96"
 Cohesion: 0.12
@@ -954,44 +967,44 @@ Cohesion: 0.10
 Nodes (25): byNodeId(), collectUnknownPorts(), DEFAULT_HINT, isRecord(), NodeRenderHint, NodeTypeMetadataLike, parseEdge(), parseNode() (+17 more)
 
 ### Community 98 - "Community 98"
-Cohesion: 0.15
-Nodes (12): test_initial_prompt_only_offers_the_types_the_destination_accepts(), test_normalizer_rejects_a_response_without_a_document(), test_normalizer_reports_rate_limits_and_missing_configuration(), test_normalizer_returns_the_document_from_the_structured_answer(), test_repair_prompt_carries_the_original_document_and_the_issues(), test_repair_prompt_names_the_types_the_destination_accepts(), CommitNormalizerProvider, Cliente mínimo de chat completions para normalizar un documento. (+4 more)
+Cohesion: 0.11
+Nodes (17): test_initial_prompt_only_offers_the_types_the_destination_accepts(), test_normalizer_rejects_a_response_without_a_document(), test_normalizer_reports_rate_limits_and_missing_configuration(), test_normalizer_returns_the_document_from_the_structured_answer(), test_repair_prompt_carries_the_original_document_and_the_issues(), test_repair_prompt_names_the_types_the_destination_accepts(), CommitNormalizerProvider, Cliente mínimo de chat completions para normalizar un documento. (+9 more)
 
 ### Community 99 - "Community 99"
-Cohesion: 0.17
-Nodes (16): BaseError, PlatformManifestNotFoundError, PlatformManifestVersionConflictError, ExtensionCompatibility, PlatformManifestDraft, PlatformManifestRead, RoleValues, Selectors (+8 more)
+Cohesion: 0.06
+Nodes (39): PlatformManifestNotFoundError, PlatformManifestVersionConflictError, PlatformManifest, PlatformsRepository, _version_in_range(), ExtensionCompatibility, PlatformManifestDraft, PlatformManifestRead (+31 more)
 
 ### Community 100 - "Community 100"
-Cohesion: 0.13
-Nodes (19): Any, T, clear_menu_extensions(), get_menu_extension(), get_menu_extensions(), merge_menu_extensions(), Registro genérico de extensiones de menú para addons.  Un addon declara su ent, Devuelve una copia del árbol con las extensiones como hojas de raíz. (+11 more)
+Cohesion: 0.15
+Nodes (20): Any, T, clear_menu_extensions(), get_menu_extension(), get_menu_extensions(), MenuExtension, merge_menu_extensions(), Registro genérico de extensiones de menú para addons.  Un addon declara su ent (+12 more)
 
 ### Community 101 - "Community 101"
-Cohesion: 0.16
-Nodes (18): _ensure_find_command(), _ensure_search_command(), Controller API: Knowledge.  Catálogo de áreas, referencias del corpus global y, test_find_endpoint_allows_unformatted_find_content_to_be_normalized(), test_find_endpoint_rejects_other_markers_before_normalization(), test_find_response_contains_synthesis_without_search_hits(), test_search_endpoint_rejects_find_marker_before_normalization(), test_search_request_rejects_find_mode() (+10 more)
+Cohesion: 0.10
+Nodes (34): _commit_clarification(), _commit_decision(), _commit_document(), _commit_document_link(), _commit_response(), _ensure_find_command(), _ensure_search_command(), Controller API: Knowledge.  Catálogo de áreas, referencias del corpus global y (+26 more)
 
 ### Community 102 - "Community 102"
-Cohesion: 0.10
-Nodes (23): _client(), FakeClient, FakeResponse, Síntesis con el modelo de chat configurado en OpenRouter., test_a_missing_language_model_is_reported_explicitly(), test_a_rate_limited_response_is_reported_explicitly(), test_generates_with_the_configured_model_and_valid_citations(), test_rejects_a_citation_outside_the_allowed_context() (+15 more)
+Cohesion: 0.07
+Nodes (32): _client(), FakeClient, FakeResponse, Síntesis con el modelo de chat configurado en OpenRouter., test_a_missing_language_model_is_reported_explicitly(), test_a_rate_limited_response_is_reported_explicitly(), test_generates_with_the_configured_model_and_valid_citations(), test_rejects_a_citation_outside_the_allowed_context() (+24 more)
 
 ### Community 103 - "Community 103"
-Cohesion: 0.18
-Nodes (18): KnowledgeRelationWrite, KnowledgeRelation, Modelo: KnowledgeRelation.  Procedencia y derivación entre documentos. No reem, Relación de procedencia entre documentos del corpus global., KnowledgeRelationRepository, Repositorio del módulo de KnowledgeRelation.  Única capa que toca la base de K, KnowledgeRelationRead, KnowledgeRelationWrite (+10 more)
+Cohesion: 0.20
+Nodes (10): BahiaController, AsyncSession, BahiaOverview, FileContent, FileDiff, FileHistory, FileTree, Request (+2 more)
 
 ### Community 104 - "Community 104"
-Cohesion: 0.14
-Nodes (14): _parse_semver(), Comprueba que min <= version < max_exclusive usando comparación de SemVer., Convierte una cadena SemVer en una tupla de enteros para comparación., _version_in_range(), ExtensionCompatibility, Selectores CSS declarativos del manifiesto., Valores DOM para normalizar el rol de un turno., Rango de versiones de extensión compatibles. (+6 more)
+Cohesion: 0.06
+Nodes (46): DomainManifestQuery, ManifestNotFoundError, Excepciones del módulo de extensión., No se encontró un manifiesto compatible para los parámetros solicitados., DomainManifest, Modelo: DomainManifest.  Manifiesto de dominio bah-ia v1, registrado por works, Manifiesto de dominio publicado para un workspace y cliente web., ExtensionRepository (+38 more)
 
 ### Community 105 - "Community 105"
-Cohesion: 0.15
-Nodes (7): ABCEvent, Any, TAction, Self, TAction, ABCChannelEvent, ABCEvent
+Cohesion: 0.10
+Nodes (9): ABC, ABCEvent, Any, TAction, Self, TAction, Extension, ABCChannelEvent (+1 more)
 
 ### Community 106 - "Community 106"
-Cohesion: 0.18
-Nodes (16): Role, RolePermission, RQAssignPermission, RQRemovePermission, RQSyncPermissions, RSPermissionDetail, RSRolePermissions, Sincroniza los permisos de un rol reemplazando todos en bloque.         Elimina (+8 more)
+Cohesion: 0.21
+Nodes (14): Role, RolePermission, RQAssignPermission, RQRemovePermission, RQSyncPermissions, RSPermissionDetail, RSRolePermissions, Sincroniza los permisos de un rol reemplazando todos en bloque.         Elimina (+6 more)
 
 ### Community 107 - "Community 107"
-Cohesion: 0.12
-Nodes (23): main(), Reindexa el Markdown canónico de un scope con la configuración vigente.  Uso:, reindex_corpus(), KnowledgeEmbedding, Vector de un fragmento indexado de un documento global., KnowledgeEmbeddingRepository, Fragmentos buscables del corpus global con identidad exacta., Reemplaza los vectores de un documento por los del commit vigente.          Lo (+15 more)
+Cohesion: 0.16
+Nodes (13): Any, FastAPI, WebSocket, init_sio_decorator(), SocketIO, auto_router_sockets(), _find_socket_classes(), _normalize_path_to_module() (+5 more)
 
 ### Community 108 - "Community 108"
 Cohesion: 0.07
@@ -1006,48 +1019,48 @@ Cohesion: 0.08
 Nodes (24): htmx.admin.active, htmx.admin.create_role, htmx.admin.create_role_help, htmx.admin.delete, htmx.admin.description, htmx.admin.disabled, htmx.admin.edit, htmx.admin.edit_role (+16 more)
 
 ### Community 111 - "Community 111"
-Cohesion: 0.13
-Nodes (21): Embedding, Vector de un fragmento indexado de un documento del Workspace., EmbeddingRepository, Fragmentos buscables de un Workspace, nunca de otro., Invalidate every active vector after a global model identity change., Reemplaza los vectores de un documento por los del commit vigente.          Lo, EmbeddingRead, EmbeddingService (+13 more)
+Cohesion: 0.12
+Nodes (23): Embedding, Vector de un fragmento indexado de un documento del Workspace., EmbeddingRepository, Fragmentos buscables de un Workspace, nunca de otro., Invalidate every active vector after a global model identity change., Reemplaza los vectores de un documento por los del commit vigente.          Lo, EmbeddingRead, EmbeddingService (+15 more)
 
 ### Community 112 - "Community 112"
-Cohesion: 0.08
-Nodes (39): Creación y actualización de carpetas de área en Knowledge.  La carpeta y su ``in, CommitCoordinator, CommitIndexer, ContentCommitResult, MarkdownIndexer, Coordinación de un commit de contenido y sus dos índices.  El orden es obligator, Actualiza, confirma e indexa; nunca deja vectores huérfanos., Resultado con el estado independiente de cada índice. (+31 more)
+Cohesion: 0.10
+Nodes (19): Creación y actualización de carpetas de área en Knowledge.  La carpeta y su ``in, NullCommitIndexer, NullMarkdownIndexer, Publicación del índice Markdown después del commit Git.  Preparar y publicar son, Sin capa de persistencia no hay publicación de índice., Sin capa de persistencia no se indexan memo ni diff., area_index_path(), Rutas y contenido de las carpetas de área.  Una carpeta de área existe cuando su (+11 more)
 
 ### Community 113 - "Community 113"
-Cohesion: 0.09
-Nodes (38): AreaAlreadyExistsError, AreaNotAllowedError, AreaNotFoundError, Errores del módulo de KnowledgeArea., KnowledgeAreaFolderService, Actualiza el ``index.md`` de un área existente., Materializa un área como carpeta Git con su ``index.md``., Crea la carpeta, su índice y un commit por la operación. (+30 more)
+Cohesion: 0.16
+Nodes (25): AreaAlreadyExistsError, AreaNotAllowedError, AreaNotFoundError, Errores del módulo de KnowledgeArea., KnowledgeAreaBulkResult, KnowledgeAreaRead, KnowledgeAreaWrite, Schemas del módulo de KnowledgeArea. (+17 more)
 
 ### Community 114 - "Community 114"
 Cohesion: 0.11
 Nodes (18): Actor de Workspace, Actor global de Knowledge, Canjear invitación privada, Conceptos y datos, Crear un Workspace, Criterios de aceptación, Decisiones confirmadas y llamadas de diseño, Diseño: onboarding de Actors en la extensión (+10 more)
 
 ### Community 115 - "Community 115"
-Cohesion: 0.10
-Nodes (17): commits(), context(), git(), Repositorios Git del corpus canónico.  Un repositorio por workspace y otro par, TestAtomicWrite, TestCommit, TestCommitBundle, TestDiff (+9 more)
+Cohesion: 0.07
+Nodes (30): Evidencia autorizada para fundamentar un borrador de promoción.  La recuperación, CommitFailedError, DocumentError, DocumentNotFoundError, IndexStaleError, MergeConflictError, OkfValidationError, PathNotAllowedDocumentError (+22 more)
 
 ### Community 116 - "Community 116"
 Cohesion: 0.09
 Nodes (23): editor_code(), Two execution rows clicked faster than the network answers.      `openExecutio, `accessibility.md` promised `Delete` **o** `Backspace`; only `Delete` was bound., Closing the configuration view must not empty Input and Output.      The drawe, `role="application"` routes every key here, and the browser and the     editors, `this.revision` is adopted when a PUT resolves, so two overlapping saves     se, `editor.ts` without comments: a name in a comment is not a usage., `select()` used to await the draft, then the versions, then the log.      All (+15 more)
 
 ### Community 117 - "Community 117"
-Cohesion: 0.13
-Nodes (12): OpenRouterSettings, test_default_openrouter_settings_include_the_api_root_and_embedding_model(), test_defaults_preserve_mode_budget_order(), git(), Clasificación del destino de un commit a Knowledge.  El clasificador usa el mo, Proveedor de prueba que registra la petición y responde con un valor., RecordingProvider, TestAreaClassification (+4 more)
+Cohesion: 0.10
+Nodes (22): Manifiestos Markdown para recursos no Markdown.  El repositorio canónico guarda, test_asset_manifest_is_listed_as_markdown_and_no_binary_is_stored(), test_asset_manifest_is_valid_okf_and_preserves_its_resource(), documents(), git(), TestOkfDiagnostics, TestValidation, _assert_area() (+14 more)
 
 ### Community 118 - "Community 118"
 Cohesion: 0.13
 Nodes (6): FilesystemProvider, TestFilesystemProviderDelete, TestFilesystemProviderRead, TestFilesystemProviderSave, TestFilesystemProviderUrl, Path
 
 ### Community 119 - "Community 119"
-Cohesion: 0.14
-Nodes (13): AutomationsMenu, AutomationsMenuShields, Entrada de menú del addon automations (spec 020, menu-extension.md)., Permiso `ui` que hace visible la entrada en el menú de apps., Any, MenuExtension, Recolecta todos los atributos de clase que sean instancias de ``CanNode``., Clase base heredable para definir árboles de permisos de forma declarativa. (+5 more)
+Cohesion: 0.09
+Nodes (21): AutomationsMenu, AutomationsMenuShields, Entrada de menú del addon automations (spec 020, menu-extension.md)., Permiso `ui` que hace visible la entrada en el menú de apps., BahiaChildren, MenuShields, OptionsChildren, PlatformChildren (+13 more)
 
 ### Community 120 - "Community 120"
-Cohesion: 0.19
-Nodes (16): build_capturing_provider(), build_provider(), FakeConfiguration, mapped_document(), probe_service(), test_normalizer_allows_the_model_to_nest_the_document_at_the_mapped_path(), test_normalizer_falls_back_to_the_direct_document_when_the_path_misses(), test_normalizer_keeps_the_strict_schema_without_a_mapping() (+8 more)
+Cohesion: 0.11
+Nodes (23): build_capturing_provider(), build_provider(), FakeConfiguration, mapped_document(), probe_service(), test_normalizer_allows_the_model_to_nest_the_document_at_the_mapped_path(), test_normalizer_falls_back_to_the_direct_document_when_the_path_misses(), test_normalizer_keeps_the_strict_schema_without_a_mapping() (+15 more)
 
 ### Community 121 - "Community 121"
-Cohesion: 0.09
-Nodes (39): Fragmento HTMX con el listado de áreas de Knowledge., Partials HTMX del panel de automatizaciones (spec 020, ui-shell.md).  Cubre el, Any, APIRoute, BaseRoute, Response, P, R (+31 more)
+Cohesion: 0.08
+Nodes (42): Fragmento HTMX con el listado de áreas de Knowledge., UI de áreas de Knowledge.  Listar, crear y editar áreas. La carpeta y su ``ind, Roles, Any, APIRoute, BaseRoute, Response, Enum (+34 more)
 
 ### Community 122 - "Community 122"
 Cohesion: 0.14
@@ -1066,48 +1079,48 @@ Cohesion: 0.22
 Nodes (16): check_concept(), check_index(), check_links(), check_log(), main(), Path, Validador de conformidad OKF v0.2 para el bundle de bah-ia.  Implementa las tr, Comprueba que los enlaces markdown relativos apunten a ficheros del bundle. (+8 more)
 
 ### Community 126 - "Community 126"
-Cohesion: 0.05
-Nodes (47): AdminPartial, Path, I18nConfig, Response, Any, Request, I18nRuntime, Any (+39 more)
+Cohesion: 0.21
+Nodes (15): Path, I18nConfig, Response, I18nRuntime, I18nConfig, load_i18n_config(), _normalize_locale(), Validated runtime configuration for interface translations. (+7 more)
 
 ### Community 127 - "Community 127"
 Cohesion: 0.08
-Nodes (28): Service, T, T, Class decorator to inject service instances directly into a controller or object, Services(), knowledge_api_client(), test_model_catalog_api_returns_typed_capability_metadata(), test_openrouter_settings_api_passes_only_the_typed_update_fields() (+20 more)
+Nodes (27): ActorProfileWrite, Service, T, T, Class decorator to inject service instances directly into a controller or object, Services(), InvitationRedeem, InvitationRedeem (+19 more)
 
 ### Community 128 - "Community 128"
-Cohesion: 0.16
-Nodes (16): BaseHTTPMiddleware, install_system_personalization_middleware(), personalization_context_processor(), Lifespan wiring for request-scoped system personalization settings., Load the active system appearance into each rendered request., Install middleware before serving requests and rebuild Starlette's stack., Expose the request's active personalization to Jinja templates., SystemPersonalizationMiddleware (+8 more)
+Cohesion: 0.17
+Nodes (15): BaseHTTPMiddleware, install_system_personalization_middleware(), personalization_context_processor(), Lifespan wiring for request-scoped system personalization settings., Load the active system appearance into each rendered request., Install middleware before serving requests and rebuild Starlette's stack., Expose the request's active personalization to Jinja templates., SystemPersonalizationMiddleware (+7 more)
 
 ### Community 129 - "Community 129"
 Cohesion: 0.15
 Nodes (10): BahiaObservabilityRepository, Workspaces agrupados por estado., Sesiones abiertas con su Actor y su workspace.          Una sesión abierta es, Usuarios distintos que han definido un Actor., Comandos agrupados por estado., Comandos registrados, para poblar el filtro del log., Lecturas agregadas para el panel de administración., Workspaces con su número de miembros y sesiones abiertas.          El conteo d (+2 more)
 
 ### Community 130 - "Community 130"
-Cohesion: 0.10
-Nodes (38): CompiledGraph, NodeEnvelope, Deterministic engine replay (spec 020, T053).  Walks a compiled `AutomationGraph, Runs a graph deterministically and without external side effects., replay(), ReplayRequest, ReplayResult, _shortcut() (+30 more)
+Cohesion: 0.25
+Nodes (9): envelope_for(), put(), Handoff del envelope entre el intake y el worker.  `automation_executions` no, Consume el envelope pendiente de esa clave.      `take` y no `get`: una clave, El evento del gestor tal como lo verá el primer nodo.      Un solo registro: e, _sweep(), take(), JsonObject (+1 more)
 
 ### Community 131 - "Community 131"
 Cohesion: 0.10
 Nodes (19): AutomationDraftRead, AutomationExecutionRead, AutomationSummary, AutomationVersionRead, DraftRevisionConflict, DrawerKind, EditorState, ErrorType (+11 more)
 
 ### Community 132 - "Community 132"
-Cohesion: 0.10
-Nodes (26): CatalogModel, ModelCatalogResult, OpenRouterModelCatalog, Cached, capability-aware OpenRouter model catalog., OpenRouter publica dólares por token; el panel muestra por millón., Fetch and cache public model metadata; selections are never cached here., AIConfigurationService, test_catalog_exposes_prices_per_million_tokens_for_the_selector() (+18 more)
+Cohesion: 0.04
+Nodes (59): CatalogModel, ModelCatalogResult, OpenRouterModelCatalog, Cached, capability-aware OpenRouter model catalog., OpenRouter publica dólares por token; el panel muestra por millón., Fetch and cache public model metadata; selections are never cached here., AIConfigurationService, _cache_delete() (+51 more)
 
 ### Community 133 - "Community 133"
 Cohesion: 0.17
-Nodes (12): InvitationService, ActorProfileWrite, InvitationRead, WorkspaceRead, actor_profile(), build_service(), invitation(), Dos canjes simultáneos: solo uno reclama la invitación. (+4 more)
+Nodes (25): ActorProfileNotFoundError, ActorProfileRequiredError, ActorProfileRead, ActorProfileUpdate, ActorProfileWrite, ActorSummary, Actualización parcial del Actor: solo cambia los campos enviados., Actor visible para dirigir mensajes. (+17 more)
 
 ### Community 134 - "Community 134"
 Cohesion: 0.17
 Nodes (12): generate_module(), generate_plugin(), generate_socket(), generate_webhook(), _handle_permissions_reset(), main(), generate_module(), generate_plugin() (+4 more)
 
 ### Community 135 - "Community 135"
-Cohesion: 0.39
-Nodes (5): PlatformManifest, PlatformsRepository, _version_in_range(), AsyncSession, PlatformManifestRead
+Cohesion: 0.08
+Nodes (25): Estado tipado de una operación del grafo.  El estado es explícito y acotado: l, Any, Path, environment_path(), is_within(), Herramientas permitidas y su alcance.  El modelo puede pedir herramientas, per, Petición de herramienta emitida por el modelo., Resultado de una herramienta. (+17 more)
 
 ### Community 136 - "Community 136"
-Cohesion: 0.13
-Nodes (28): Constantes de estado del concepto Message., MessageTooLargeError, Errores del módulo de Message., RecipientNotFoundError, Message, Modelo: Message.  Mensaje dirigido entre sesiones. Se persiste antes de emitir, Mensaje dirigido entre dos sesiones de un Workspace., Repositorio del módulo de Message.  Única capa que toca la base de Workspaces (+20 more)
+Cohesion: 0.19
+Nodes (20): MessageTooLargeError, Errores del módulo de Message., RecipientNotFoundError, MessageCreate, MessagePage, MessageRead, Schemas del módulo de Message., Página de historial con cursor opaco. (+12 more)
 
 ### Community 137 - "Community 137"
 Cohesion: 0.18
@@ -1122,20 +1135,20 @@ Cohesion: 0.12
 Nodes (16): dependencies, alpinejs, htmx.org, @logicflow/core, lucide, devDependencies, rolldown, rollup-plugin-postcss (+8 more)
 
 ### Community 140 - "Community 140"
-Cohesion: 0.20
+Cohesion: 0.22
 Nodes (10): BY_CATEGORY, iconExportName(), iconName(), IconNode, iconNodes(), iconSet(), resolve(), CardNode (+2 more)
 
 ### Community 141 - "Community 141"
-Cohesion: 0.14
-Nodes (21): MarkdownChange, Markdown que el commit va a escribir, con su revisión esperada., CommitIndexService, area_index_content(), Contenido OKF del índice de un área., FailingGitService, flow(), knowledge_git() (+13 more)
+Cohesion: 0.16
+Nodes (20): MarkdownChange, Markdown que el commit va a escribir, con su revisión esperada., CommitIndexService, area_index_content(), Contenido OKF del índice de un área., FailingGitService, flow(), knowledge_git() (+12 more)
 
 ### Community 143 - "Community 143"
 Cohesion: 0.12
 Nodes (17): dependencies, alpinejs, @alpinejs/collapse, @alpinejs/focus, @alpinejs/mask, apexcharts, axios, htmx.org (+9 more)
 
 ### Community 144 - "Community 144"
-Cohesion: 0.06
-Nodes (15): allow_knowledge_api(), Tipos OKF que acepta el commit explícito a Knowledge.  La extensión construye, Concede el permiso de escritura durante la prueba., init_shield_permissions(), FastAPI, Punto de entrada de la aplicación FastAPI.  Configura la aplicación y auto-reg, get_wrapper_openapi(), mock_shield() (+7 more)
+Cohesion: 0.10
+Nodes (12): authenticated_user(), mock_shield(), Contrato HTTP de Workspaces.  Las rutas exigen sesión, el servidor deriva el u, El resolver de Shield se acorta: aquí se prueba el contrato HTTP., El servidor deriva el usuario del JWT: aquí se fija uno conocido., Rutas publicadas, sin barra final para comparar sin ruido.      El esquema Ope, route_paths(), TestAuthentication (+4 more)
 
 ### Community 145 - "Community 145"
 Cohesion: 0.11
@@ -1146,8 +1159,8 @@ Cohesion: 0.23
 Nodes (9): MenuService, Convierte la lista de meta [{key, value}] del tree en un dict plano., Devuelve la lista de apps disponibles para el usuario autenticado.          Un, Construye el HTML del sidebar según permisos del rol.          app=None → menú, Calcula y devuelve el árbol del menú filtrado según los permisos         asigna, Filtra el árbol de menú recursivamente.          depth=0 → nivel raíz del Shie, Any, AsyncSession (+1 more)
 
 ### Community 147 - "Community 147"
-Cohesion: 0.03
-Nodes (70): AdminPermissionsController, Read-only endpoints for browsing system permissions.      GET  /  → paginated li, BahiaAreasPartial, Lista de áreas para refrescar la página sin recargarla., AutomationsPartial, El formulario de un tipo, tal como su clase lo compone.          El tipo decid, El usuario de la petición, o 0.          Del cookie `access_token`, igual que, BahiaPartial (+62 more)
+Cohesion: 0.06
+Nodes (51): AdminPermissionsController, Read-only endpoints for browsing system permissions.      GET  /  → paginated li, ChangePasswordRequest, ConfirmOTPRequest, Controller, DisableOTPRequest, ExtensionController, Entrega manifiestos globales publicados a la extensión.      La extensión aute (+43 more)
 
 ### Community 148 - "Community 148"
 Cohesion: 0.12
@@ -1158,8 +1171,8 @@ Cohesion: 0.12
 Nodes (15): 2fa_disabled, 2fa_enabled, disable_2fa_confirm, error_title, generic_error, language_updated, password_updated, passwords_mismatch (+7 more)
 
 ### Community 150 - "Community 150"
-Cohesion: 0.12
-Nodes (16): Controller API de extensión — manifiestos globales de clientes web.  Expuesta, Devuelve el manifiesto de dominio para el cliente/dominio/versión solicitados., AsyncSession, Request, AsyncSession, Request, UsersService, Utilidades compartidas de la capa API.  No es un directorio de controllers: el (+8 more)
+Cohesion: 0.26
+Nodes (8): Constantes de estado del concepto KnowledgeArea., KnowledgeArea, Modelo: KnowledgeArea.  Área semántica del corpus global. Su ``index.md`` defi, Área de conocimiento con índice de alcance propio., KnowledgeAreaRepository, Repositorio del módulo de KnowledgeArea.  Única capa que toca la base de Knowl, AsyncSession, KnowledgeAreaRead
 
 ### Community 151 - "Community 151"
 Cohesion: 0.13
@@ -1167,27 +1180,27 @@ Nodes (14): API HTTP, Contratos por controller, Health y documentación, Identid
 
 ### Community 152 - "Community 152"
 Cohesion: 0.05
-Nodes (29): Extension, FastAPI, FastAPI, Any, ASGIApp, Receive, Scope, Send (+21 more)
+Nodes (28): Extension, FastAPI, FastAPI, Any, ASGIApp, Receive, Scope, Send (+20 more)
 
 ### Community 153 - "Community 153"
 Cohesion: 0.13
 Nodes (14): compilerOptions, allowJs, allowSyntheticDefaultImports, lib, module, moduleResolution, noEmit, paths (+6 more)
 
 ### Community 154 - "Community 154"
-Cohesion: 0.07
-Nodes (20): TestOpenRouterClassifierProvider, TestSynthesisProvider, configured_classifier_provider(), configured_command_provider(), OpenRouterClassifierProvider, Reescribe un comando; el servicio de dominio vuelve a validarlo., Elige una opción de un catálogo cerrado que ya construyó el backend., Construye el adapter con selección no secreta leída desde Options. (+12 more)
+Cohesion: 0.04
+Nodes (48): TestOutputLanguage, Plan estructurado de investigación dentro del catálogo autorizado., TestOpenRouterClassifierProvider, TestOpenRouterResearchPlanner, TestSynthesisProvider, _destination(), _input(), _provider() (+40 more)
 
 ### Community 155 - "Community 155"
 Cohesion: 0.18
 Nodes (7): build_service(), BulkAreaRepository, FakeAreaRepository, FakeFolderService, TestAreaBulkCreation, TestAreaCreation, KnowledgeAreaService
 
 ### Community 156 - "Community 156"
-Cohesion: 0.08
-Nodes (24): ActorProfileRead, ChatSessionRead, MembershipRead, MessageCreate, MessageRead, MessageService, actor_profile(), build_service() (+16 more)
+Cohesion: 0.10
+Nodes (18): ChatSessionRead, MembershipRead, MessageRead, MessageService, build_service(), membership(), payload(), Una membresía revocada no envía aunque la sesión siga existiendo. (+10 more)
 
 ### Community 157 - "Community 157"
-Cohesion: 0.17
-Nodes (13): Options, OptionsRepository, Option, OptionsList, Response schema for options, Response schema for list of options, OptionsService, Create a new options in the database. (+5 more)
+Cohesion: 0.16
+Nodes (14): test_repository_get_or_create_is_idempotent_for_the_unique_context_name(), Options, OptionsRepository, Option, OptionsList, Response schema for options, Response schema for list of options, OptionsService (+6 more)
 
 ### Community 158 - "Community 158"
 Cohesion: 0.14
@@ -1210,8 +1223,8 @@ Cohesion: 0.15
 Nodes (12): Frontend conventions, graphify, Herramientas por defecto, Layering rules, Migrations, Module structure convention, NEVER, Project structure (base: users & permissions) (+4 more)
 
 ### Community 163 - "Community 163"
-Cohesion: 0.16
-Nodes (13): AuthorizationError, Errores del módulo de autorización., MembershipNotFoundError, Errores del módulo de Membership., IdempotencyKeyRequiredError, OperationService, ActorProfileRequiredError, Errores base del dominio de Workspaces.  Cada módulo anidado declara sus propi (+5 more)
+Cohesion: 0.19
+Nodes (14): CompiledGraph, Deterministic engine replay (spec 020, T053).  Walks a compiled `AutomationGraph, ReplayResult, _shortcut(), CompiledGraph, Graph walk shared by the deterministic replay and the worker handler.  It exists, Walks the graph following the `selected_ports` each handler returns., _stop() (+6 more)
 
 ### Community 164 - "Community 164"
 Cohesion: 0.15
@@ -1226,20 +1239,20 @@ Cohesion: 0.15
 Nodes (12): App bahía, Arranque de la aplicación, Bloqueo operativo de despliegue, Build del frontend, Causa raíz del grupo principal (41 fallos), Distribución de los 49 fallos, Migraciones, Nota sobre el validador OKF (+4 more)
 
 ### Community 167 - "Community 167"
-Cohesion: 0.13
-Nodes (8): InMemoryExecutionQueue, QueueClosedError, In-memory execution queue for tests and a single process., The queue no longer accepts jobs., Enqueues without `await`, for the post-commit dispatcher.          The publisher, RuntimeError, UUID, Queue en memoria para workers y recovery.
+Cohesion: 0.14
+Nodes (7): InMemoryExecutionQueue, QueueClosedError, In-memory execution queue for tests and a single process., The queue no longer accepts jobs., Enqueues without `await`, for the post-commit dispatcher.          The publisher, UUID, Queue en memoria para workers y recovery.
 
 ### Community 168 - "Community 168"
-Cohesion: 0.07
-Nodes (48): AddonManifest, AddonValidationError, Addon, Any, Path, Any, import_models(), Importa modelos de módulos y addons para el metadata de Alembic. (+40 more)
+Cohesion: 0.13
+Nodes (27): AddonManifest, AddonValidationError, Path, import_models(), Importa modelos de módulos y addons para el metadata de Alembic., AddonValidationError, discover(), _install_lifecycle_hooks() (+19 more)
 
 ### Community 169 - "Community 169"
 Cohesion: 0.15
 Nodes (13): canvas_code(), `canvas.ts` without comments: a name in a comment is not a wiring., `graph:transform` armed the autosave, and LogicFlow emits it on every     pan,, `node:drag` is the honest signal for a node moving; it fires only while a     n, `lf.translate(t, e)` is a delta (`TRANSLATE_X += t`), not a setter, so     ever, It was a second, non-debounced `persist()` that nothing called., `canvas.ts` without comments: naming an option in prose is not using it., `themeMode: 'dark'` set the library's `nodeText.color` to `#EAEAEA`.      The (+5 more)
 
 ### Community 170 - "Community 170"
-Cohesion: 0.24
-Nodes (3): ABCEvent, Event, TAction
+Cohesion: 0.17
+Nodes (4): ABCEvent, Event, TAction, stub_plugin_lifecycle()
 
 ### Community 171 - "Community 171"
 Cohesion: 0.17
@@ -1250,12 +1263,12 @@ Cohesion: 0.13
 Nodes (10): actor_payload(), mock_shield(), Contrato HTTP del ciclo de vida multi-Actor del workspace., El resolver de Shield se acorta: aquA- se prueba el contrato HTTP., route_paths(), TestActorRoutes, TestCreateActor, TestListOwnActors (+2 more)
 
 ### Community 173 - "Community 173"
-Cohesion: 0.20
-Nodes (10): BahiaController, AsyncSession, BahiaOverview, FileContent, FileDiff, FileHistory, FileTree, Request (+2 more)
+Cohesion: 0.10
+Nodes (29): DeterministicProvider, knowledge_api_client(), _prepare_multi_document(), Flujo E2E: commit, índice memo/diff y búsqueda con citas.  Usa un repositorio, Especialistas falsos: una definición rectifica y una decisión no.      Registr, Especialistas encadenados, una rectificación, aclaración humana y un SHA., Un fallo de Git no confirma parcialmente ni publica índices., _seed_definitions_area() (+21 more)
 
 ### Community 174 - "Community 174"
-Cohesion: 0.19
-Nodes (9): BaseSettings, Orígenes permitidos por HTTP y por Socket.IO.          La URL pública y los or, Settings, get_async_db(), ping_database(), Yield one request/task-scoped session for the shared database., warm_up_async_db(), get_sync_db() (+1 more)
+Cohesion: 0.08
+Nodes (23): BaseSettings, Orígenes permitidos por HTTP y por Socket.IO.          La URL pública y los or, Settings, T, Connection, DeclarativeBase, do_run_migrations(), Run migrations in 'online' mode. (+15 more)
 
 ### Community 175 - "Community 175"
 Cohesion: 0.26
@@ -1310,8 +1323,8 @@ Cohesion: 0.29
 Nodes (10): ClientSession, ClientSessionRepository, ClientSessionData, CreateClientSession, ClientSessionData, CreateClientSession, AsyncSession, datetime (+2 more)
 
 ### Community 190 - "Community 190"
-Cohesion: 0.20
-Nodes (7): build_service(), FakeError, FakeMembershipRepository, FakeProvisioner, FakeWorkspaceRepository, Provisión del corpus al crear un Workspace.  La carpeta debe existir antes de an, TestCreateWorkspaceProvisioning
+Cohesion: 0.21
+Nodes (6): build_service(), FakeMembershipRepository, FakeProvisioner, FakeWorkspaceRepository, Provisión del corpus al crear un Workspace.  La carpeta debe existir antes de an, TestCreateWorkspaceProvisioning
 
 ### Community 191 - "Community 191"
 Cohesion: 0.18
@@ -1326,12 +1339,12 @@ Cohesion: 0.18
 Nodes (11): canvas_source(), `lf.render()` emits `node:add`/`edge:add`; the old code also called the     han, One guard in the shared debounce, not a removed listener per event., `addNode` scheduled the debounce and `insertNode` also saved directly., LogicFlow applies the canvas rect offset inside `getPointByClient`.      Subtrac, test_a_drop_saves_once(), test_external_drop_passes_client_coordinates_to_logicflow(), test_node_states_reach_the_dom_as_classes() (+3 more)
 
 ### Community 194 - "Community 194"
-Cohesion: 0.18
-Nodes (4): provider(), Unit tests for ApschedulerCronProvider using an in-memory jobstore., Placeholder callable — must never run during tests., sample_job()
+Cohesion: 0.11
+Nodes (14): context(), FakeConflictResolver, Propuesta, validación y aplicación de una edición.  La propuesta no escribe. L, Resolver determinista para probar la validación del backend., TestApplication, TestProposal, TestReading, TestSearch (+6 more)
 
 ### Community 195 - "Community 195"
-Cohesion: 0.08
-Nodes (17): TestOpenRouterEmbeddingProvider, OpenRouterEmbeddingProvider, Comprueba cantidad, dimensión y finitud antes de escribir., Provider sobre un modelo multilingüe local.      Requiere ``sentence-transform, Provider de embeddings OpenAI-compatible servido por OpenRouter., Fragmenta el texto y devuelve ``(chunk_id, chunk_text)``.          La fragment, Vectoriza los textos de una petición., SentenceTransformerEmbeddingProvider (+9 more)
+Cohesion: 0.25
+Nodes (5): PermissionResultShim, Sustituto mínimo del schema PermissionResult., TestAuthSocketShield, TestAuthSocketShieldHandshakeAuth, SocketContext
 
 ### Community 196 - "Community 196"
 Cohesion: 0.20
@@ -1350,12 +1363,12 @@ Cohesion: 0.24
 Nodes (8): T, Wraps a function to support class methods in hooks.     If the function is a met, _wrap_hooks_handler(), T, on_user_created(), Decorator to register a function to run when an user is created., Decorator to trigger the user.created event after a successful execution., trigger_user_created()
 
 ### Community 200 - "Community 200"
-Cohesion: 0.33
-Nodes (9): Any, on_app_init(), on_app_ready(), on_app_shutdown(), Wraps a function to support class methods in lifespan hooks.     If the function, Decorator to register a function to run during the `app.init` phase., Decorator to register a function to run during the `app.ready` phase., Decorator to register a function to run during the `app.shutdown` phase. (+1 more)
+Cohesion: 0.21
+Nodes (12): Any, on_app_init(), on_app_ready(), on_app_shutdown(), Wraps a function to support class methods in lifespan hooks.     If the function, Decorator to register a function to run during the `app.init` phase., Decorator to register a function to run during the `app.ready` phase., Decorator to register a function to run during the `app.shutdown` phase. (+4 more)
 
 ### Community 201 - "Community 201"
-Cohesion: 0.14
-Nodes (12): AIConfigurationError, _cache_delete(), _cache_get(), _cache_set(), Editable OpenRouter settings persisted in the shared options table., CacheProvider, Abstract base class for all cache providers.     Any cache driver (Redis, Memcac, Any (+4 more)
+Cohesion: 0.07
+Nodes (23): AuthShieldApi, CacheProvider, NoOpCacheProvider, Cache provider used when no external cache driver is available., Abstract base class for all cache providers.     Any cache driver (Redis, Memcac, Any, T, CacheProvider (+15 more)
 
 ### Community 202 - "Community 202"
 Cohesion: 0.20
@@ -1366,8 +1379,8 @@ Cohesion: 0.20
 Nodes (9): menu.home, menu.options, menu.quick_search, menu.quick_search.tooltip, menu.settings, menu.settings.permissions, menu.settings.profile, menu.settings.roles (+1 more)
 
 ### Community 204 - "Community 204"
-Cohesion: 0.26
-Nodes (8): Repositorio de observabilidad de la app bahía.  Consultas de solo lectura que, AsyncSession, WorkspaceListItem, WorkspaceRead, Espacio de trabajo con owner, objetivos y política de acceso., Workspace, Workspaces públicos activos más los privados con membership., WorkspaceRepository
+Cohesion: 0.11
+Nodes (27): Constantes del índice de commits., CommitCoordinator, CommitIndexer, MarkdownIndexer, Coordinación de un commit de contenido y sus dos índices.  El orden es obligator, Actualiza, confirma e indexa; nunca deja vectores huérfanos., Publica índices de un commit ya confirmado, sin crear otro.          Se usa para, Activa los dos índices de un commit que ya está confirmado. (+19 more)
 
 ### Community 205 - "Community 205"
 Cohesion: 0.18
@@ -1386,8 +1399,8 @@ Cohesion: 0.20
 Nodes (9): Cobertura de la app bahía, Cobertura de la feature de colaboración, Configuración, Estado real de ejecución, Guardas arquitectónicas, Invariantes declaradas, Organización, Pruebas y validación (+1 more)
 
 ### Community 209 - "Community 209"
-Cohesion: 0.12
-Nodes (8): BasicBaseAsync, Base for main entity tables: id, uid, soft-delete columns + RLS helpers., Modelo del perfil global de Actor para Knowledge., Modelo: KnowledgeDocumentRef.  Referencia a un documento Markdown canónico del, Modelo: KnowledgeEmbedding.  Vector de un fragmento de un documento global. Es, Modelo: ActorProfile.  Perfil contextual de un User dentro de un Workspace. Su, Modelo: DocumentRef.  Referencia a un documento Markdown canónico del Workspac, Modelo: Embedding.  Vector de un fragmento de un documento del Workspace. Es u
+Cohesion: 0.15
+Nodes (6): BasicBaseAsync, Base for main entity tables: id, uid, soft-delete columns + RLS helpers., Modelo: KnowledgeDocumentRef.  Referencia a un documento Markdown canónico del, Modelo: KnowledgeEmbedding.  Vector de un fragmento de un documento global. Es, Modelo: DocumentRef.  Referencia a un documento Markdown canónico del Workspac, Modelo: Embedding.  Vector de un fragmento de un documento del Workspace. Es u
 
 ### Community 210 - "Community 210"
 Cohesion: 0.20
@@ -1426,12 +1439,12 @@ Cohesion: 0.22
 Nodes (9): 1. **Módulos de Infraestructura Core**, 3. **Tiempo Real y Comunicación**, 4. **IA y Extensiones** (`src/app/ext/`), **Autenticación y Seguridad** (`src/modules/auth/`), **Gestión de Usuarios y Roles** (`src/modules/users/`, `src/modules/roles/`), **Menús Dinámicos** (`src/modules/menu/`), 📚 Módulos y Funcionalidades, **Sistema de Webhooks** (`src/webhooks/`) (+1 more)
 
 ### Community 220 - "Community 220"
-Cohesion: 0.08
-Nodes (36): command_mode(), command_problem(), KnowledgeCommand, _lines(), parse_command(), Parseo determinista de los comandos explícitos de Knowledge.  La extensión envía, Comando explícito ya validado., Modo del marcador que abre el texto, aunque falte la consulta. (+28 more)
+Cohesion: 0.09
+Nodes (31): command_mode(), command_problem(), KnowledgeCommand, _lines(), parse_command(), Parseo determinista de los comandos explícitos de Knowledge.  La extensión envía, Comando explícito ya validado., Modo del marcador que abre el texto, aunque falte la consulta. (+23 more)
 
 ### Community 221 - "Community 221"
-Cohesion: 0.36
-Nodes (7): Aplica la propuesta y confirma un único commit.          Lanza ``RevisionConfl, Aplica la propuesta o devuelve el contexto del conflicto.          Variante qu, CommitContext, CommitResult, EditProposal, GitService, MergeResult
+Cohesion: 0.23
+Nodes (11): ConflictResolver, Aplica la propuesta o devuelve el contexto del conflicto.          Variante qu, Revalida la resolución antes de confirmarla., Resolución propuesta para un conflicto externo de contenido., Aplica la propuesta y confirma un único commit.          La edición congela la, Escribe el contenido ya decidido y confirma el único commit., CommitContext, CommitResult (+3 more)
 
 ### Community 222 - "Community 222"
 Cohesion: 0.22
@@ -1450,8 +1463,8 @@ Cohesion: 0.22
 Nodes (8): discard_changes_confirm, error_title, load_permissions_failed, other_group, permissions_saved, save_failed, save_permissions_failed, success_title
 
 ### Community 226 - "Community 226"
-Cohesion: 0.21
-Nodes (15): KnowledgeDocumentNotFoundError, KnowledgeDocumentRef, Referencia documental del corpus global., KnowledgeDocumentRepository, KnowledgeDocumentRead, KnowledgeDocumentService, Documentos globales, opcionalmente filtrados por área., Registra el commit vigente de un documento global.          Tras una promoción (+7 more)
+Cohesion: 0.07
+Nodes (42): main(), Reindexa el Markdown canónico de un scope con la configuración vigente.  Uso:, reindex_corpus(), KnowledgeDocumentNotFoundError, KnowledgeDocumentRef, Referencia documental del corpus global., KnowledgeDocumentRepository, KnowledgeDocumentContent (+34 more)
 
 ### Community 227 - "Community 227"
 Cohesion: 0.25
@@ -1462,12 +1475,12 @@ Cohesion: 0.25
 Nodes (8): devDependencies, autoprefixer, daisyui, postcss, rolldown, rollup-plugin-postcss, tailwindcss, @tailwindcss/postcss
 
 ### Community 229 - "Community 229"
-Cohesion: 0.23
-Nodes (8): Update a meta in the database., Create a new meta in the database., Get a meta by ID from the database., Get all metas from the database., Delete a meta from the database., UsersMetaService, AsyncSession, MetaUsersRead
+Cohesion: 0.20
+Nodes (8): Any, _inject_singleton(), Decoradores `Source.apis`, `Source.pages` y `Source.partials`.  Inyectan los sin, Fábrica de decoradores que inyectan un singleton en ``self.<attr_name>``., Namespace de decoradores de inyección de registros de rutas.      Cada decorador, Source, Exports públicos del módulo source., Registros singleton de rutas para Apis, Pages y Partials.  Cada auto-router alim
 
 ### Community 230 - "Community 230"
-Cohesion: 0.38
-Nodes (10): TestClient, build_client(), Registro de peticiones: qué cliente llama, con qué host y con qué estado., request_messages(), test_correlation_header_is_kept_for_the_request(), test_every_request_is_logged_with_debug(), test_exception_is_logged_as_server_error(), test_health_without_trailing_slash_is_logged() (+2 more)
+Cohesion: 0.13
+Nodes (14): build_handler(), Persistence for the execution handler, and the worker's handler factory.  This, The closure the worker calls with the queued execution id., A session per operation: the worker runs outside any request., `ExecutionStore` over the real repositories., _session(), SqlExecutionStore, Any (+6 more)
 
 ### Community 231 - "Community 231"
 Cohesion: 0.20
@@ -1490,8 +1503,8 @@ Cohesion: 0.29
 Nodes (6): Core Components, Global Cache Architecture, Initialization Flow, Redis Plugin Implementation, Usage in Dependencies, Why `app.state.CACHE`?
 
 ### Community 236 - "Community 236"
-Cohesion: 0.17
-Nodes (10): JSON API endpoints for roles administration.      GET  /           → list all ro, RolesController, RQSyncPermissions, RSUserBasic, AsyncSession, Request, RQUpdateRole, RSRole (+2 more)
+Cohesion: 0.16
+Nodes (11): KnowledgeAreaFolderService, Actualiza el ``index.md`` de un área existente., Materializa un área como carpeta Git con su ``index.md``., Crea la carpeta, su índice y un commit por la operación., git(), Carpetas de áreas de Knowledge.  Crear un área no es solo una fila: la carpeta y, TestAreaFolderCreation, GitService (+3 more)
 
 ### Community 237 - "Community 237"
 Cohesion: 0.48
@@ -1526,15 +1539,15 @@ Cohesion: 0.52
 Nodes (6): Path, _posix_rel(), Architectural guard: layering rules enforcement.  The flow is always Controlle, _service_files(), test_services_never_touch_the_database(), _violations()
 
 ### Community 245 - "Community 245"
-Cohesion: 0.16
-Nodes (12): element, translate(), m(), setLoading(), api(), errorDetail(), getCsrfToken(), notify() (+4 more)
+Cohesion: 0.17
+Nodes (11): element, translate(), translateAll(), api(), errorDetail(), getCsrfToken(), notify(), ProfileData (+3 more)
 
 ### Community 246 - "Community 246"
 Cohesion: 0.33
 Nodes (5): nodemon, exec, ext, watch, nodemon
 
 ### Community 247 - "Community 247"
-Cohesion: 0.40
+Cohesion: 0.22
 Nodes (3): fromNormalizedGraph(), CanvasViewport, NormalizedGraph
 
 ### Community 248 - "Community 248"
@@ -1606,16 +1619,16 @@ Cohesion: 0.33
 Nodes (5): invalid_email, min_3, min_4, min_8, required
 
 ### Community 266 - "Community 266"
-Cohesion: 0.06
-Nodes (27): Flujo E2E: commit, índice memo/diff y búsqueda con citas.  Usa un repositorio, test_prepare_asks_for_the_area_when_jev_is_not_certain(), test_prepare_normalizes_and_reports_the_destination_without_writing(), test_prepare_repairs_the_document_before_reporting_it(), test_prepare_reports_detailed_okf_errors_after_three_attempts(), test_search_accepts_the_whole_bubble_and_uses_the_refined_query(), build_flow_service(), build_git() (+19 more)
+Cohesion: 0.11
+Nodes (12): build_git(), build_service(), FakeClassifier, Commit explícito de contenido a Knowledge.  El chat no elige ruta ni área: env, Clasificador de prueba con resultados y llamadas observables., TestCommit, TestDebugLogs, TestPrepare (+4 more)
 
 ### Community 267 - "Community 267"
-Cohesion: 0.26
-Nodes (8): Constantes de estado del concepto KnowledgeArea., KnowledgeArea, Modelo: KnowledgeArea.  Área semántica del corpus global. Su ``index.md`` defi, Área de conocimiento con índice de alcance propio., KnowledgeAreaRepository, Repositorio del módulo de KnowledgeArea.  Única capa que toca la base de Knowl, AsyncSession, KnowledgeAreaRead
+Cohesion: 0.14
+Nodes (13): Cola de escritor único por repositorio.  Cada repositorio del corpus tiene como, RecordingQueue, test_a_writer_cannot_start_while_the_exclusive_editor_is_running(), test_admitted_writers_run_in_fifo_order(), test_edit_service_applies_inside_the_repository_exclusive_queue(), test_exclusive_freezes_new_admissions_and_drains_the_active_writer(), test_exclusive_is_reentrant_for_the_same_thread(), Cola de escritor único por repositorio del corpus.  Cada repositorio admite un s (+5 more)
 
 ### Community 268 - "Community 268"
-Cohesion: 0.20
-Nodes (8): DeviceCodeRequest, DeviceCodeResponse, DeviceDecisionRequest, Contratos de la API de auth (`/api/v1/auth`).  `SessionInfo` vive en `src/modu, TokenRequest, test_device_code_request_requires_a_first_party_client_id(), test_device_code_response_uses_rfc8628_field_names_and_defaults(), test_token_request_accepts_only_supported_grant_types()
+Cohesion: 0.18
+Nodes (9): DeviceCodeRequest, DeviceCodeResponse, DeviceDecisionRequest, Contratos de la API de auth (`/api/v1/auth`).  `SessionInfo` vive en `src/modu, TokenRequest, test_device_code_request_requires_a_first_party_client_id(), test_device_code_response_uses_rfc8628_field_names_and_defaults(), test_token_request_accepts_only_supported_grant_types() (+1 more)
 
 ### Community 269 - "Community 269"
 Cohesion: 0.33
@@ -1626,8 +1639,8 @@ Cohesion: 0.40
 Nodes (4): addonRoot, assetsRoot, tsGlob, tsRoot
 
 ### Community 271 - "Community 271"
-Cohesion: 0.22
-Nodes (8): DatabaseConnectionError, DatabaseDataError, DatabaseError, DatabaseIntegrityError, DatabaseOperationalError, DatabaseProgrammingError, Base for pivot / metadata tables: no id, uid or soft-delete columns., RelationBaseAsync
+Cohesion: 0.10
+Nodes (21): BahiaAreasPartial, Lista de áreas para refrescar la página sin recargarla., AutomationsPartial, Partials HTMX del panel de automatizaciones (spec 020, ui-shell.md).  Cubre el, El formulario de un tipo, tal como su clase lo compone.          El tipo decid, El usuario de la petición, o 0.          Del cookie `access_token`, igual que, BahiaPartial, Agrupador: las rutas viven en los partials de cada vista. (+13 more)
 
 ### Community 272 - "Community 272"
 Cohesion: 0.40
@@ -1710,16 +1723,16 @@ Cohesion: 0.50
 Nodes (3): Agent Skills Reference, Database Models, Key Architectural Rules
 
 ### Community 293 - "Community 293"
-Cohesion: 0.16
-Nodes (13): Any, _AnonymousUsers, automation_read(), `UsersService` de mentira para un partial sin sesión.      `_partial()` se con, Escanea las fuentes del addon como hace main.py y devuelve los permisos., _scan_addon_permissions(), test_enable_live_requires_a_published_version(), test_enable_then_disable_live_flips_the_flag() (+5 more)
+Cohesion: 0.06
+Nodes (42): Any, _AnonymousUsers, automation_read(), _partial(), Phase 6: API, menú, palette y adaptador Drawflow., `UsersService` de mentira para un partial sin sesión.      `_partial()` se con, El partial no sabe qué campos tiene un tipo: se los pide., Antes un trigger recibía un 404 «nodo desconocido» de un formulario que     sí (+34 more)
 
 ### Community 294 - "Community 294"
-Cohesion: 0.23
-Nodes (8): _build_service(), FakeAuthorization, FakeEmbeddingProvider, Búsqueda semántica del Workspace y aislamiento entre workspaces., _seed_commit(), _seed_workspace(), test_workspace_search_isolates_workspace_commit_records(), test_workspace_search_labels_lexical_without_provider()
+Cohesion: 0.21
+Nodes (9): _build_service(), FakeAuthorization, FakeEmbeddingProvider, Búsqueda semántica del Workspace y aislamiento entre workspaces., _seed_commit(), _seed_workspace(), test_workspace_search_isolates_workspace_commit_records(), test_workspace_search_labels_lexical_without_provider() (+1 more)
 
 ### Community 295 - "Community 295"
 Cohesion: 0.22
-Nodes (10): Repository, T, Class decorator to inject repository instances directly into a service.      I, Repositories(), DummyRepository, NotARepository, test_injects_repository_by_class_name(), test_preserves_original_init() (+2 more)
+Nodes (5): Any, Fase Register: expone hooks propios del addon sin depender del núcleo., Fase Recovery: recupera trabajo antes de aceptar nuevos eventos., Fase Ready: inicializa runtime/queue/suscripciones live., Fase Shutdown: deja de aceptar eventos y cierra workers.
 
 ### Community 296 - "Community 296"
 Cohesion: 0.50
@@ -1774,8 +1787,8 @@ Cohesion: 0.20
 Nodes (13): CreateOption, ModelCatalogResponse, OpenRouterProbeRequest, OpenRouterProbeResponse, OpenRouterSettingsResponse, OpenRouterSettingsUpdate, OptionsController, Caché opcional: la configuración funciona sin driver. (+5 more)
 
 ### Community 310 - "Community 310"
-Cohesion: 0.14
-Nodes (19): current, CAPABILITIES, csrfToken(), Draft, Capability, CatalogItem, CatalogOption, catalogOptions() (+11 more)
+Cohesion: 0.13
+Nodes (20): current, CAPABILITIES, csrfToken(), Draft, Capability, CatalogItem, CatalogOption, catalogOptions() (+12 more)
 
 ### Community 316 - "Community 316"
 Cohesion: 0.67
@@ -1798,52 +1811,60 @@ Cohesion: 0.67
 Nodes (3): Test Example, Test Structure (Recommended), 🧪 Testing
 
 ### Community 322 - "Community 322"
-Cohesion: 0.18
-Nodes (8): Memcached, Bridge plugin linking our core architecture with `fastapi-plugins[memcached]`., Asynchronously load the library's App instance and its internal initialization r, Asynchronously unmount the cache to drain connections neatly., AppMemcachedSettings, Memcached settings configuration.     Inherits from fastapi_plugins MemcachedSet, MemcachedSettings, FastAPI
+Cohesion: 0.23
+Nodes (8): MediaError, MediaTooLargeError, MediaTypeNotAllowedError, TestMimeDetection, TestValidateMedia, _get_mime_type(), _validate_media(), MediaKind
 
 ### Community 326 - "Community 326"
-Cohesion: 0.25
-Nodes (10): build_provider(), Trazas de depuración genéricas.  Se activan con ``DEBUG_TRACE`` y describen el e, test_normalizer_is_silent_when_the_flag_is_off(), test_normalizer_logs_the_selected_model_and_the_finish_reason(), test_normalizer_logs_the_shape_when_the_document_is_missing(), test_normalizer_preview_is_bounded_by_the_setting(), test_preview_bounds_the_content_it_shows(), test_trace_emits_structured_fields_when_enabled() (+2 more)
+Cohesion: 0.26
+Nodes (9): ActorProfile, Contexto mutable de un User dentro de un Workspace., ActorRepository, Modelo: ActorProfile.  Perfil contextual de un User dentro de un Workspace. Su, Repositorio del módulo de Actor.  Capa que toca la base de Workspaces para el, ActorProfile, ActorProfileRead, ActorSummary (+1 more)
 
 ### Community 327 - "Community 327"
-Cohesion: 0.19
-Nodes (10): DomainManifest, Modelo: DomainManifest.  Manifiesto de dominio bah-ia v1, registrado por works, Manifiesto de dominio publicado para un workspace y cliente web., ExtensionRepository, Busca un manifiesto activo global, independiente de membresías., Busca un manifiesto activo para cliente/dominio/versión en los workspaces del us, AsyncSession, DomainManifestRead (+2 more)
+Cohesion: 0.21
+Nodes (9): Runtime de operaciones sobre LangGraph.  El grafo es síncrono por petición, si, registry(), state(), TestAuditPayload, TestGraphExecution, OperationState, ToolRegistry, Declaración de una herramienta permitida. (+1 more)
 
 ### Community 339 - "Community 339"
 Cohesion: 0.29
 Nodes (8): admin_session(), UI de áreas: crear exige índice, editar no borra., Concede el permiso de administración durante la prueba., _stub_service(), test_an_existing_folder_without_index_is_reported(), test_areas_page_creates_a_folder_and_index(), test_the_page_has_no_delete_action(), test_the_sidebar_links_to_areas()
 
 ### Community 364 - "Community 364"
-Cohesion: 0.22
-Nodes (10): test_resolve_path_reads_nested_objects_and_arrays(), test_resolve_path_returns_none_when_a_segment_is_missing(), MappingError, Rutas del mapeo entre el JSON del modelo y el esquema del sistema.  Una ruta se, Una ruta de mapeo no es válida., Devuelve la ruta normalizada o falla si tiene segmentos vacíos., Resuelve una ruta sobre un JSON; ``None`` si no existe., resolve_path() (+2 more)
+Cohesion: 0.10
+Nodes (23): build_node_palette(), build_trigger_palette(), NodeCapabilities, NodeTypeMetadata, Read model del registry: metadata que consume la palette del editor., Lo que consume la palette del editor.      El `configuration_schema` ya viene, Same reasoning as `build_node_palette`: rebuilt, and cached upstream., TriggerTypeMetadata (+15 more)
 
 ### Community 461 - "Community 461"
 Cohesion: 0.22
-Nodes (6): authenticated_user(), mock_shield(), Contrato HTTP de la API de extensión (manifiestos de dominio).  Las rutas exig, El resolver de Shield se acorta: aquí se prueba el contrato HTTP., El servidor deriva el usuario del JWT: aqui se fija uno conocido., route_paths()
+Nodes (5): build_flow_service(), FakeOperationRepository, normalized(), Repositorio en memoria para observar la traza del flujo., TestCommitOperationFlow
 
 ### Community 462 - "Community 462"
 Cohesion: 0.43
 Nodes (6): _default_root(), main(), Siembra el corpus RAG local con la arquitectura pactada del MVP.  Los document, Copia los fixtures y confirma los cambios de cada repositorio.      Devuelve l, seed_corpus(), Path
 
+### Community 465 - "Community 465"
+Cohesion: 0.18
+Nodes (9): Column, DatabaseConnectionError, DatabaseDataError, DatabaseError, DatabaseIntegrityError, DatabaseOperationalError, DatabaseProgrammingError, Base for pivot / metadata tables: no id, uid or soft-delete columns. (+1 more)
+
 ### Community 466 - "Community 466"
-Cohesion: 0.14
-Nodes (14): T, Connection, DeclarativeBase, do_run_migrations(), Run migrations in 'online' mode., Run migrations in 'offline' mode.      This configures the context with just a U, In this scenario we need to create an Engine     and associate a connection with, run_async_migrations() (+6 more)
+Cohesion: 0.12
+Nodes (9): admin_resolver(), App bahía: permisos y contrato de lectura.  La app es de solo lectura. Las rut, La app no es una membresía de workspace., Concede el permiso de administración durante la prueba., La app bahía es de solo lectura., TestAuthentication, TestBahiaAccess, TestMenu (+1 more)
+
+### Community 467 - "Community 467"
+Cohesion: 0.38
+Nodes (10): CreateMediaResource, MediaNotFoundError, CreateMediaResource, MediaKind, MediaResource, MediaKind, MediaKind, MediaResourceSchema (+2 more)
 
 ### Community 468 - "Community 468"
-Cohesion: 0.19
+Cohesion: 0.23
 Nodes (9): MetaPermissions, PermissionsMetaService, Create a new meta_permissions in the database., Get a meta_permissions by ID from the database., Get all meta_permissions from the database., Delete a meta_permissions from the database., Update a meta_permissions in the database., MetaPermissions (+1 more)
 
 ### Community 470 - "Community 470"
-Cohesion: 0.04
-Nodes (99): BahiaAreasTemplate, UI de áreas de Knowledge.  Listar, crear y editar áreas. La carpeta y su ``ind, Catálogo de áreas de Knowledge y su ``index.md``., AutomationsTemplate, Template controller del panel de automatizaciones (spec 020, ui-shell.md)., BahiaTemplate, Vistas de la app bahía.  Cada vista es de **solo lectura** y exige el permiso, Raíz de la app: resumen de la plataforma. (+91 more)
+Cohesion: 0.03
+Nodes (108): BahiaAreasTemplate, Catálogo de áreas de Knowledge y su ``index.md``., AutomationsTemplate, Template controller del panel de automatizaciones (spec 020, ui-shell.md)., BahiaTemplate, Vistas de la app bahía.  Cada vista es de **solo lectura** y exige el permiso, Raíz de la app: resumen de la plataforma., Resumen: cifras, workspaces, comandos y sesiones. (+100 more)
 
 ### Community 471 - "Community 471"
-Cohesion: 0.83
-Nodes (3): manifest(), test_platform_manifest_accepts_other_provider(), test_platform_manifest_rejects_unsafe_or_unknown_values()
+Cohesion: 0.22
+Nodes (5): _async_result(), test_get_permission_query_excludes_deleted_permissions(), test_options_repository_deletes_system_option_by_context_and_name(), test_options_repository_reads_system_option_by_context_and_name(), test_paginated_permissions_query_excludes_deleted_permissions()
 
 ### Community 472 - "Community 472"
-Cohesion: 0.40
-Nodes (5): Redact and truncate before it ever reaches the database., safe_payload(), NodeEnvelope, test_oversized_traces_are_truncated(), test_traces_are_redacted_before_they_are_persisted()
+Cohesion: 0.15
+Nodes (13): HttpRequestConfig, HttpResponseTooLargeError, _is_public_ip(), Nodo HTTP Request: pide a una URL y normaliza la respuesta., Raised before an oversized response can exhaust worker memory., _validate_destination(), AsyncClient, NodeContext (+5 more)
 
 ### Community 473 - "Community 473"
 Cohesion: 0.17
@@ -1854,8 +1875,8 @@ Cohesion: 0.40
 Nodes (4): API, Knowledge Actor profile, Relación con Actors contextuales, Schema
 
 ### Community 481 - "Community 481"
-Cohesion: 0.05
-Nodes (43): context(), documents(), git(), Propuesta, validación y aplicación de una edición.  La propuesta no escribe. L, TestApplication, TestOkfDiagnostics, TestProposal, TestReading (+35 more)
+Cohesion: 0.08
+Nodes (22): EditProposal, Schemas de la propuesta de edición., Propuesta de cambio sobre un documento.      Existe antes de escribir: la prop, Veredicto de la validación de una propuesta.      El acuerdo de los dos valida, ValidationResult, Propuesta de edición.  Una propuesta **no escribe**. Prepara el diff contra la, Prepara una propuesta de cambio sin escribir nada.          Si el documento no, OKFValidationIssue (+14 more)
 
 ### Community 482 - "Community 482"
 Cohesion: 0.40
@@ -1866,36 +1887,36 @@ Cohesion: 0.29
 Nodes (7): Request, cached(), func_cached(), get_request(), Caching decorator for FastAPI endpoints.  Automatically caches the JSON-serial, Decorator that caches the return value of a *service-layer* method.      Unlik, Decorator that caches the response of a FastAPI endpoint handler.      Args:
 
 ### Community 484 - "Community 484"
-Cohesion: 0.47
-Nodes (3): PersonalizationPayload, PersonalizationResponse, validate_colors()
+Cohesion: 0.19
+Nodes (14): AIError, ClarificationRequiredError, OperationTimeoutError, PathNotAllowedError, Base de los errores del runtime de IA., La intención no es unívoca: hay que pedir una elección., La herramienta solicitada no está en la lista permitida., Los argumentos de la herramienta no son válidos. (+6 more)
 
 ### Community 485 - "Community 485"
-Cohesion: 0.27
-Nodes (9): KnowledgeFindService, Busca fuentes y sintetiza exclusivamente las tres primeras., _hit(), _SearchSpy, _SynthesisSpy, test_find_reports_an_unconfigured_synthesis_model(), test_find_returns_no_result_when_no_sources_exist(), test_find_synthesizes_only_the_first_three_search_results() (+1 more)
+Cohesion: 0.24
+Nodes (22): KnowledgeFindService, Investiga el corpus y sintetiza exclusivamente la evidencia verificada., Resuelve el catálogo autorizado vía el resolver compartido., _catalog(), _configuration(), _destination(), _evidence(), Integración de la investigación acotada con la síntesis final. (+14 more)
 
 ### Community 487 - "Community 487"
-Cohesion: 0.11
-Nodes (18): Service: autorización centrada en el User.  La identidad y las capacidades per, Any, injectable(), Wrapper de fastapi_injectable con ciclo de vida seguro bajo concurrencia.  Dos, @injectable con use_cache=False y cierre de sesión al terminar., Añade refcount de llamadas vivas y cleanup del stack al llegar a cero., _with_session_lifecycle(), Repositorio del módulo de Membership.  Única capa que toca la base de Workspac (+10 more)
+Cohesion: 0.05
+Nodes (52): Editable OpenRouter settings persisted in the shared options table., Búsqueda por similitud sobre los artefactos de commit.  Nunca cruza scopes ni wo, Any, Any, Repository, T, handle_service_errors(), Decorator to apply the (Value, Error) methodology.     Catches all exceptions a (+44 more)
 
 ### Community 490 - "Community 490"
-Cohesion: 0.50
-Nodes (3): DocumentContent, Schemas del módulo de Document., Documento Markdown con su procedencia.
+Cohesion: 0.38
+Nodes (5): KnowledgeCommitOperationRepository, build_operation_service(), build_snapshot(), commit_sessions(), Sesiones sobre un SQLite real: el snapshot debe sobrevivir a la recarga.
 
 ### Community 521 - "Community 521"
-Cohesion: 0.10
-Nodes (15): Controller, ExtensionController, Entrega manifiestos globales publicados a la extensión.      La extensión aute, InvitationRedeem, InvitationsController, DocController, OperationsController, Controller API: operaciones.  Estado auditable de una operación: qué se pidió, (+7 more)
+Cohesion: 0.34
+Nodes (4): AdminPartial, FastAPIForm, HTMLResponse, Request
 
 ### Community 522 - "Community 522"
-Cohesion: 0.08
-Nodes (17): Registra una definición de ruta para una clase específica.          Args:, Exception, DuplicateRouteHandlerError, PartialControllerMissingError, PartialFileNotFoundWarning, Se lanza cuando se detectan dos handlers con el mismo nombre y método HTTP., Se lanza cuando un archivo events.py no contiene una clase que herede de WebSock, Warning emitido cuando un directorio dentro del árbol de sockets no contiene eve (+9 more)
+Cohesion: 0.09
+Nodes (16): Exception, DuplicateRouteHandlerError, PartialControllerMissingError, PartialFileNotFoundWarning, Se lanza cuando se detectan dos handlers con el mismo nombre y método HTTP., Se lanza cuando un archivo events.py no contiene una clase que herede de WebSock, Warning emitido cuando un directorio dentro del árbol de sockets no contiene eve, Se lanza cuando un archivo partial.py no contiene una clase que herede de Partia (+8 more)
 
 ### Community 523 - "Community 523"
-Cohesion: 0.50
-Nodes (4): _editor_source(), El estado del editor vive en TypeScript; el marcado solo lo enlaza., The data already arrived; what was missing was the markup that paints it., test_the_palette_iterates_over_the_registry_metadata()
+Cohesion: 0.16
+Nodes (7): Protocol for swappable storage backends., StorageProvider, Request, get_storage(), Extract the StorageProvider instance from the application state.     Raises Runt, TestGetStorageDependency, StorageProvider
 
 ### Community 540 - "Community 540"
-Cohesion: 0.67
-Nodes (3): Any, _inject_singleton(), Fábrica de decoradores que inyectan un singleton en ``self.<attr_name>``.
+Cohesion: 0.20
+Nodes (6): Any, I18nRuntime, I18nConfig, Path, I18nRuntime, Merge script messages from default to most-specific locale.
 
 ### Community 541 - "Community 541"
 Cohesion: 0.40
@@ -1914,44 +1935,68 @@ Cohesion: 0.33
 Nodes (5): ClientSessionService, TokenResponse, test_issue_tokens_stores_only_refresh_hash_and_returns_bearer_pair(), test_real_jwt_refresh_rotation_preserves_client_id_claim(), test_rotate_tokens_requires_active_refresh_session_and_rotates_hash()
 
 ### Community 546 - "Community 546"
-Cohesion: 0.06
-Nodes (31): Herramientas allowlisted y su alcance.  La lista de herramientas no se amplía, registry(), root(), TestAllowlist, TestArgumentValidation, TestPathScope, Any, Path (+23 more)
+Cohesion: 0.15
+Nodes (12): Herramientas allowlisted y su alcance.  La lista de herramientas no se amplía, registry(), root(), TestAllowlist, TestArgumentValidation, TestPathScope, Path, ToolRegistry (+4 more)
 
 ### Community 547 - "Community 547"
-Cohesion: 0.17
-Nodes (11): Any, FastAPI, WebSocket, init_sio_decorator(), SocketIO, auto_router_sockets(), _find_socket_classes(), _normalize_path_to_module() (+3 more)
+Cohesion: 0.38
+Nodes (10): TestClient, build_client(), Registro de peticiones: qué cliente llama, con qué host y con qué estado., request_messages(), test_correlation_header_is_kept_for_the_request(), test_every_request_is_logged_with_debug(), test_exception_is_logged_as_server_error(), test_health_without_trailing_slash_is_logged() (+2 more)
+
+### Community 549 - "Community 549"
+Cohesion: 0.18
+Nodes (4): provider(), Unit tests for ApschedulerCronProvider using an in-memory jobstore., Placeholder callable — must never run during tests., sample_job()
 
 ### Community 550 - "Community 550"
-Cohesion: 0.25
-Nodes (6): Controlador de templates para la sección dashboard de admin., Renderiza la página principal del dashboard de administración.          Args:, Dashboard, Template controller para /admin/dashboard.  Este módulo define las rutas de la, HTMLResponse, Request
+Cohesion: 0.32
+Nodes (5): CommitIndexSearchRepository, Recupera fragmentos memo/diff del scope autorizado., _source_kind(), AsyncSession, SearchHit
 
 ### Community 551 - "Community 551"
-Cohesion: 0.17
-Nodes (17): DomainManifestQuery, ManifestNotFoundError, Excepciones del módulo de extensión., No se encontró un manifiesto compatible para los parámetros solicitados., El dominio solicitado no tiene un manifiesto de extensión configurado., UnsupportedDomainError, Repositorio del módulo de extensión.  Única capa que toca la base de Workspace, DomainManifestQuery (+9 more)
+Cohesion: 0.06
+Nodes (62): AIConfigurationError, BaseError, ContentCommitResult, Resultado con el estado independiente de cada índice., CommitNormalizerSpecialist, Lo que ve un especialista: aporte, perspectiva y catálogo autorizado., Adaptador fino sobre el normalizador ya configurado.      No abre un proveedor n, Resuelve el proveedor una vez, antes de encadenar los pasos. (+54 more)
 
 ### Community 552 - "Community 552"
 Cohesion: 0.25
 Nodes (6): HTMLResponse, Request, Index, Template controller para la raíz de admin (/admin).  Este módulo define las ru, Controlador de templates para la raíz del panel de administración., Renderiza la página principal del panel de administración.          Args:
 
 ### Community 553 - "Community 553"
-Cohesion: 0.67
-Nodes (3): Source, Contexto en el formato que ve el modelo., render_context()
+Cohesion: 0.28
+Nodes (5): MediaService, mock_resource(), TestMediaServiceDelete, TestMediaServiceGetForUser, TestMediaServiceUpload
+
+### Community 554 - "Community 554"
+Cohesion: 0.33
+Nodes (5): I18nConfig, Request, RequestResponseEndpoint, Response, I18nMiddleware
+
+### Community 555 - "Community 555"
+Cohesion: 0.20
+Nodes (8): API: presupuestos por modo, citas y cobertura parcial.  Usa un repositorio Git t, Persiste presupuestos reales en la configuración cacheada de AI Options., La cuota se agota, la síntesis corre aparte y la respuesta cita lo recuperado., _seed_definitions_area(), _seed_openrouter_budgets(), test_quota_exhaustion_synthesizes_separately_with_citations(), Hallazgos del especialista, referencias usadas y tools propuestas., ResearchSpecialistResult
 
 ### Community 556 - "Community 556"
-Cohesion: 0.13
-Nodes (22): test_trace_carries_the_bound_correlation_id(), ASGIApp, Receive, Scope, Send, Trazas de depuración activables por configuración., _header(), Registro de peticiones HTTP para localizar clientes mal configurados.  Una llama (+14 more)
+Cohesion: 0.10
+Nodes (31): build_provider(), Trazas de depuración genéricas.  Se activan con ``DEBUG_TRACE`` y describen el e, test_normalizer_is_silent_when_the_flag_is_off(), test_normalizer_logs_the_selected_model_and_the_finish_reason(), test_normalizer_logs_the_shape_when_the_document_is_missing(), test_normalizer_preview_is_bounded_by_the_setting(), test_preview_bounds_the_content_it_shows(), test_synthesis_logs_prompts_and_response_without_credentials() (+23 more)
+
+### Community 558 - "Community 558"
+Cohesion: 0.42
+Nodes (4): Contratos y validaci�n determinista de herramientas de investigaci�n., TestResearchToolContracts, Valida una herramienta propuesta sin ejecutarla.      El jurado puede aprobar o, validate_research_tool_action()
+
+### Community 559 - "Community 559"
+Cohesion: 0.32
+Nodes (8): CommitNormalizerService, Aplica el modelo configurado en Options al documento del commit., Resuelve una sola vez el proveedor del borrador de perspectivas.          La c, Redacta una perspectiva con el modelo ya configurado para el commit., Sondea un modelo y devuelve su JSON sin guardar nada., AsyncSession, CacheProvider, ServiceResult
 
 ### Community 560 - "Community 560"
-Cohesion: 0.06
-Nodes (40): test_authorize_continues_through_web_sign_in_when_cookie_is_missing(), test_authorize_requires_exact_registered_redirect_and_preserves_state(), test_device_approval_requires_csrf_and_binds_the_current_user(), test_device_authorization_browser_approval_and_token_exchange(), test_device_code_returns_rfc8628_response(), test_device_verification_requires_login_then_preserves_user_code(), test_pkce_token_exchange_returns_common_bearer_session(), test_web_sign_in_continuation_accepts_only_local_paths() (+32 more)
+Cohesion: 0.12
+Nodes (27): Patch(), Decorador para rutas HTTP PATCH., TestGetManifest, authenticated_user(), El servidor deriva el usuario del JWT: aquA- se fija uno conocido., authenticated_user(), El servidor deriva el usuario del JWT: aquí se fija uno conocido., TestRoomAuthorization (+19 more)
+
+### Community 561 - "Community 561"
+Cohesion: 0.31
+Nodes (4): Sin clasificador no se degrada a una interpretación silenciosa., resolver(), TestPrecedence, IntentResolver
 
 ### Community 562 - "Community 562"
-Cohesion: 0.22
-Nodes (5): _async_result(), test_get_permission_query_excludes_deleted_permissions(), test_options_repository_deletes_system_option_by_context_and_name(), test_options_repository_reads_system_option_by_context_and_name(), test_paginated_permissions_query_excludes_deleted_permissions()
+Cohesion: 0.29
+Nodes (5): TestThreeWayMerge, _edits(), _merge3(), Ediciones sobre la base: ``(inicio, fin, reemplazo)``.      Cada edición dice, Fusión de tres vías sobre texto.      Devuelve el texto fusionado y si hubo co
 
 ### Community 564 - "Community 564"
-Cohesion: 0.50
-Nodes (3): cancel_shield_sync(), Lifespan wiring para la sincronización de permisos Shield.  Cancela la sync en, Cancela la task de sync de permisos si sigue en vuelo al apagar.
+Cohesion: 0.20
+Nodes (5): Raíz física de los repositorios del corpus.          Se lee de la configuració, Raíz física del repositorio referenciado.          La referencia nunca se usa, Referencia lógica del repositorio de un workspace., Referencia lógica del repositorio global de Knowledge., Path
 
 ### Community 565 - "Community 565"
 Cohesion: 0.18
@@ -1977,6 +2022,14 @@ Nodes (10): Binary loading and runtime attack classes (subagent_type: `general`)
 Cohesion: 0.18
 Nodes (10): API-key and mTLS attack classes (subagent_type: `general`), Browser-session attack classes (subagent_type: `general`), Core discipline (include in every agent prompt for this domain), Federated-identity attack classes (subagent_type: `general`), HTTP framing and cache attack classes (subagent_type: `general`), HTTP-Protocol and Authentication Hunting, MFA, passkey, and account-transition attack classes (subagent_type: `general`), Universal moves (apply across the above) (+2 more)
 
+### Community 571 - "Community 571"
+Cohesion: 0.25
+Nodes (6): Alias de compatibilidad: /dashboard → /home (selector de apps)., Redirige al selector de apps., Dashboard, Template controller para /dashboard.  El dashboard fue reemplazado por el select, RedirectResponse, Request
+
+### Community 572 - "Community 572"
+Cohesion: 0.29
+Nodes (5): Elige el área del documento entre las existentes en la categoría., Proveedor del modelo guardado, reutilizado entre commits.          La configurac, Elige el tipo OKF del documento entre los promocionables., AreaChoice, ChoiceClassificationResult
+
 ### Community 573 - "Community 573"
 Cohesion: 0.20
 Nodes (9): AI, LLM, and Agent Hunting, Context, retrieval, and memory attack classes (subagent_type: `general`), Core discipline (include in every agent prompt for this domain), MCP and sub-agent trust classes (subagent_type: `general`), Output and disclosure attack classes (subagent_type: `general`), Tool and action attack classes (subagent_type: `general`), Universal moves (apply across the above), Validation rules (apply before reporting ANY finding here) (+1 more)
@@ -2001,6 +2054,30 @@ Nodes (9): Candidate-verifier prompt, `FINDINGS-DETAIL.md`, `NEEDS-VALIDATION.md
 Cohesion: 0.22
 Nodes (8): CI and automation attack classes (subagent_type: `general`), Core discipline (include in every agent prompt for this domain), Dependency and build-input attack classes (subagent_type: `general`), Release and update attack classes (subagent_type: `general`), Supply Chain and Release Hunting, Universal moves (apply across the above), Validation rules (apply before reporting ANY finding here), When to use this file
 
+### Community 579 - "Community 579"
+Cohesion: 0.46
+Nodes (7): Any, Request, get_current_language(), get_script_translations(), get_translator(), i18n_context_processor(), FastAPI dependencies and Jinja context integration for request locale.
+
+### Community 580 - "Community 580"
+Cohesion: 0.25
+Nodes (5): Path, RepositoryLocator, locator(), Provisión inicial del corpus de un Workspace.  Cada workspace nace con las seis, TestWorkspaceProvisioning
+
+### Community 581 - "Community 581"
+Cohesion: 0.24
+Nodes (5): AIConfigurationService, Documentos similares de áreas autorizadas; nunca falla el paso., KnowledgeSearchService, AreaChoice, KnowledgeEvidence
+
+### Community 582 - "Community 582"
+Cohesion: 0.40
+Nodes (3): MessageCreate, El contrato ya no acepta un Actor suelto como destinatario., TestMessageCreateContract
+
+### Community 584 - "Community 584"
+Cohesion: 0.38
+Nodes (6): load_catalog(), load_json_catalog(), load_mo_catalog(), Readers for supported translation catalog formats., Parse a flat UTF-8 JSON catalog whose values are translated strings., Read singular gettext messages from a compiled MO catalog.
+
+### Community 587 - "Community 587"
+Cohesion: 0.43
+Nodes (6): actor_db(), create_two_actors(), Repositorio de Actor sobre una base real: varios Actors por User.  La unicidad, test_member_summaries_expose_only_id_title_and_user(), test_one_user_can_own_two_actors_with_distinct_stable_ids(), test_partial_update_keeps_the_omitted_field()
+
 ### Community 588 - "Community 588"
 Cohesion: 0.33
 Nodes (5): Architecture summary and companion selection, Deterministic coverage ledger, Phase 1: Map the source and plan coverage, Prior-run input, Reconnaissance
@@ -2013,25 +2090,41 @@ Nodes (4): $comment, items, oneOf, type
 Cohesion: 0.40
 Nodes (5): computedHash, skillPath, source, sourceType, security-audit
 
+### Community 591 - "Community 591"
+Cohesion: 0.12
+Nodes (10): AuthShieldApi, AuthShieldApp, allow_knowledge_api(), Tipos OKF que acepta el commit explícito a Knowledge.  La extensión construye, Concede el permiso de escritura durante la prueba., init_shield_permissions(), FastAPI, Punto de entrada de la aplicación FastAPI.  Configura la aplicación y auto-reg (+2 more)
+
+### Community 593 - "Community 593"
+Cohesion: 0.40
+Nodes (4): SignPartial, FastAPIForm, HTMLResponse, Request
+
+### Community 596 - "Community 596"
+Cohesion: 0.40
+Nodes (5): current_user_id(), Resuelve el id del usuario autenticado; 401 si no hay sesión válida., AsyncSession, Request, UsersService
+
+### Community 600 - "Community 600"
+Cohesion: 0.50
+Nodes (3): Any, FastAPI, Inicializa el controlador con el proveedor de templates.          Args:
+
 ## Knowledge Gaps
-- **1526 isolated node(s):** `$comment`, `type`, `oneOf`, `T`, `Path` (+1521 more)
+- **1529 isolated node(s):** `$comment`, `type`, `oneOf`, `T`, `Path` (+1524 more)
   These have ≤1 connection - possible missing edges or undocumented components.
-- **139 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **132 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Service` connect `Community 33` to `Community 128`, `Community 2`, `Community 132`, `Community 7`, `Community 8`, `Community 9`, `Community 136`, `Community 11`, `Community 266`, `Community 13`, `Community 14`, `Community 10`, `Community 145`, `Community 146`, `Community 24`, `Community 26`, `Community 28`, `Community 157`, `Community 30`, `Community 29`, `Community 32`, `Community 545`, `Community 34`, `Community 36`, `Community 551`, `Community 39`, `Community 295`, `Community 42`, `Community 43`, `Community 45`, `Community 175`, `Community 48`, `Community 58`, `Community 59`, `Community 60`, `Community 189`, `Community 62`, `Community 66`, `Community 71`, `Community 201`, `Community 78`, `Community 79`, `Community 80`, `Community 468`, `Community 220`, `Community 94`, `Community 226`, `Community 98`, `Community 99`, `Community 485`, `Community 229`, `Community 487`, `Community 104`, `Community 103`, `Community 106`, `Community 107`, `Community 111`, `Community 112`, `Community 113`, `Community 117`, `Community 120`, `Community 121`, `Community 127`?**
-  _High betweenness centrality (0.095) - this node is a cross-community bridge._
-- **Why does `Shield` connect `Community 147` to `Community 260`, `Community 5`, `Community 521`, `Community 266`, `Community 16`, `Community 144`, `Community 150`, `Community 23`, `Community 24`, `Community 25`, `Community 539`, `Community 547`, `Community 36`, `Community 293`, `Community 38`, `Community 172`, `Community 173`, `Community 560`, `Community 49`, `Community 562`, `Community 308`, `Community 63`, `Community 461`, `Community 78`, `Community 79`, `Community 339`, `Community 85`, `Community 470`, `Community 236`, `Community 119`, `Community 121`, `Community 126`, `Community 127`?**
-  _High betweenness centrality (0.079) - this node is a cross-community bridge._
-- **Why does `BaseModel` connect `Community 17` to `Community 0`, `Community 1`, `Community 2`, `Community 132`, `Community 8`, `Community 9`, `Community 136`, `Community 11`, `Community 268`, `Community 18`, `Community 20`, `Community 21`, `Community 23`, `Community 24`, `Community 26`, `Community 27`, `Community 28`, `Community 157`, `Community 30`, `Community 29`, `Community 32`, `Community 34`, `Community 35`, `Community 551`, `Community 41`, `Community 42`, `Community 45`, `Community 48`, `Community 560`, `Community 49`, `Community 59`, `Community 60`, `Community 189`, `Community 62`, `Community 71`, `Community 72`, `Community 78`, `Community 79`, `Community 226`, `Community 99`, `Community 484`, `Community 101`, `Community 487`, `Community 104`, `Community 103`, `Community 490`, `Community 107`, `Community 106`, `Community 111`, `Community 112`, `Community 113`, `Community 117`?**
-  _High betweenness centrality (0.074) - this node is a cross-community bridge._
-- **Are the 288 inferred relationships involving `Service` (e.g. with `ActorService` and `KnowledgeActorService`) actually correct?**
-  _`Service` has 288 INFERRED edges - model-reasoned connections that need verification._
-- **Are the 266 inferred relationships involving `Shield` (e.g. with `AdminPartial` and `AdminPermissionsController`) actually correct?**
-  _`Shield` has 266 INFERRED edges - model-reasoned connections that need verification._
-- **Are the 292 inferred relationships involving `ServiceResult` (e.g. with `ActorService` and `KnowledgeActorService`) actually correct?**
-  _`ServiceResult` has 292 INFERRED edges - model-reasoned connections that need verification._
-- **Are the 149 inferred relationships involving `Repository` (e.g. with `ActorRepository` and `KnowledgeActorRepository`) actually correct?**
-  _`Repository` has 149 INFERRED edges - model-reasoned connections that need verification._
+- **Why does `Service` connect `Community 226` to `Community 128`, `Community 2`, `Community 132`, `Community 133`, `Community 7`, `Community 136`, `Community 9`, `Community 10`, `Community 11`, `Community 13`, `Community 14`, `Community 145`, `Community 17`, `Community 146`, `Community 24`, `Community 25`, `Community 26`, `Community 28`, `Community 157`, `Community 29`, `Community 32`, `Community 545`, `Community 33`, `Community 34`, `Community 551`, `Community 553`, `Community 42`, `Community 43`, `Community 173`, `Community 175`, `Community 48`, `Community 559`, `Community 58`, `Community 59`, `Community 60`, `Community 189`, `Community 62`, `Community 66`, `Community 581`, `Community 71`, `Community 74`, `Community 204`, `Community 77`, `Community 78`, `Community 80`, `Community 467`, `Community 84`, `Community 468`, `Community 220`, `Community 94`, `Community 95`, `Community 98`, `Community 99`, `Community 485`, `Community 487`, `Community 104`, `Community 105`, `Community 106`, `Community 236`, `Community 111`, `Community 112`, `Community 113`, `Community 115`, `Community 120`, `Community 121`, `Community 127`?**
+  _High betweenness centrality (0.103) - this node is a cross-community bridge._
+- **Why does `Shield` connect `Community 147` to `Community 260`, `Community 132`, `Community 521`, `Community 271`, `Community 16`, `Community 144`, `Community 24`, `Community 25`, `Community 539`, `Community 293`, `Community 38`, `Community 555`, `Community 172`, `Community 173`, `Community 560`, `Community 308`, `Community 571`, `Community 62`, `Community 63`, `Community 66`, `Community 195`, `Community 70`, `Community 74`, `Community 78`, `Community 79`, `Community 591`, `Community 466`, `Community 339`, `Community 85`, `Community 470`, `Community 471`, `Community 86`, `Community 101`, `Community 103`, `Community 104`, `Community 107`, `Community 119`, `Community 121`, `Community 127`?**
+  _High betweenness centrality (0.087) - this node is a cross-community bridge._
+- **Why does `BaseModel` connect `Community 17` to `Community 0`, `Community 1`, `Community 132`, `Community 133`, `Community 136`, `Community 9`, `Community 11`, `Community 268`, `Community 18`, `Community 147`, `Community 20`, `Community 21`, `Community 24`, `Community 26`, `Community 27`, `Community 28`, `Community 157`, `Community 32`, `Community 34`, `Community 35`, `Community 36`, `Community 41`, `Community 42`, `Community 48`, `Community 50`, `Community 59`, `Community 60`, `Community 189`, `Community 62`, `Community 66`, `Community 71`, `Community 204`, `Community 78`, `Community 79`, `Community 82`, `Community 467`, `Community 472`, `Community 226`, `Community 99`, `Community 101`, `Community 487`, `Community 104`, `Community 106`, `Community 364`, `Community 111`, `Community 113`, `Community 127`?**
+  _High betweenness centrality (0.084) - this node is a cross-community bridge._
+- **Are the 298 inferred relationships involving `Service` (e.g. with `ActorService` and `KnowledgeActorService`) actually correct?**
+  _`Service` has 298 INFERRED edges - model-reasoned connections that need verification._
+- **Are the 269 inferred relationships involving `Shield` (e.g. with `AdminPartial` and `AdminPermissionsController`) actually correct?**
+  _`Shield` has 269 INFERRED edges - model-reasoned connections that need verification._
+- **Are the 303 inferred relationships involving `ServiceResult` (e.g. with `ActorService` and `KnowledgeActorService`) actually correct?**
+  _`ServiceResult` has 303 INFERRED edges - model-reasoned connections that need verification._
+- **Are the 154 inferred relationships involving `Repository` (e.g. with `ActorRepository` and `KnowledgeActorRepository`) actually correct?**
+  _`Repository` has 154 INFERRED edges - model-reasoned connections that need verification._
