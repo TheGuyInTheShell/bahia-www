@@ -74,10 +74,57 @@ def knowledge_api_client(tmp_path, monkeypatch):
 
     import src.modules.documents.index.services as index_module
     import src.modules.documents.commit_index.services as commit_module
+    import src.modules.knowledge.search.planner as planner_module
     import src.modules.knowledge.search.services as search_module
     from core.lib.register.container import reset
 
     reset()
+
+    from src.modules.ai.providers.contracts import (
+        ResearchPlanningAction,
+        ResearchPlanningResult,
+    )
+
+    class DeterministicResearchPlanner:
+        """Plan sin modelo: elige destinos con términos en común."""
+
+        async def plan_research(self, input):
+            if input.memory:
+                return ResearchPlanningResult()
+            terms = {
+                word.casefold().strip("¿?.,;:")
+                for word in input.instruction.split()
+            }
+            selected = sorted(
+                (
+                    destination
+                    for destination in input.destinations
+                    if terms
+                    & {
+                        word.casefold()
+                        for word in (
+                            f"{destination.category} {destination.area} "
+                            f"{destination.description}"
+                        ).split()
+                    }
+                ),
+                key=lambda destination: destination.id,
+            ) or sorted(input.destinations, key=lambda destination: destination.id)
+            return ResearchPlanningResult(
+                actions=tuple(
+                    ResearchPlanningAction(
+                        destination.id, input.instruction
+                    )
+                    for destination in selected[: max(1, input.remaining_budget)]
+                )
+            )
+
+    async def planner_factory(db=None, cache=None):
+        return DeterministicResearchPlanner()
+
+    monkeypatch.setattr(
+        planner_module, "configured_research_planner_provider", planner_factory
+    )
 
     for module in (index_module, commit_module):
         monkeypatch.setattr(
@@ -514,6 +561,8 @@ def _stub_perspective_drafts(monkeypatch, *, invalid_decision_area=False):
         previous="",
         issues=(),
         locale="",
+        evidence=(),
+        prior=(),
         provider=None,
         db=None,
         cache=None,
@@ -554,9 +603,9 @@ def _stub_perspective_drafts(monkeypatch, *, invalid_decision_area=False):
 def _stub_rectifying_perspectives(monkeypatch):
     """Especialistas falsos: una definición rectifica y una decisión no.
 
-    Registra las llamadas por perspectiva y el fan-out concurrente para
-    comprobar que el coordinador ejecuta en paralelo y concede exactamente
-    una ronda de rectificación.
+    Registra el orden y el solapamiento de las llamadas para comprobar que el
+    coordinador encadena los pasos y concede exactamente una ronda de
+    rectificación por documento.
     """
     import asyncio
 
@@ -565,7 +614,7 @@ def _stub_rectifying_perspectives(monkeypatch):
         CommitPerspectiveDraft,
     )
 
-    state = {"calls": {}, "in_flight": 0, "max_in_flight": 0}
+    state = {"calls": {}, "order": [], "in_flight": 0, "max_in_flight": 0}
 
     async def perspective_provider(self, db=None, cache=None):
         return object(), None
@@ -580,11 +629,14 @@ def _stub_rectifying_perspectives(monkeypatch):
         previous="",
         issues=(),
         locale="",
+        evidence=(),
+        prior=(),
         provider=None,
         db=None,
         cache=None,
     ):
         state["calls"][perspective] = state["calls"].get(perspective, 0) + 1
+        state["order"].append(perspective)
         state["in_flight"] += 1
         state["max_in_flight"] = max(
             state["max_in_flight"], state["in_flight"]
@@ -701,7 +753,7 @@ def test_multi_document_prepare_and_approve_commit_one_sha(
 def test_multi_document_rectification_then_human_clarification_commits_one_sha(
     knowledge_api_client, monkeypatch
 ):
-    """Especialistas en paralelo, una rectificación, aclaración humana y un SHA."""
+    """Especialistas encadenados, una rectificación, aclaración humana y un SHA."""
     _seed_definitions_area(knowledge_api_client.git)
     state = _stub_rectifying_perspectives(monkeypatch)
     client = knowledge_api_client.client
@@ -717,9 +769,15 @@ def test_multi_document_rectification_then_human_clarification_commits_one_sha(
     assert body["status"] == "needs_clarification"
     assert body["needs"] == "document"
     assert len(body["documents"]) == 2
-    # Dos especialistas ejecutados a la vez y llamados dos veces cada uno:
-    # la primera redacción y exactamente una rectificación.
-    assert state["max_in_flight"] == 2
+    # Pasos encadenados: ninguna llamada se solapa y la definición se
+    # rectifica antes de que empiece la decisión.
+    assert state["max_in_flight"] == 1
+    assert state["order"] == [
+        "definition",
+        "definition",
+        "decision",
+        "decision",
+    ]
     assert state["calls"] == {"definition": 2, "decision": 2}
 
     definition = next(

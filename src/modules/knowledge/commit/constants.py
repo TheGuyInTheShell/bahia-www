@@ -25,6 +25,23 @@ COMMIT_REJECTED = "rejected"
 #: Falló la normalización, la clasificación o la escritura.
 COMMIT_FAILED = "failed"
 
+# --- Etapa persistida de la operación ----------------------------------------
+
+#: Los especialistas están produciendo o reanudando sus checkpoints.
+COMMIT_STAGE_PREPARING = "preparing"
+#: El conjunto completo está preparado y espera aprobación o aclaración.
+COMMIT_STAGE_PREPARED = "prepared"
+#: La aprobación está validando y escribiendo el snapshot.
+COMMIT_STAGE_APPROVING = "approving"
+#: Git ya confirmó y los índices se están publicando.
+COMMIT_STAGE_INDEXING = "indexing"
+#: El commit y sus índices están resueltos.
+COMMIT_STAGE_INDEXED = "indexed"
+#: La etapa falló; el journal conserva dónde reanudar.
+COMMIT_STAGE_FAILED = "failed"
+#: La persona declinó la operación.
+COMMIT_STAGE_DECLINED = "declined"
+
 # --- Acciones del flujo -------------------------------------------------------
 
 COMMIT_ACTION_PREPARE = "prepare"

@@ -78,6 +78,43 @@ class PreparedDocumentLink(BaseModel):
     description: str = ""
 
 
+class CommitCheckpoint(BaseModel):
+    """Documento validado y persistido antes de completar el conjunto.
+
+    Un checkpoint conserva el borrador validado de una perspectiva para que
+    una preparación fallida pueda reanudarse sin repetir los pasos ya
+    completados. Los enlaces definitivos se recalculan al cerrar el conjunto.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    document_id: str
+    perspective: str
+    specialist: str = ""
+    content: str
+    document_type: str = ""
+    category: str = ""
+    area: str = ""
+    title: str = ""
+    links: tuple[PreparedDocumentLink, ...] = ()
+    rectification_status: str = ""
+    rectification_attempts: int = 0
+
+
+class CommitJournal(BaseModel):
+    """Traza de la etapa de aprobación para recuperar un fallo parcial."""
+
+    model_config = ConfigDict(frozen=True)
+
+    action: str = ""
+    stage: str = ""
+    commit: str = ""
+    document_index_status: str = ""
+    commit_artifact_status: str = ""
+    failure_code: str = ""
+    at: str = ""
+
+
 class PreparedCommitDocument(BaseModel):
     """Documento preparado dentro de una operación multi-documento.
 
@@ -96,6 +133,7 @@ class PreparedCommitDocument(BaseModel):
     area: str = ""
     title: str = ""
     path: str = ""
+    perspective: str = ""
     status: str = COMMIT_READY
     links: tuple[PreparedDocumentLink, ...] = ()
     specialist: str = ""
@@ -143,9 +181,12 @@ class CommitOperationSnapshot(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
+    stage: str = ""
     documents: tuple[PreparedCommitDocument, ...] = ()
+    checkpoints: tuple[CommitCheckpoint, ...] = ()
     clarification: CommitClarification | None = None
     decision: CommitDecision | None = None
+    journal: CommitJournal | None = None
 
     def to_record(self) -> dict:
         """Forma JSON que vive en la columna ``snapshot``."""
@@ -181,3 +222,6 @@ class CommitOperationState:
     documents: tuple[PreparedCommitDocument, ...] = ()
     clarification: CommitClarification | None = None
     decision: CommitDecision | None = None
+    stage: str = ""
+    checkpoints: tuple[CommitCheckpoint, ...] = ()
+    journal: CommitJournal | None = None

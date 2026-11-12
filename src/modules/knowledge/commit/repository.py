@@ -17,15 +17,24 @@ from core.lib.register.repository import Repository
 
 from .models import KnowledgeCommitOperation
 from .schemas import (
+    CommitCheckpoint,
     CommitClarification,
     CommitDecision,
+    CommitJournal,
     CommitOperationSnapshot,
     CommitOperationState,
     PreparedCommitDocument,
 )
 
 #: Campos del snapshot que se escriben juntos en la columna JSON.
-_SNAPSHOT_FIELDS = ("documents", "clarification", "decision")
+_SNAPSHOT_FIELDS = (
+    "stage",
+    "documents",
+    "checkpoints",
+    "clarification",
+    "decision",
+    "journal",
+)
 
 
 class KnowledgeCommitOperationRepository(Repository):
@@ -55,12 +64,18 @@ class KnowledgeCommitOperationRepository(Repository):
         documents: tuple[PreparedCommitDocument, ...] = (),
         clarification: CommitClarification | None = None,
         decision: CommitDecision | None = None,
+        stage: str = "",
+        checkpoints: tuple[CommitCheckpoint, ...] = (),
+        journal: CommitJournal | None = None,
         db: AsyncSession = Depends(get_async_db),
     ) -> Optional[CommitOperationState]:
         snapshot = CommitOperationSnapshot(
+            stage=stage,
             documents=tuple(documents),
+            checkpoints=tuple(checkpoints),
             clarification=clarification,
             decision=decision,
+            journal=journal,
         )
         row = KnowledgeCommitOperation(
             user_id=user_id,
@@ -130,4 +145,7 @@ class KnowledgeCommitOperationRepository(Repository):
             documents=snapshot.documents,
             clarification=snapshot.clarification,
             decision=snapshot.decision,
+            stage=snapshot.stage,
+            checkpoints=snapshot.checkpoints,
+            journal=snapshot.journal,
         )

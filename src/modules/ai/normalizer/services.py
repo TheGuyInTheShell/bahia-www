@@ -31,6 +31,7 @@ from ..errors import (
     ProviderUnavailableError,
     RateLimitedError,
 )
+from ..providers.contracts import KnowledgeEvidence
 from .mapping import resolve_path
 
 #: Instrucciones del normalizador. Siempre en inglés.
@@ -86,14 +87,15 @@ NORMALIZER_RESPONSE_FORMAT = {
 #: y elige un destino dentro del catálogo ya autorizado por el backend.
 PERSPECTIVE_SYSTEM_PROMPT = (
     "You draft one perspective of a knowledge contribution as one OKF Markdown "
-    "document. Use only the supplied contribution as evidence. You may organize "
-    "it for the requested perspective, but never add, remove or invent facts, "
-    "names, numbers or claims. Put exactly one `type`, `title` and `description` "
-    "in the YAML frontmatter between two `---` delimiter lines. `type` must be "
-    "one of: {types}. Choose the destination only from the supplied catalog and "
-    "return its `category` and `area` exactly as listed; never invent a "
-    "destination. Never wrap the document in code fences, never add commentary, "
-    "and never claim the document was saved."
+    "document. Ground the document only in the supplied contribution, the "
+    "authorized evidence and the earlier validated documents of this operation. "
+    "You may organize it for the requested perspective, but never add, remove or "
+    "invent facts, names, numbers or claims beyond those sources. Put exactly one "
+    "`type`, `title` and `description` in the YAML frontmatter between two `---` "
+    "delimiter lines. `type` must be one of: {types}. Choose the destination only "
+    "from the supplied catalog and return its `category` and `area` exactly as "
+    "listed; never invent a destination. Never wrap the document in code fences, "
+    "never add commentary, and never claim the document was saved."
 )
 
 #: Contrato de salida del borrador de perspectiva.
@@ -112,6 +114,31 @@ PERSPECTIVE_RESPONSE_FORMAT = {
                 "area": {"type": "string"},
             },
             "required": ["document", "document_type", "category", "area"],
+        },
+    },
+}
+
+#: Resolución de un conflicto externo: un único documento completo.
+CONFLICT_SYSTEM_PROMPT = (
+    "You resolve an edit conflict on one OKF Markdown document. You receive "
+    "the base version, the current version and the incoming proposal. Return "
+    "one complete document that preserves both valid changes; never invent "
+    "facts, names, numbers or claims beyond those three versions. Keep exactly "
+    "one `type`, `title` and `description` in the YAML frontmatter between two "
+    "`---` delimiter lines. Never wrap the document in code fences, never add "
+    "commentary, and never claim the document was saved."
+)
+
+CONFLICT_RESPONSE_FORMAT = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "okf_conflict_resolution",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {"document": {"type": "string"}},
+            "required": ["document"],
         },
     },
 }
@@ -257,6 +284,8 @@ class CommitNormalizerProvider:
         previous: str = "",
         issues: Sequence[str] = (),
         locale: str = "",
+        evidence: Sequence[KnowledgeEvidence] = (),
+        prior: Sequence[KnowledgeEvidence] = (),
     ) -> CommitPerspectiveDraft:
         """Redacta una perspectiva y elige un destino del catálogo autorizado."""
         if not self.available:
@@ -273,6 +302,8 @@ class CommitNormalizerProvider:
                 previous=previous,
                 issues=issues,
                 locale=locale,
+                evidence=evidence,
+                prior=prior,
             ),
             "response_format": PERSPECTIVE_RESPONSE_FORMAT,
         }
@@ -283,6 +314,8 @@ class CommitNormalizerProvider:
             repair=bool(previous and issues),
             issue_count=len(issues),
             destination_count=len(destinations),
+            evidence_count=len(evidence),
+            prior_count=len(prior),
         )
         try:
             response = await self._post(payload)
@@ -305,6 +338,65 @@ class CommitNormalizerProvider:
         if settings.DEBUG_TRACE:
             trace("normalizer.perspective.response", **self._diagnostics(response))
         return replace(self._parse_perspective(response), model=self._model)
+
+    async def resolve_conflict(
+        self,
+        *,
+        path: str,
+        base: str,
+        current: str,
+        incoming: str,
+    ) -> str:
+        """Resuelve un conflicto externo y devuelve el documento completo."""
+        if not self.available:
+            raise ProviderUnavailableError("The commit normalizer is not configured.")
+
+        payload = {
+            "model": self._model,
+            "temperature": 0,
+            "messages": [
+                {"role": "system", "content": CONFLICT_SYSTEM_PROMPT},
+                {
+                    "role": "user",
+                    "content": (
+                        f"Path: {path}\n\n"
+                        f"Base version:\n{base}\n\n"
+                        f"Current version:\n{current}\n\n"
+                        f"Incoming proposal:\n{incoming}"
+                    ),
+                },
+            ],
+            "response_format": CONFLICT_RESPONSE_FORMAT,
+        }
+        trace(
+            "normalizer.conflict.request",
+            model=self._model,
+            path=path,
+            base_chars=len(base),
+            current_chars=len(current),
+            incoming_chars=len(incoming),
+        )
+        try:
+            response = await self._post(payload)
+        except httpx.TimeoutException as exc:
+            raise ProviderTimeoutError(
+                "The conflict resolver timed out."
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise ProviderUnavailableError(
+                "The conflict resolver is not reachable."
+            ) from exc
+
+        if response.status_code == 429:
+            raise RateLimitedError("The conflict resolver reached its rate limit.")
+        if response.status_code >= 400:
+            raise ProviderUnavailableError(
+                "The conflict resolver rejected the request "
+                f"({response.status_code})."
+            )
+        if settings.DEBUG_TRACE:
+            trace("normalizer.conflict.response", **self._diagnostics(response))
+        return self._parse_conflict(response)
 
     async def probe(self, content: str, *, allowed_types: Sequence[str] = ()) -> CommitNormalizerProbe:
         """Pide al modelo un JSON sin imponer el esquema del sistema."""
@@ -445,6 +537,8 @@ class CommitNormalizerProvider:
         previous: str,
         issues: Sequence[str],
         locale: str,
+        evidence: Sequence[KnowledgeEvidence] = (),
+        prior: Sequence[KnowledgeEvidence] = (),
     ) -> list[dict[str, str]]:
         types = ", ".join(allowed_types) or "the supported OKF types"
         catalog = "\n".join(
@@ -459,6 +553,23 @@ class CommitNormalizerProvider:
         if locale:
             parts.append(f"Write the document body in the language '{locale}'.")
         parts.append(f"Contribution:\n{content}")
+        if evidence:
+            parts.append(
+                "Authorized evidence already in the corpus:\n"
+                + "\n\n".join(
+                    f"[{item.title}]({item.reference})\n{item.content}"
+                    for item in evidence
+                )
+            )
+        if prior:
+            parts.append(
+                "Earlier validated documents in this operation:\n"
+                + "\n\n".join(
+                    f"{item.perspective}: [{item.title}]({item.reference or item.path})\n"
+                    f"{item.content}"
+                    for item in prior
+                )
+            )
         if previous and issues:
             parts.append(f"Previous draft:\n{previous}")
             parts.append(
@@ -508,6 +619,29 @@ class CommitNormalizerProvider:
             category=category.strip(),
             area=area.strip(),
         )
+
+    @staticmethod
+    def _parse_conflict(response: httpx.Response) -> str:
+        """Documento completo de la resolución; nunca un fragmento ni texto."""
+        try:
+            payload = response.json()
+            content = payload["choices"][0]["message"]["content"]
+            data = json.loads(content)
+            document = data["document"]
+        except (KeyError, IndexError, TypeError, ValueError) as exc:
+            trace(
+                "normalizer.conflict.invalid_output",
+                **CommitNormalizerProvider._diagnostics(response),
+                reason=str(exc),
+            )
+            raise InvalidProviderOutputError(
+                "The conflict resolver did not return a document."
+            ) from exc
+        if not isinstance(document, str) or not document.strip():
+            raise InvalidProviderOutputError(
+                "The conflict resolver returned an empty document."
+            )
+        return document
 
     @staticmethod
     def _response_format(mapping_path: str) -> dict:
@@ -673,6 +807,8 @@ class CommitNormalizerService(Service):
         previous: str = "",
         issues: Sequence[str] = (),
         locale: str = "",
+        evidence: Sequence[KnowledgeEvidence] = (),
+        prior: Sequence[KnowledgeEvidence] = (),
         provider: CommitNormalizerProvider | None = None,
         db: AsyncSession = Depends(get_async_db),
         cache: CacheProvider | None = None,
@@ -691,6 +827,8 @@ class CommitNormalizerService(Service):
             previous=previous,
             issues=issues,
             locale=locale,
+            evidence=evidence,
+            prior=prior,
         )
         return draft, None
 

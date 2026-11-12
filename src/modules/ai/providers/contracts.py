@@ -23,7 +23,26 @@ DEFAULT_LANGUAGE = "en"
 
 #: Idiomas con una marca distintiva suficiente para detectarlos.
 _LANGUAGE_MARKERS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("es", (" el ", " la ", " los ", " las ", " de ", " que ", " por ", " para ")),
+    (
+        "es",
+        (
+            " el ",
+            " la ",
+            " los ",
+            " las ",
+            " de ",
+            " del ",
+            " que ",
+            " por ",
+            " para ",
+            " y ",
+            " una ",
+            " un ",
+            " con ",
+            " es ",
+            " son ",
+        ),
+    ),
     ("pt", (" o ", " os ", " das ", " que ", " para ", " não ")),
     ("en", (" the ", " and ", " of ", " to ", " for ", " is ")),
     ("fr", (" le ", " la ", " les ", " des ", " que ", " pour ")),
@@ -335,3 +354,195 @@ class DestinationSelectorProvider(Protocol):
     async def select_destinations(
         self, input: DestinationSelectionInput
     ) -> DestinationSelection: ...
+
+
+# --- Evidencia autorizada para un borrador -----------------------------------
+
+
+@dataclass(frozen=True)
+class KnowledgeEvidence:
+    """Documento ya autorizado que fundamenta un borrador.
+
+    La procedencia viaja explícita para que el borrador pueda citarla. La
+    evidencia es solo lectura: no concede destinos ni permisos nuevos.
+    """
+
+    reference: str
+    path: str
+    title: str
+    content: str
+    perspective: str = ""
+
+
+# --- Planificación de investigación -----------------------------------------
+
+
+@dataclass(frozen=True)
+class ResearchMemorySummary:
+    """Búsqueda ya ejecutada, resumida para el siguiente paso del planner."""
+
+    destination_id: str
+    query: str
+    hit_count: int
+    references: tuple[str, ...] = field(default_factory=tuple)
+    evidence: tuple["ResearchEvidence", ...] = field(default_factory=tuple)
+
+
+@dataclass(frozen=True)
+class ResearchPlanningInput:
+    """Catálogo cerrado, presupuesto restante y evidencia previa."""
+
+    mode: str
+    instruction: str
+    destinations: tuple[AuthorizedDestination, ...]
+    remaining_budget: int
+    remaining_retrieval_budget: int = 0
+    locale: str = ""
+    memory: tuple[ResearchMemorySummary, ...] = field(default_factory=tuple)
+    operation_id: str = ""
+
+
+@dataclass(frozen=True)
+class ResearchPlanningAction:
+    """Búsqueda propuesta: destino del catálogo y consulta."""
+
+    destination_id: str
+    query: str
+
+
+@dataclass(frozen=True)
+class ResearchPlanningResult:
+    """Acciones siguientes y aclaración opcional, en schema estructurado."""
+
+    actions: tuple[ResearchPlanningAction, ...] = field(default_factory=tuple)
+    clarification: str | None = None
+    research_questions: tuple[str, ...] = field(default_factory=tuple)
+
+
+class ResearchPlannerProvider(Protocol):
+    """Propone la siguiente tanda de búsquedas; no concede permisos."""
+
+    async def plan_research(
+        self, input: ResearchPlanningInput
+    ) -> ResearchPlanningResult: ...
+
+
+# --- Herramientas de investigación -------------------------------------------
+
+RESEARCH_TOOL_SEARCH = "search"
+RESEARCH_TOOL_LEXICAL_SEARCH = "lexical_search"
+RESEARCH_TOOL_READ = "read"
+RESEARCH_TOOL_TYPES = (
+    RESEARCH_TOOL_SEARCH,
+    RESEARCH_TOOL_LEXICAL_SEARCH,
+    RESEARCH_TOOL_READ,
+)
+
+RESEARCH_VERIFICATION_COMPLETE = "complete"
+RESEARCH_VERIFICATION_CONTINUE = "continue"
+RESEARCH_VERIFICATION_CLARIFICATION = "clarification"
+RESEARCH_VERIFICATION_NO_PROGRESS = "no_progress"
+RESEARCH_VERIFICATION_STATUSES = (
+    RESEARCH_VERIFICATION_COMPLETE,
+    RESEARCH_VERIFICATION_CONTINUE,
+    RESEARCH_VERIFICATION_CLARIFICATION,
+    RESEARCH_VERIFICATION_NO_PROGRESS,
+)
+
+
+@dataclass(frozen=True)
+class ResearchEvidence:
+    """Evidencia recuperada y su procedencia estable.
+
+    Solo representa contenido ya autorizado por el backend; no concede
+    destinos ni permisos nuevos.
+    """
+
+    reference: str
+    path: str
+    title: str = ""
+    excerpt: str = ""
+    commit: str = ""
+    score: float = 0.0
+
+
+@dataclass(frozen=True)
+class ResearchToolAction:
+    """Herramienta propuesta por un especialista, validable por el backend."""
+
+    tool: str
+    destination_id: str = ""
+    query: str = ""
+    reference: str = ""
+
+
+@dataclass(frozen=True)
+class ResearchToolReviewInput:
+    """Petición exacta que el jurado JEV debe aprobar o rechazar."""
+
+    instruction: str
+    locale: str
+    destinations: tuple[AuthorizedDestination, ...]
+    action: ResearchToolAction
+    evidence: tuple[ResearchEvidence, ...] = field(default_factory=tuple)
+    remaining_rounds: int = 0
+    remaining_retrieval_budget: int = 0
+    operation_id: str = ""
+
+
+@dataclass(frozen=True)
+class ResearchToolReviewResult:
+    """Decisión estructurada del jurado; nunca concede autorización."""
+
+    approved: bool
+    reason: str = ""
+
+
+@dataclass(frozen=True)
+class ResearchSpecialistInput:
+    """Contexto acotado de una ejecución de especialista (una ronda)."""
+
+    mode: str
+    instruction: str
+    locale: str
+    destinations: tuple[AuthorizedDestination, ...]
+    evidence: tuple[ResearchEvidence, ...] = field(default_factory=tuple)
+    plan: str = ""
+    research_questions: tuple[str, ...] = field(default_factory=tuple)
+    remaining_rounds: int = 0
+    remaining_retrieval_budget: int = 0
+    operation_id: str = ""
+
+
+@dataclass(frozen=True)
+class ResearchSpecialistResult:
+    """Hallazgos del especialista, referencias usadas y tools propuestas."""
+
+    findings: str
+    references: tuple[str, ...] = field(default_factory=tuple)
+    proposed_actions: tuple[ResearchToolAction, ...] = field(
+        default_factory=tuple
+    )
+
+
+@dataclass(frozen=True)
+class ResearchVerificationInput:
+    """Evidencia acumulada que el planner verifica tras un especialista."""
+
+    mode: str
+    instruction: str
+    locale: str
+    destinations: tuple[AuthorizedDestination, ...]
+    evidence: tuple[ResearchEvidence, ...] = field(default_factory=tuple)
+    research_questions: tuple[str, ...] = field(default_factory=tuple)
+    remaining_rounds: int = 0
+    remaining_retrieval_budget: int = 0
+    operation_id: str = ""
+
+
+@dataclass(frozen=True)
+class ResearchVerificationResult:
+    """Estado de suficiencia y motivo estructurado del verificador."""
+
+    status: str
+    reason: str = ""

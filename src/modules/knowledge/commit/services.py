@@ -48,6 +48,7 @@ from ..embedding.services import KnowledgeEmbeddingService
 from ..area.services import KnowledgeAreaService
 from ..exceptions import ValidationFailedError
 from .classifier import KnowledgeCommitClassifier
+from .evidence import PromotionEvidenceService
 from .constants import (
     ARTIFACT_TYPE,
     COMMIT_ACTION_APPROVE,
@@ -57,6 +58,9 @@ from .constants import (
     COMMIT_NEEDS_CLARIFICATION,
     COMMIT_READY,
     COMMIT_REJECTED,
+    COMMIT_STAGE_FAILED,
+    COMMIT_STAGE_INDEXED,
+    COMMIT_STAGE_PREPARED,
     PROMOTABLE_TYPES,
 )
 from .exceptions import (
@@ -72,7 +76,9 @@ from .exceptions import (
 from .repository import KnowledgeCommitOperationRepository
 from .schemas import (
     AreaChoice,
+    CommitCheckpoint,
     CommitDecision,
+    CommitJournal,
     CommitOperationState,
     DocumentClarificationChoice,
     KnowledgeCommitPreparation,
@@ -179,7 +185,8 @@ class KnowledgeCommitService(Service):
             self._documents_coordinator = CommitSpecialistCoordinator(
                 specialists={
                     DEFAULT_SPECIALIST: CommitNormalizerSpecialist(normalizer)
-                }
+                },
+                evidence=PromotionEvidenceService(),
             )
         return self._documents_coordinator
 
@@ -606,10 +613,10 @@ class KnowledgeCommitService(Service):
     ) -> ServiceResult[CommitOperationState]:
         """Crea o continúa una operación multi-documento, sin escribir en Git.
 
-        Los especialistas redactan cada perspectiva en paralelo y el resultado
-        completo se conserva en un único snapshot. Si un especialista falla no
-        se publica nada: la operación queda sin confirmar. Lo que sigue
-        inválido tras la única rectificación vuelve como aclaración.
+        Los especialistas redactan cada perspectiva en cadena y cada paso
+        completado se persiste como checkpoint. Si un paso falla no se publica
+        nada y la operación conserva los checkpoints para reanudarse. Lo que
+        sigue inválido tras la única rectificación vuelve como aclaración.
         """
         if not content.strip():
             return None, ValidationFailedError("The document is empty.")
@@ -647,6 +654,17 @@ class KnowledgeCommitService(Service):
         elif row.status == COMMIT_READY and row.documents:
             return row, None
 
+        checkpoints: list[CommitCheckpoint] = list(row.checkpoints)
+
+        async def persist_checkpoint(checkpoint: CommitCheckpoint) -> None:
+            """Conserva cada paso completado antes de continuar la cadena."""
+            checkpoints.append(checkpoint)
+            await self.KnowledgeCommitOperationRepository.update(
+                row.id,
+                {"checkpoints": tuple(checkpoints)},
+                db=db,
+            )
+
         try:
             git = self._git_service()
             destinations = self._destinations(git)
@@ -661,6 +679,8 @@ class KnowledgeCommitService(Service):
                 locale=locale,
                 db=db,
                 cache=cache,
+                checkpoints=row.checkpoints,
+                on_checkpoint=persist_checkpoint,
             )
         except BaseError as error:
             await self._mark_preparation_failed(row.id, error.code, db)
@@ -695,9 +715,16 @@ class KnowledgeCommitService(Service):
                 "normalized": False,
                 "model": "",
                 "failure_code": "",
+                "stage": snapshot.stage,
                 "documents": snapshot.documents,
+                "checkpoints": snapshot.checkpoints,
                 "clarification": snapshot.clarification,
                 "decision": None,
+                "journal": CommitJournal(
+                    action="prepare",
+                    stage=snapshot.stage or COMMIT_STAGE_PREPARED,
+                    at=datetime.now(timezone.utc).isoformat(),
+                ),
             },
             db=db,
         )
@@ -819,7 +846,11 @@ class KnowledgeCommitService(Service):
     async def _mark_preparation_failed(
         self, row_id: int, failure_code: str, db
     ) -> None:
-        """Deja la operación fallida y auditable, sin snapshot parcial."""
+        """Deja la operación fallida y auditable, sin snapshot parcial.
+
+        Los checkpoints de los pasos ya completados se conservan para que la
+        operación pueda reanudarse con el mismo identificador.
+        """
         await self.KnowledgeCommitOperationRepository.update(
             row_id,
             {
@@ -832,6 +863,7 @@ class KnowledgeCommitService(Service):
                 "type_confidence": 0.0,
                 "area_confidence": 0.0,
                 "failure_code": failure_code,
+                "stage": COMMIT_STAGE_FAILED,
                 "documents": (),
                 "clarification": None,
             },
@@ -1035,10 +1067,35 @@ class KnowledgeCommitService(Service):
             # Crash entre el commit Git y la persistencia: se recupera el mismo
             # commit solo si incluye cada ruta con exactamente ese contenido.
             if self._matches_existing_commit(git, existing, row.documents):
+                outcome, index_error = await self._coordinator(
+                    git, db
+                ).index_existing(
+                    scope=SCOPE_KNOWLEDGE,
+                    repo_ref=git.repo_id,
+                    workspace_id=None,
+                    paths=tuple(
+                        document.path for document in row.documents
+                    ),
+                    commit_sha=existing,
+                    context=CommitContext(
+                        user_id=user_id,
+                        user_label=str(user_id),
+                        operation_id=row.operation_id,
+                        source="knowledge-commit",
+                    ),
+                    db=db,
+                )
+                if index_error:
+                    await self._mark_approval_failed(
+                        row.id,
+                        getattr(index_error, "code", "COMMIT_FAILED"),
+                        db,
+                    )
+                    return None, index_error
                 return await self._store_committed_documents(
                     row,
                     commit=existing,
-                    outcome=None,
+                    outcome=outcome,
                     user_id=user_id,
                     db=db,
                 )
@@ -1199,7 +1256,18 @@ class KnowledgeCommitService(Service):
     ) -> None:
         """Deja constancia del fallo sin tocar el snapshot preparado."""
         await self.KnowledgeCommitOperationRepository.update(
-            row_id, {"failure_code": failure_code}, db=db
+            row_id,
+            {
+                "failure_code": failure_code,
+                "stage": COMMIT_STAGE_FAILED,
+                "journal": CommitJournal(
+                    action="approve",
+                    stage=COMMIT_STAGE_FAILED,
+                    failure_code=failure_code,
+                    at=datetime.now(timezone.utc).isoformat(),
+                ),
+            },
+            db=db,
         )
 
     async def _store_committed_documents(
@@ -1240,6 +1308,14 @@ class KnowledgeCommitService(Service):
                 outcome.commit_artifact_status if outcome else ""
             ),
         )
+        journal = CommitJournal(
+            action="approve",
+            stage=COMMIT_STAGE_INDEXED,
+            commit=commit,
+            document_index_status=decision.document_index_status,
+            commit_artifact_status=decision.commit_artifact_status,
+            at=decision.at,
+        )
         primary = documents[0] if documents else None
         updated = await self.KnowledgeCommitOperationRepository.update(
             row.id,
@@ -1252,9 +1328,11 @@ class KnowledgeCommitService(Service):
                 "area": primary.area if primary else "",
                 "commit_sha": commit,
                 "failure_code": "",
+                "stage": COMMIT_STAGE_INDEXED,
                 "documents": documents,
                 "clarification": None,
                 "decision": decision,
+                "journal": journal,
             },
             db=db,
         )

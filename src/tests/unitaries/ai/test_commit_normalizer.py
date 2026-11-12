@@ -188,3 +188,82 @@ async def test_normalizer_reports_rate_limits_and_missing_configuration():
         await unconfigured.normalize("texto")
     assert getattr(missing.value, "code", "") == "PROVIDER_UNAVAILABLE"
     await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_conflict_resolution_returns_the_structured_document():
+    captured = {}
+
+    async def handler(request):
+        captured["body"] = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {"document": "---\ntype: report\ntitle: X\ndescription: Y\n---\n\nResuelto.\n"}
+                            )
+                        }
+                    }
+                ]
+            },
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = CommitNormalizerProvider(
+        base_url="https://openrouter.ai/api/v1",
+        api_key="test-key",
+        model="vendor/normalizer",
+        client=client,
+    )
+
+    result = await provider.resolve_conflict(
+        path="reports/daily.md",
+        base="base",
+        current="current",
+        incoming="incoming",
+    )
+
+    assert result.startswith("---\ntype: report")
+    body = captured["body"]
+    assert body["response_format"]["json_schema"]["name"] == "okf_conflict_resolution"
+    prompt = body["messages"][1]["content"]
+    assert "Path: reports/daily.md" in prompt
+    assert "Base version:\nbase" in prompt
+    assert "Current version:\ncurrent" in prompt
+    assert "Incoming proposal:\nincoming" in prompt
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_conflict_resolution_rejects_an_empty_answer():
+    async def handler(request):
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {"message": {"content": json.dumps({"document": ""})}}
+                ]
+            },
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = CommitNormalizerProvider(
+        base_url="https://openrouter.ai/api/v1",
+        api_key="test-key",
+        model="vendor/normalizer",
+        client=client,
+    )
+
+    with pytest.raises(Exception) as failure:
+        await provider.resolve_conflict(
+            path="reports/daily.md",
+            base="base",
+            current="current",
+            incoming="incoming",
+        )
+
+    assert getattr(failure.value, "code", "") == "INVALID_PROVIDER_OUTPUT"
+    await client.aclose()

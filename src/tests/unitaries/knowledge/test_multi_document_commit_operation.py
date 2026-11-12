@@ -19,7 +19,9 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from core.database.exceptions import DatabaseIntegrityError
 from src.modules.ai.errors import ProviderUnavailableError
 from src.modules.ai.normalizer.services import CommitPerspectiveDraft
+from src.modules.ai.providers.contracts import KnowledgeEvidence
 from src.modules.documents.areas import area_index_content
+from src.modules.documents.commit_index.coordinator import ContentCommitResult
 from src.modules.documents.git.locator import RepositoryLocator
 from src.modules.documents.git.schemas import CommitContext
 from src.modules.documents.git.services import GitService
@@ -31,6 +33,8 @@ from src.modules.knowledge.commit.constants import (
     COMMIT_NEEDS_CLARIFICATION,
     COMMIT_READY,
     COMMIT_REJECTED,
+    COMMIT_STAGE_INDEXED,
+    COMMIT_STAGE_PREPARED,
     RECTIFICATION_APPLIED,
     RECTIFICATION_FAILED,
     RECTIFICATION_NONE,
@@ -42,8 +46,10 @@ from src.modules.knowledge.commit.repository import (
 )
 from src.modules.knowledge.commit.schemas import (
     AreaChoice,
+    CommitCheckpoint,
     CommitClarification,
     CommitDecision,
+    CommitJournal,
     CommitOperationSnapshot,
     CommitOperationState,
     DocumentClarificationChoice,
@@ -137,7 +143,34 @@ def build_snapshot() -> CommitOperationSnapshot:
             ),
         ),
     )
-    return CommitOperationSnapshot(documents=documents, clarification=clarification)
+    checkpoints = tuple(
+        CommitCheckpoint(
+            document_id=document.document_id,
+            perspective=document.title,
+            specialist=document.specialist,
+            content=document.content,
+            document_type=document.document_type,
+            category=document.category,
+            area=document.area,
+            title=document.title,
+            links=document.links,
+            rectification_status=document.rectification_status,
+            rectification_attempts=document.rectification_attempts,
+        )
+        for document in documents
+    )
+    journal = CommitJournal(
+        action="prepare",
+        stage=COMMIT_STAGE_PREPARED,
+        at="2026-11-07T12:00:00+00:00",
+    )
+    return CommitOperationSnapshot(
+        stage=COMMIT_STAGE_PREPARED,
+        documents=documents,
+        checkpoints=checkpoints,
+        clarification=clarification,
+        journal=journal,
+    )
 
 
 @pytest.fixture
@@ -172,6 +205,9 @@ class TestSnapshotPersistence:
                 ORIGINAL,
                 documents=snapshot.documents,
                 clarification=snapshot.clarification,
+                checkpoints=snapshot.checkpoints,
+                stage=snapshot.stage,
+                journal=snapshot.journal,
                 db=db,
             )
 
@@ -195,6 +231,10 @@ class TestSnapshotPersistence:
         assert loaded.documents[1].rectification_attempts == 1
         assert loaded.clarification == snapshot.clarification
         assert loaded.decision is None
+        assert loaded.stage == COMMIT_STAGE_PREPARED
+        assert loaded.checkpoints == snapshot.checkpoints
+        assert loaded.checkpoints[0].perspective == "Índice vectorial local"
+        assert loaded.journal == snapshot.journal
 
     @pytest.mark.asyncio
     async def test_resuming_with_the_same_operation_id_returns_the_snapshot(
@@ -488,16 +528,74 @@ class ScriptedSpecialist:
         return draft_for(input)
 
 
-class BarrierSpecialist(ScriptedSpecialist):
-    """Demuestra concurrencia: cada borrador espera al resto del conjunto."""
+class OrderProbeSpecialist(ScriptedSpecialist):
+    """Registra si dos borradores llegan a solaparse en el tiempo."""
 
-    def __init__(self, participants: int) -> None:
+    def __init__(self) -> None:
         super().__init__()
-        self._barrier = asyncio.Barrier(participants)
+        self.active = 0
+        self.max_active = 0
 
     async def draft(self, input: SpecialistInput) -> SpecialistDraft:
-        await asyncio.wait_for(self._barrier.wait(), timeout=2)
+        self.active += 1
+        self.max_active = max(self.max_active, self.active)
+        try:
+            await asyncio.sleep(0)
+            return await super().draft(input)
+        finally:
+            self.active -= 1
+
+
+class FailOnceSpecialist(ScriptedSpecialist):
+    """Falla una sola vez la segunda perspectiva para probar la reanudación."""
+
+    def __init__(self, perspective: str = "security") -> None:
+        super().__init__()
+        self._perspective = perspective
+        self._already_failed = False
+
+    async def draft(self, input: SpecialistInput) -> SpecialistDraft:
+        if input.perspective == self._perspective and not self._already_failed:
+            self._already_failed = True
+            self.calls.append(input)
+            raise ProviderUnavailableError("The specialist is unavailable.")
         return await super().draft(input)
+
+
+class FakeEvidenceService:
+    """Evidencia autorizada inyectada; registra lo que recibe cada paso."""
+
+    def __init__(self) -> None:
+        self.calls: list[dict] = []
+
+    async def gather(
+        self,
+        *,
+        perspective,
+        content,
+        destinations,
+        git,
+        db,
+        limit=None,
+    ):
+        self.calls.append(
+            {
+                "perspective": perspective,
+                "content": content,
+                "destinations": tuple(destinations),
+                "git": git,
+                "db": db,
+                "limit": limit,
+            }
+        )
+        return (
+            KnowledgeEvidence(
+                reference="definitions/sistemas/documento-vectorial.md@abc123",
+                path="definitions/sistemas/documento-vectorial.md",
+                title="Documento vectorial",
+                content="Evidencia autorizada sobre documentos vectoriales.",
+            ),
+        )
 
 
 class RectificationSpecialist:
@@ -626,6 +724,9 @@ class RecordingOperationRepository:
         documents=(),
         clarification=None,
         decision=None,
+        stage="",
+        checkpoints=(),
+        journal=None,
         db=None,
     ):
         key = f"{user_id}:{operation_id}"
@@ -652,6 +753,9 @@ class RecordingOperationRepository:
             documents=tuple(documents),
             clarification=clarification,
             decision=decision,
+            stage=stage,
+            checkpoints=tuple(checkpoints),
+            journal=journal,
         )
         self._next_id += 1
         self.rows[key] = row
@@ -668,6 +772,22 @@ class RecordingOperationRepository:
             self.rows[key] = updated
             return updated
         return None
+
+
+class RecordingCoordinator:
+    """Coordinador de índices falso: registra la etapa usada y su resultado."""
+
+    def __init__(self, result: ContentCommitResult) -> None:
+        self.result = result
+        self.calls: list[tuple[str, dict]] = []
+
+    async def commit_content(self, **kwargs):
+        self.calls.append(("commit_content", kwargs))
+        return self.result, None
+
+    async def index_existing(self, **kwargs):
+        self.calls.append(("index_existing", kwargs))
+        return self.result, None
 
 
 def build_promotion_git(tmp_path) -> GitService:
@@ -713,27 +833,28 @@ def build_promotion_git(tmp_path) -> GitService:
     return git
 
 
-def build_multi_document_service(git, tmp_path, specialist):
+def build_multi_document_service(
+    git, tmp_path, specialist, *, repository=None, evidence=None
+):
     coordinator = CommitSpecialistCoordinator(
-        specialists={DEFAULT_SPECIALIST: specialist}
+        specialists={DEFAULT_SPECIALIST: specialist},
+        evidence=evidence,
     )
     service = KnowledgeCommitService(
         git=git,
         locator=RepositoryLocator(root=tmp_path / "repos", knowledge_ref="knowledge"),
         coordinator=coordinator,
     )
-    repository = RecordingOperationRepository()
+    repository = repository or RecordingOperationRepository()
     service.KnowledgeCommitOperationRepository = repository
     return service, repository
 
 
 class TestSpecialistPromotion:
     @pytest.mark.asyncio
-    async def test_specialists_run_concurrently_and_results_are_persisted(
-        self, tmp_path
-    ):
+    async def test_specialists_run_sequentially_in_declared_order(self, tmp_path):
         git = build_promotion_git(tmp_path)
-        specialist = BarrierSpecialist(3)
+        specialist = OrderProbeSpecialist()
         service, repository = build_multi_document_service(git, tmp_path, specialist)
         head = git.head_commit()
 
@@ -748,8 +869,101 @@ class TestSpecialistPromotion:
         assert error is None
         assert result.status == COMMIT_READY
         assert len(result.documents) == 3
-        assert len(specialist.calls) == 3
+        assert specialist.max_active == 1
+        assert [call.perspective for call in specialist.calls] == [
+            "architecture",
+            "security",
+            "operations",
+        ]
+        assert [document.document_id for document in result.documents] == [
+            "architecture-1",
+            "security-2",
+            "operations-3",
+        ]
         assert len(repository.rows["7:op-1"].documents) == 3
+        assert git.head_commit() == head
+
+    @pytest.mark.asyncio
+    async def test_specialist_chain_uses_prior_validated_outputs_and_evidence(
+        self, tmp_path
+    ):
+        git = build_promotion_git(tmp_path)
+        specialist = ScriptedSpecialist()
+        evidence = FakeEvidenceService()
+        service, _repository = build_multi_document_service(
+            git, tmp_path, specialist, evidence=evidence
+        )
+
+        result, error = await service.prepare_documents(
+            ORIGINAL,
+            perspectives=("architecture", "security"),
+            user_id=7,
+            operation_id="op-1",
+            db=None,
+        )
+
+        assert error is None
+        assert [call["perspective"] for call in evidence.calls] == [
+            "architecture",
+            "security",
+        ]
+        assert all(call["destinations"] for call in evidence.calls)
+        assert specialist.calls[0].evidence[0].reference.endswith("@abc123")
+        assert specialist.calls[0].evidence[0].title == "Documento vectorial"
+        assert specialist.calls[0].prior == ()
+        assert len(specialist.calls[1].prior) == 1
+        prior = specialist.calls[1].prior[0]
+        assert prior.perspective == "architecture"
+        assert prior.title == "Perspectiva architecture"
+        assert "Cuerpo de la perspectiva architecture." in prior.content
+
+    @pytest.mark.asyncio
+    async def test_each_chain_step_checkpoints_for_resume(self, tmp_path):
+        git = build_promotion_git(tmp_path)
+        first_specialist = FailOnceSpecialist()
+        service, repository = build_multi_document_service(
+            git, tmp_path, first_specialist
+        )
+        head = git.head_commit()
+
+        failed, error = await service.prepare_documents(
+            ORIGINAL,
+            perspectives=("architecture", "security"),
+            user_id=7,
+            operation_id="op-1",
+            db=None,
+        )
+
+        assert failed is None
+        assert error is not None
+        stored = repository.rows["7:op-1"]
+        assert stored.status == COMMIT_FAILED
+        assert stored.documents == ()
+        assert len(stored.checkpoints) == 1
+        assert stored.checkpoints[0].perspective == "architecture"
+        assert stored.checkpoints[0].content.startswith("---")
+        assert git.head_commit() == head
+
+        resumed_specialist = ScriptedSpecialist()
+        resumed_service, _repository = build_multi_document_service(
+            git, tmp_path, resumed_specialist, repository=repository
+        )
+        resumed, resumed_error = await resumed_service.prepare_documents(
+            ORIGINAL,
+            perspectives=("architecture", "security"),
+            user_id=7,
+            operation_id="op-1",
+            db=None,
+        )
+
+        assert resumed_error is None
+        assert resumed.operation_id == "op-1"
+        assert [call.perspective for call in resumed_specialist.calls] == ["security"]
+        assert [document.document_id for document in resumed.documents] == [
+            "architecture-1",
+            "security-2",
+        ]
+        assert len(repository.rows["7:op-1"].checkpoints) == 2
         assert git.head_commit() == head
 
     @pytest.mark.asyncio
@@ -886,7 +1100,10 @@ class TestSpecialistPromotion:
     async def test_no_fixed_document_count_cap(self, tmp_path):
         git = build_promotion_git(tmp_path)
         specialist = ScriptedSpecialist()
-        service, repository = build_multi_document_service(git, tmp_path, specialist)
+        evidence = FakeEvidenceService()
+        service, repository = build_multi_document_service(
+            git, tmp_path, specialist, evidence=evidence
+        )
         perspectives = tuple(f"perspective-{index}" for index in range(9))
 
         result, error = await service.prepare_documents(
@@ -900,6 +1117,7 @@ class TestSpecialistPromotion:
         assert error is None
         assert len(result.documents) == len(perspectives)
         assert len(specialist.calls) == len(perspectives)
+        assert len(evidence.calls) == len(perspectives)
         assert len(repository.rows["7:op-1"].documents) == len(perspectives)
 
     @pytest.mark.asyncio
@@ -1050,6 +1268,24 @@ class TestSpecialistPromotion:
 
         normalizer = FakeNormalizer()
         specialist = CommitNormalizerSpecialist(normalizer)
+        evidence = (
+            KnowledgeEvidence(
+                reference="definitions/shared/indice.md",
+                path="definitions/shared/indice.md",
+                title="Índice vectorial",
+                content=DEFINITION_DOC,
+                perspective="architecture",
+            ),
+        )
+        prior = (
+            KnowledgeEvidence(
+                reference="decisions/shared/sqlite.md",
+                path="decisions/shared/sqlite.md",
+                title="SQLite",
+                content=DECISION_DOC,
+                perspective="decision",
+            ),
+        )
         input = SpecialistInput(
             content=ORIGINAL,
             perspective="architecture",
@@ -1062,6 +1298,8 @@ class TestSpecialistPromotion:
             ),
             types=("definition", "decision"),
             locale="es",
+            evidence=evidence,
+            prior=prior,
         )
 
         draft = await specialist.draft(input)
@@ -1074,6 +1312,8 @@ class TestSpecialistPromotion:
         assert normalizer.calls[0]["perspective"] == "architecture"
         assert normalizer.calls[0]["destinations"] == input.destinations
         assert normalizer.calls[0]["locale"] == "es"
+        assert normalizer.calls[0]["evidence"] == evidence
+        assert normalizer.calls[0]["prior"] == prior
 
     @pytest.mark.asyncio
     async def test_approval_requires_a_ready_multi_document_operation(
@@ -1346,6 +1586,92 @@ class TestMultiDocumentDecision:
             git._run("rev-list", "--count", "HEAD").stdout.strip()
             == commit_count
         )
+
+    @pytest.mark.asyncio
+    async def test_approval_persists_a_journal_and_the_indexed_stage(self, tmp_path):
+        git, service, repository, prepared = await self.prepare(
+            tmp_path, TwoPerspectiveSpecialist()
+        )
+        outcome = ContentCommitResult(
+            scope="knowledge",
+            repo_ref=git.repo_id,
+            workspace_id=None,
+            commit_sha=git.head_commit(),
+            document_index_status="ready",
+            commit_artifact_status="ready",
+            paths=tuple(document.path for document in prepared.documents),
+        )
+        coordinator = RecordingCoordinator(outcome)
+        service._coordinator = lambda _git, _db: coordinator
+
+        approved, error = await service.approve(
+            user_id=7, operation_id="op-1", db=None
+        )
+
+        assert error is None
+        stored = repository.rows["7:op-1"]
+        assert stored.stage == COMMIT_STAGE_INDEXED
+        assert stored.journal is not None
+        assert stored.journal.action == "approve"
+        assert stored.journal.stage == COMMIT_STAGE_INDEXED
+        assert stored.journal.commit == approved.commit_sha
+        assert stored.journal.document_index_status == "ready"
+        assert stored.journal.commit_artifact_status == "ready"
+        assert approved.decision.document_index_status == "ready"
+        assert approved.decision.commit_artifact_status == "ready"
+
+    @pytest.mark.asyncio
+    async def test_recovery_reindexes_the_same_sha_without_another_commit(
+        self, tmp_path
+    ):
+        git, service, repository, prepared = await self.prepare(
+            tmp_path, TwoPerspectiveSpecialist()
+        )
+        for document in prepared.documents:
+            git.write_atomic(document.path, document.content)
+        recovered = git.commit(
+            [document.path for document in prepared.documents],
+            "Recovered bundle",
+            CommitContext(
+                user_id=7,
+                user_label="7",
+                operation_id="op-1",
+                source="knowledge-commit",
+            ),
+        )
+        commit_count = git._run("rev-list", "--count", "HEAD").stdout.strip()
+        outcome = ContentCommitResult(
+            scope="knowledge",
+            repo_ref=git.repo_id,
+            workspace_id=None,
+            commit_sha=recovered.commit,
+            document_index_status="ready",
+            commit_artifact_status="ready",
+            paths=tuple(document.path for document in prepared.documents),
+        )
+        coordinator = RecordingCoordinator(outcome)
+        service._coordinator = lambda _git, _db: coordinator
+
+        approved, error = await service.approve(
+            user_id=7, operation_id="op-1", db=None
+        )
+
+        assert error is None
+        assert [name for name, _ in coordinator.calls] == ["index_existing"]
+        kwargs = coordinator.calls[0][1]
+        assert kwargs["commit_sha"] == recovered.commit
+        assert kwargs["paths"] == tuple(
+            document.path for document in prepared.documents
+        )
+        assert approved.commit_sha == recovered.commit
+        assert approved.stage == COMMIT_STAGE_INDEXED
+        assert git.head_commit() == recovered.commit
+        assert (
+            git._run("rev-list", "--count", "HEAD").stdout.strip()
+            == commit_count
+        )
+        assert repository.rows["7:op-1"].journal is not None
+        assert repository.rows["7:op-1"].journal.stage == COMMIT_STAGE_INDEXED
 
     @pytest.mark.asyncio
     async def test_approval_recovers_a_commit_written_before_the_trace(

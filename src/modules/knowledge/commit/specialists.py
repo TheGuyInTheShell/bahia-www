@@ -2,24 +2,24 @@
 
 Cada especialista redacta un documento OKF desde una perspectiva del aporte y
 propone un destino dentro del catálogo que el backend ya autorizó. El
-coordinador los ejecuta en paralelo, valida cada documento, concede **una sola**
-ronda de rectificación a los que fallan y conserva todo el resultado en un
-único snapshot. No escribe en Git: la operación queda preparada o en espera de
-aclaración.
+coordinador los ejecuta en cadena: cada paso recibe la evidencia autorizada y
+las salidas validadas anteriores, valida su documento, concede **una sola**
+ronda de rectificación si falla y conserva un checkpoint por paso. No escribe
+en Git: la operación queda preparada o en espera de aclaración.
 
 Los enlaces entre documentos son Markdown descriptivo que apunta a la ruta
 canónica del destino. No se sincronizan con ``knowledge_relations``.
 """
 
-import asyncio
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
 from core.lib.decorators.exceptions import BaseError
 
 from ...ai.normalizer.services import CommitNormalizerService
+from ...ai.providers.contracts import KnowledgeEvidence
 from ...documents.areas import slugify_title
 from ...documents.constants import CATEGORY_TYPES, PROMOTABLE_CATEGORIES
 from ...documents.git.services import GitService
@@ -30,6 +30,7 @@ from .constants import (
     COMMIT_NEEDS_CLARIFICATION,
     COMMIT_NEEDS_DOCUMENT,
     COMMIT_READY,
+    COMMIT_STAGE_PREPARED,
     PROMOTABLE_TYPES,
     RECTIFICATION_APPLIED,
     RECTIFICATION_FAILED,
@@ -39,6 +40,7 @@ from .constants import (
 from .exceptions import SpecialistFailedError
 from .schemas import (
     AreaChoice,
+    CommitCheckpoint,
     CommitClarification,
     CommitOperationSnapshot,
     PreparedCommitDocument,
@@ -47,6 +49,8 @@ from .schemas import (
 
 #: Especialista por defecto: una perspectiva redactada con el modelo de commit.
 DEFAULT_SPECIALIST = "perspective"
+
+CheckpointCallback = Callable[[CommitCheckpoint], Awaitable[None]]
 
 _LINK_TARGET = re.compile(
     r"^(definitions|workflows|reports|decisions|artifacts)/"
@@ -71,6 +75,10 @@ class SpecialistInput:
     settings: object | None = None
     db: object | None = None
     cache: object | None = None
+    #: Evidencia autorizada recuperada para esta perspectiva.
+    evidence: tuple[KnowledgeEvidence, ...] = ()
+    #: Salidas ya validadas de los pasos anteriores de la cadena.
+    prior: tuple[KnowledgeEvidence, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -92,6 +100,21 @@ class Specialist(Protocol):
     name: str
 
     async def draft(self, input: SpecialistInput) -> SpecialistDraft: ...
+
+
+class EvidenceProvider(Protocol):
+    """Recupera documentos ya autorizados para fundamentar un borrador."""
+
+    async def gather(
+        self,
+        *,
+        perspective: str,
+        content: str,
+        destinations: Sequence[AreaChoice],
+        git: GitService,
+        db=None,
+        limit: int | None = None,
+    ) -> Sequence[KnowledgeEvidence]: ...
 
 
 @dataclass(frozen=True)
@@ -156,12 +179,21 @@ def _links_heading(locale: str) -> str:
 
 
 class CommitSpecialistCoordinator:
-    """Ejecuta especialistas en paralelo, rectifica una vez y prepara el snapshot."""
+    """Encadena especialistas, rectifica una vez y prepara el snapshot.
+
+    La cadena es secuencial: cada paso recibe la evidencia autorizada y las
+    salidas ya validadas de los pasos anteriores. Cada documento completado se
+    entrega al callback de checkpoint para que una preparación fallida pueda
+    reanudarse sin repetir trabajo.
+    """
 
     def __init__(
-        self, specialists: Mapping[str, Specialist] | None = None
+        self,
+        specialists: Mapping[str, Specialist] | None = None,
+        evidence: EvidenceProvider | None = None,
     ) -> None:
         self._specialists = dict(specialists or {})
+        self._evidence = evidence
 
     async def prepare(
         self,
@@ -174,25 +206,56 @@ class CommitSpecialistCoordinator:
         locale: str = "",
         db=None,
         cache=None,
+        checkpoints: Sequence[CommitCheckpoint] = (),
+        on_checkpoint: CheckpointCallback | None = None,
     ) -> CommitOperationSnapshot:
         """Redacta y valida el conjunto completo sin escribir en Git."""
         catalog = tuple(destinations)
         allowed_types = tuple(types)
-        # La configuración se resuelve una vez, antes de abrir el fan-out.
-        contexts = await self._contexts(tasks, db=db, cache=cache)
-        drafts = await self._run(
-            tasks,
-            source=source,
-            destinations=catalog,
-            types=allowed_types,
-            locale=locale,
-            db=db,
-            cache=cache,
-            contexts=contexts,
-        )
         validator = ValidationService(git)
-        resolved = [
-            self._resolve(
+        # La configuración se resuelve una vez, antes de la cadena.
+        contexts = await self._contexts(tasks, db=db, cache=cache)
+        stored = {checkpoint.perspective: checkpoint for checkpoint in checkpoints}
+        resolved: list[_Resolved] = []
+
+        for index, task in enumerate(tasks):
+            checkpoint = stored.get(task.perspective)
+            if checkpoint is not None:
+                resolved.append(
+                    self._from_checkpoint(
+                        checkpoint,
+                        validator=validator,
+                        destinations=catalog,
+                        types=allowed_types,
+                    )
+                )
+                continue
+
+            evidence = await self._gather_evidence(
+                task,
+                content=task.content or source,
+                destinations=catalog,
+                git=git,
+                db=db,
+            )
+            prior = tuple(
+                self._prior_evidence(document)
+                for document in resolved
+                if not document.issues and document.category and document.area
+            )
+            draft = await self._draft(
+                task,
+                source=source,
+                destinations=catalog,
+                types=allowed_types,
+                locale=locale,
+                db=db,
+                cache=cache,
+                context=contexts.get(task.specialist),
+                evidence=evidence,
+                prior=prior,
+            )
+            document = self._resolve(
                 task,
                 draft,
                 document_id=f"{slugify_title(task.perspective)}-{index + 1}",
@@ -200,41 +263,33 @@ class CommitSpecialistCoordinator:
                 destinations=catalog,
                 types=allowed_types,
             )
-            for index, (task, draft) in enumerate(zip(tasks, drafts))
-        ]
-
-        affected = [
-            index for index, document in enumerate(resolved) if document.issues
-        ]
-        if affected:
-            revised = await self._run(
-                [tasks[index] for index in affected],
-                source=source,
-                destinations=catalog,
-                types=allowed_types,
-                locale=locale,
-                db=db,
-                cache=cache,
-                contexts=contexts,
-                previous={
-                    position: resolved[index].draft
-                    for position, index in enumerate(affected)
-                },
-                issues={
-                    position: resolved[index].issues
-                    for position, index in enumerate(affected)
-                },
-            )
-            for position, index in enumerate(affected):
-                resolved[index] = self._resolve(
-                    tasks[index],
-                    revised[position],
-                    document_id=resolved[index].document_id,
+            if document.issues:
+                revised = await self._draft(
+                    task,
+                    source=source,
+                    destinations=catalog,
+                    types=allowed_types,
+                    locale=locale,
+                    db=db,
+                    cache=cache,
+                    context=contexts.get(task.specialist),
+                    evidence=evidence,
+                    prior=prior,
+                    previous=draft.content,
+                    issues=document.issues,
+                )
+                document = self._resolve(
+                    task,
+                    revised,
+                    document_id=document.document_id,
                     validator=validator,
                     destinations=catalog,
                     types=allowed_types,
                     rectification_attempts=1,
                 )
+            resolved.append(document)
+            if on_checkpoint is not None:
+                await on_checkpoint(self._checkpoint(document))
 
         self._assign_paths(resolved, git)
         documents = self._documents(resolved, locale=locale)
@@ -244,7 +299,11 @@ class CommitSpecialistCoordinator:
             else None
         )
         return CommitOperationSnapshot(
+            stage=COMMIT_STAGE_PREPARED,
             documents=documents,
+            checkpoints=tuple(
+                self._checkpoint(document) for document in resolved
+            ),
             clarification=clarification,
         )
 
@@ -269,7 +328,7 @@ class CommitSpecialistCoordinator:
         resolved = [
             self._resolve(
                 SpecialistTask(
-                    perspective=document.document_id,
+                    perspective=document.perspective or document.document_id,
                     specialist=document.specialist or DEFAULT_SPECIALIST,
                 ),
                 SpecialistDraft(
@@ -305,7 +364,7 @@ class CommitSpecialistCoordinator:
         db,
         cache,
     ) -> dict[str, object]:
-        """Resuelve el contexto de cada especialista una vez, antes del fan-out."""
+        """Resuelve el contexto de cada especialista una vez, antes de la cadena."""
         contexts: dict[str, object] = {}
         for name in dict.fromkeys(task.specialist for task in tasks):
             resolver = getattr(self._specialist(name), "context", None)
@@ -314,9 +373,9 @@ class CommitSpecialistCoordinator:
             contexts[name] = await resolver(db=db, cache=cache)
         return contexts
 
-    async def _run(
+    async def _draft(
         self,
-        tasks: Sequence[SpecialistTask],
+        task: SpecialistTask,
         *,
         source: str,
         destinations: Sequence[AreaChoice],
@@ -324,54 +383,127 @@ class CommitSpecialistCoordinator:
         locale: str,
         db,
         cache,
-        contexts: Mapping[str, object] | None = None,
-        previous: Mapping[int, SpecialistDraft] | None = None,
-        issues: Mapping[int, tuple[str, ...]] | None = None,
-    ) -> list[SpecialistDraft]:
-        """Ejecuta los especialistas concurrentemente y falla con el conjunto."""
-        contexts = contexts or {}
-        previous = previous or {}
-        issues = issues or {}
-        results = await asyncio.gather(
-            *(
-                self._specialist(task.specialist).draft(
-                    SpecialistInput(
-                        content=task.content or source,
-                        perspective=task.perspective,
-                        destinations=tuple(destinations),
-                        types=tuple(types),
-                        locale=locale,
-                        previous=(
-                            previous[index].content
-                            if index in previous
-                            else ""
-                        ),
-                        issues=tuple(issues.get(index, ())),
-                        settings=contexts.get(task.specialist),
-                        db=db,
-                        cache=cache,
-                    )
+        context: object | None = None,
+        evidence: Sequence[KnowledgeEvidence] = (),
+        prior: Sequence[KnowledgeEvidence] = (),
+        previous: str = "",
+        issues: Sequence[str] = (),
+    ) -> SpecialistDraft:
+        """Ejecuta un paso de la cadena y valida la forma del borrador."""
+        try:
+            result = await self._specialist(task.specialist).draft(
+                SpecialistInput(
+                    content=task.content or source,
+                    perspective=task.perspective,
+                    destinations=tuple(destinations),
+                    types=tuple(types),
+                    locale=locale,
+                    previous=previous,
+                    issues=tuple(issues),
+                    settings=context,
+                    db=db,
+                    cache=cache,
+                    evidence=tuple(evidence),
+                    prior=tuple(prior),
                 )
-                for index, task in enumerate(tasks)
-            ),
-            return_exceptions=True,
+            )
+        except BaseError:
+            raise
+        except Exception as error:  # noqa: BLE001 — se informa como fallo del paso
+            raise SpecialistFailedError(
+                f"The specialist for {task.perspective!r} failed: {error}"
+            ) from error
+        if not isinstance(result, SpecialistDraft):
+            raise SpecialistFailedError(
+                f"The specialist for {task.perspective!r} returned an "
+                "invalid draft."
+            )
+        return result
+
+    async def _gather_evidence(
+        self,
+        task: SpecialistTask,
+        *,
+        content: str,
+        destinations: Sequence[AreaChoice],
+        git: GitService,
+        db,
+    ) -> tuple[KnowledgeEvidence, ...]:
+        """Evidencia autorizada para este paso; su ausencia no bloquea."""
+        if self._evidence is None:
+            return ()
+        return tuple(
+            await self._evidence.gather(
+                perspective=task.perspective,
+                content=content,
+                destinations=tuple(destinations),
+                git=git,
+                db=db,
+            )
         )
 
-        drafts: list[SpecialistDraft] = []
-        for task, result in zip(tasks, results):
-            if isinstance(result, BaseException):
-                if isinstance(result, BaseError):
-                    raise result
-                raise SpecialistFailedError(
-                    f"The specialist for {task.perspective!r} failed: {result}"
-                ) from result
-            if not isinstance(result, SpecialistDraft):
-                raise SpecialistFailedError(
-                    f"The specialist for {task.perspective!r} returned an "
-                    "invalid draft."
-                )
-            drafts.append(result)
-        return drafts
+    @staticmethod
+    def _prior_evidence(document: _Resolved) -> KnowledgeEvidence:
+        """Salida validada que el siguiente paso de la cadena puede leer."""
+        reference = ""
+        if document.category and document.area:
+            reference = (
+                f"{document.category}/{document.area}/"
+                f"{slugify_title(document.title)}.md"
+            )
+        return KnowledgeEvidence(
+            reference=reference,
+            path=reference,
+            title=document.title,
+            content=document.draft.content,
+            perspective=document.task.perspective,
+        )
+
+    @staticmethod
+    def _checkpoint(document: _Resolved) -> CommitCheckpoint:
+        """Forma persistible de un paso completado."""
+        return CommitCheckpoint(
+            document_id=document.document_id,
+            perspective=document.task.perspective,
+            specialist=document.task.specialist,
+            content=document.draft.content,
+            document_type=document.document_type,
+            category=document.category,
+            area=document.area,
+            title=document.title,
+            links=document.draft.links,
+            rectification_status=document.rectification_status,
+            rectification_attempts=document.rectification_attempts,
+        )
+
+    def _from_checkpoint(
+        self,
+        checkpoint: CommitCheckpoint,
+        *,
+        validator: ValidationService,
+        destinations: Sequence[AreaChoice],
+        types: Sequence[str],
+    ) -> _Resolved:
+        """Reconstruye un paso ya completado sin volver a redactarlo."""
+        return self._resolve(
+            SpecialistTask(
+                perspective=checkpoint.perspective,
+                specialist=checkpoint.specialist or DEFAULT_SPECIALIST,
+            ),
+            SpecialistDraft(
+                content=checkpoint.content,
+                document_type=checkpoint.document_type,
+                category=checkpoint.category,
+                area=checkpoint.area,
+                title=checkpoint.title,
+                links=checkpoint.links,
+            ),
+            document_id=checkpoint.document_id,
+            validator=validator,
+            destinations=destinations,
+            types=types,
+            rectification_attempts=checkpoint.rectification_attempts,
+        )
 
     def _specialist(self, name: str) -> Specialist:
         specialist = self._specialists.get(name) or self._specialists.get(
@@ -517,6 +649,7 @@ class CommitSpecialistCoordinator:
                     area=document.area,
                     title=document.title,
                     path=document.path,
+                    perspective=document.task.perspective,
                     status=(
                         COMMIT_READY
                         if not document.issues
@@ -587,7 +720,7 @@ class CommitNormalizerSpecialist:
         self._normalizer = normalizer
 
     async def context(self, *, db=None, cache=None):
-        """Resuelve el proveedor una vez, antes del fan-out concurrente."""
+        """Resuelve el proveedor una vez, antes de encadenar los pasos."""
         provider, error = await self._normalizer.perspective_provider(
             db=db, cache=cache
         )
@@ -604,6 +737,8 @@ class CommitNormalizerSpecialist:
             previous=input.previous,
             issues=input.issues,
             locale=input.locale,
+            evidence=input.evidence,
+            prior=input.prior,
             provider=input.settings,
             db=input.db,
             cache=input.cache,
