@@ -12,6 +12,8 @@ from fastapi import FastAPI
 
 logger = logging.getLogger("uvicorn.error")
 
+from core.lib.base.cache_provider import NoOpCacheProvider
+from core.lib.dependencies.cache import install_no_op_cache, warn_cache_unavailable
 from core.lib.register.plugin import Plugin
 
 
@@ -105,6 +107,7 @@ async def plugin_lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     - Dispatches `.init()` on startup
     - Dispatches `.terminate()` on shutdown
     """
+    install_no_op_cache(app)
     plugins = _load_plugins(app)
 
     # Execute startup logic
@@ -132,6 +135,9 @@ async def plugin_lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             # Non-fatal: a single plugin failing (e.g. DB unavailable) must not
             # prevent the rest of the app from booting.
             logger.critical(f"[Plugin:{plugin_name}] init() failed — skipping: {e}")
+
+    if isinstance(getattr(app.state, "CACHE", None), NoOpCacheProvider):
+        warn_cache_unavailable()
 
     # Register injectable dependencies
     from fastapi_injectable import register_app

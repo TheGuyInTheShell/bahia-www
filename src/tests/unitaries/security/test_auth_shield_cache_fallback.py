@@ -1,0 +1,94 @@
+from types import SimpleNamespace
+
+import pytest
+from fastapi import FastAPI, HTTPException
+from starlette.requests import Request
+
+from core.config.settings import settings
+from core.lib.base.cache_provider import NoOpCacheProvider
+from src.modules.auth.shields import AuthShieldApi
+
+
+def make_request(app: FastAPI) -> Request:
+    return Request(
+        {
+            "type": "http",
+            "app": app,
+            "headers": [(b"authorization", b"Bearer test-token")],
+            "method": "GET",
+            "path": "/protected",
+            "query_string": b"",
+            "server": ("test", 80),
+            "client": ("test", 1),
+            "scheme": "http",
+        }
+    )
+
+
+def make_resolver(has_permission: bool) -> AuthShieldApi:
+    resolver = object.__new__(AuthShieldApi)
+    resolver.AuthService = SimpleNamespace(
+        decode_token=lambda token: (
+            SimpleNamespace(type="access", role="7"),
+            None,
+        )
+    )
+
+    class Permissions:
+        def __init__(self):
+            self.get_calls = []
+            self.check_calls = []
+
+        async def get_permission(self, name, context, action, type_str):
+            self.get_calls.append((name, context, action, type_str))
+            return SimpleNamespace(id=23)
+
+        async def check_role_has_permission(self, role, permission_id):
+            self.check_calls.append((role, permission_id))
+            return has_permission
+
+    resolver.PermissionsService = Permissions()
+    return resolver
+
+
+@pytest.mark.asyncio
+async def test_auth_shield_checks_permission_when_cache_is_missing(monkeypatch):
+    monkeypatch.setattr(settings, "MODE", "PRODUCTION")
+    app = FastAPI()
+    resolver = make_resolver(has_permission=True)
+
+    result = await resolver.resolve(
+        name="reports:read",
+        type_str="endpoint",
+        action="read",
+        context="API",
+        scopes=None,
+        request=make_request(app),
+    )
+
+    assert result is True
+    assert isinstance(app.state.CACHE, NoOpCacheProvider)
+    assert resolver.PermissionsService.get_calls == [
+        ("reports:read", "API", "read", "endpoint")
+    ]
+    assert resolver.PermissionsService.check_calls == [(7, 23)]
+
+
+@pytest.mark.asyncio
+async def test_auth_shield_still_denies_when_permission_service_denies(monkeypatch):
+    monkeypatch.setattr(settings, "MODE", "PRODUCTION")
+    app = FastAPI()
+    resolver = make_resolver(has_permission=False)
+
+    with pytest.raises(HTTPException) as exc_info:
+        await resolver.resolve(
+            name="reports:read",
+            type_str="endpoint",
+            action="read",
+            context="API",
+            scopes=None,
+            request=make_request(app),
+        )
+
+    assert exc_info.value.status_code == 403
+    assert resolver.PermissionsService.check_calls == [(7, 23)]
