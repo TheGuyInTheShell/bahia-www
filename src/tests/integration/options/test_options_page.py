@@ -168,6 +168,27 @@ def test_openrouter_settings_api_passes_only_the_typed_update_fields(
     assert "cache" in update.await_args.kwargs
 
 
+def test_openrouter_settings_api_accepts_explicit_classifier_clear(
+    client, allow_options_api, monkeypatch
+):
+    from core.lib.register.container import resolve
+    from src.modules.ai.configuration import AIConfigurationService, OpenRouterSettings
+
+    service = resolve(AIConfigurationService)
+    update = AsyncMock(return_value=(OpenRouterSettings(), None))
+    monkeypatch.setattr(service, "update_openrouter_settings", update)
+    csrf_token = client.app.state.csrf.generate_token()
+    client.cookies.set("csrf_token", csrf_token)
+    response = client.put(
+        "/api/v1/options/ai/openrouter",
+        json={"clear_classifier_model": True},
+        headers={"X-CSRF-Token": csrf_token},
+    )
+
+    assert response.status_code == 200
+    assert update.await_args.args == ({"clear_classifier_model": True},)
+
+
 def test_openrouter_update_accepts_a_valid_openrouter_api_root(client, allow_options_api, monkeypatch):
     from core.lib.register.container import resolve
     from src.modules.ai.configuration import AIConfigurationService, OpenRouterSettings

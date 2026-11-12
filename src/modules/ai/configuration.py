@@ -214,6 +214,18 @@ class AIConfigurationService(Service):
         db: AsyncSession = Depends(get_async_db),
         cache: CacheProvider | None = None,
     ) -> ServiceResult[OpenRouterSettings]:
+        updates = dict(payload)
+        clear_classifier_model = updates.pop("clear_classifier_model", False)
+        classifier_model = updates.get("classifier_model")
+        if clear_classifier_model and classifier_model is not None:
+            return None, AIConfigurationError(
+                "Cannot select and clear the classifier in one update."
+            )
+        if classifier_model is None:
+            updates.pop("classifier_model", None)
+        if clear_classifier_model:
+            updates["classifier_model"] = None
+
         # La escritura se fusiona con lo persistido, nunca con una instantánea
         # de caché: una entrada vieja no debe reescribir campos que la petición
         # no incluyó (por ejemplo, borrar el clasificador al guardar el mapeo).
@@ -222,7 +234,7 @@ class AIConfigurationService(Service):
             return None, error
         try:
             settings = OpenRouterSettings.model_validate(
-                {**current.model_dump(), **payload}
+                {**current.model_dump(), **updates}
             )
         except ValidationError as exc:
             return None, AIConfigurationError(str(exc))
@@ -231,7 +243,7 @@ class AIConfigurationService(Service):
             ("commit_normalizer_model", "commit-normalizer"),
             ("embedding_model", "embedding"),
         ):
-            model_id = payload.get(field)
+            model_id = updates.get(field)
             if model_id and model_id != getattr(current, field):
                 catalog, catalog_error = await self.list_models(
                     capability, query=model_id, db=db, cache=cache

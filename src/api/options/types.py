@@ -9,6 +9,7 @@ class OpenRouterSettingsUpdate(BaseModel):
 
     base_url: str | None = None
     classifier_model: str | None = None
+    clear_classifier_model: bool = False
     commit_normalizer_model: str | None = None
     commit_normalizer_mapping: dict[str, str] | None = None
     embedding_model: str | None = None

@@ -59,7 +59,12 @@ async function routeSettings(page: Page, updates: Array<Record<string, unknown>>
     }
     const payload = (route.request().postDataJSON() ?? {}) as Record<string, unknown>;
     updates.push(payload);
-    await route.fulfill({ json: { ...settings, ...payload } });
+    const response = { ...settings, ...payload };
+    if (payload.clear_classifier_model === true) {
+      response.classifier_model = null;
+      delete response.clear_classifier_model;
+    }
+    await route.fulfill({ json: response });
   });
 }
 
@@ -97,6 +102,13 @@ test("options renders the saved models and never deletes the classifier implicit
   expect(updates).toHaveLength(2);
   expect(updates[1]).toEqual({ classifier_model: "vendor/other-classifier" });
   await expect(page.locator("#classifier-model")).toHaveValue("vendor/other-classifier");
+
+  // Borrar el clasificador es una acción explícita, no un null implícito.
+  await page.locator("#classifier-model").selectOption("");
+  await page.getByRole("button", { name: /Guardar opciones|Save options/ }).click();
+  await expect(page.getByRole("status")).toContainText(/Opciones guardadas|Options saved/);
+  expect(updates[2]).toEqual({ clear_classifier_model: true });
+  await expect(page.locator("#classifier-model")).toHaveValue("");
 });
 
 test("options shows the probed JSON and validates the mapping reactively", async ({ page }) => {

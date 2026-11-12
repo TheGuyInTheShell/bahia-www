@@ -79,7 +79,7 @@ test("a model the person selected explicitly is written", () => {
   assert.equal(payload.classifier_model, "vendor/new-classifier");
 });
 
-test("clearing a model the person changed explicitly writes an explicit null", () => {
+test("clearing a model the person changed explicitly uses the clear flag", () => {
   const payload = changedSettings(
     formValues({ classifier_model: "" }),
     current.commit_normalizer_mapping.document,
@@ -87,7 +87,8 @@ test("clearing a model the person changed explicitly writes an explicit null", (
     new Set(["classifier_model"]),
   );
 
-  assert.equal(payload.classifier_model, null);
+  assert.equal(payload.clear_classifier_model, true);
+  assert.equal("classifier_model" in payload, false);
 });
 
 test("a form that matches the loaded settings sends nothing", () => {

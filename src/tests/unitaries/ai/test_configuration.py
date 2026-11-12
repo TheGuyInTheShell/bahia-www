@@ -156,6 +156,130 @@ async def test_existing_openrouter_values_are_preserved_and_partial_updates_merg
 
 
 @pytest.mark.asyncio
+async def test_legacy_null_classifier_update_preserves_the_saved_model():
+    stored = {**DEFAULT_OPENROUTER_SETTINGS, "classifier_model": "chosen/chat-model"}
+    option = type("Option", (), {"value": json.dumps(stored), "id": 17})()
+    repository = AsyncMock()
+    repository.get_or_create.return_value = option
+    repository.get_by_context_and_name.return_value = option
+    service = AIConfigurationService()
+    service.OptionsRepository = repository
+
+    result, error = await service.update_openrouter_settings(
+        {"classifier_model": None, "embedding_version": "2"}, db=AsyncMock()
+    )
+
+    assert error is None
+    assert result.classifier_model == "chosen/chat-model"
+    assert result.embedding_version == "2"
+    saved = json.loads(repository.update_option.call_args.args[3])
+    assert saved["classifier_model"] == "chosen/chat-model"
+    assert saved["embedding_version"] == "2"
+
+
+@pytest.mark.asyncio
+async def test_explicit_clear_classifier_flag_persists_null():
+    stored = {**DEFAULT_OPENROUTER_SETTINGS, "classifier_model": "chosen/chat-model"}
+    option = type("Option", (), {"value": json.dumps(stored), "id": 17})()
+    repository = AsyncMock()
+    repository.get_or_create.return_value = option
+    repository.get_by_context_and_name.return_value = option
+    service = AIConfigurationService()
+    service.OptionsRepository = repository
+
+    result, error = await service.update_openrouter_settings(
+        {"clear_classifier_model": True}, db=AsyncMock()
+    )
+
+    assert error is None
+    assert result.classifier_model is None
+    assert json.loads(repository.update_option.call_args.args[3])["classifier_model"] is None
+
+
+@pytest.mark.asyncio
+async def test_cannot_select_and_clear_classifier_in_one_update():
+    from src.modules.ai.catalog import CatalogModel, ModelCatalogResult
+
+    stored = {**DEFAULT_OPENROUTER_SETTINGS, "classifier_model": "chosen/chat-model"}
+    option = type("Option", (), {"value": json.dumps(stored), "id": 17})()
+    repository = AsyncMock()
+    repository.get_or_create.return_value = option
+    service = AIConfigurationService()
+    service.OptionsRepository = repository
+    service.list_models = AsyncMock(
+        return_value=(
+            ModelCatalogResult(
+                data=[
+                    CatalogModel(
+                        id="vendor/other-classifier",
+                        name="Other classifier",
+                        input_modalities=["text"],
+                        output_modalities=["text"],
+                        supported_parameters=["response_format"],
+                        compatible=True,
+                    )
+                ]
+            ),
+            None,
+        )
+    )
+
+    result, error = await service.update_openrouter_settings(
+        {
+            "classifier_model": "vendor/other-classifier",
+            "clear_classifier_model": True,
+        },
+        db=AsyncMock(),
+    )
+
+    assert result is None
+    assert error is not None
+    assert "cannot select and clear" in error.message.casefold()
+    repository.update_option.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_classifier_model_string_still_selects_a_model():
+    from src.modules.ai.catalog import CatalogModel, ModelCatalogResult
+
+    option = type(
+        "Option", (), {"value": json.dumps(DEFAULT_OPENROUTER_SETTINGS), "id": 17}
+    )()
+    repository = AsyncMock()
+    repository.get_or_create.return_value = option
+    repository.get_by_context_and_name.return_value = option
+    service = AIConfigurationService()
+    service.OptionsRepository = repository
+    service.list_models = AsyncMock(
+        return_value=(
+            ModelCatalogResult(
+                data=[
+                    CatalogModel(
+                        id="vendor/classifier",
+                        name="Classifier",
+                        input_modalities=["text"],
+                        output_modalities=["text"],
+                        supported_parameters=["response_format"],
+                        compatible=True,
+                    )
+                ]
+            ),
+            None,
+        )
+    )
+
+    result, error = await service.update_openrouter_settings(
+        {"classifier_model": "vendor/classifier"}, db=AsyncMock()
+    )
+
+    assert error is None
+    assert result.classifier_model == "vendor/classifier"
+    assert json.loads(repository.update_option.call_args.args[3])["classifier_model"] == (
+        "vendor/classifier"
+    )
+
+
+@pytest.mark.asyncio
 async def test_partial_update_never_writes_a_stale_cached_snapshot():
     stored = {
         **DEFAULT_OPENROUTER_SETTINGS,

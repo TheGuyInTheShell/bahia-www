@@ -46,11 +46,11 @@
 - `classifier_model: null` is a no-op; a non-null string selects a model.
 - `clear_classifier_model: true` clears the value; it conflicts with a non-null `classifier_model` and must be rejected.
 
-- [ ] **Step 1: Add failing backend tests** for legacy null preservation, explicit clear, conflicting selection-and-clear rejection, and model selection; add an integration assertion that the API accepts and forwards the explicit clear flag.
-- [ ] **Step 2: Run the focused backend tests** with `uv run pytest src/tests/unitaries/ai/test_configuration.py -q`; verify the legacy-null and explicit-clear cases fail for the expected behavior.
-- [ ] **Step 3: Add failing frontend tests** proving explicit empty selection emits `clear_classifier_model: true` and never emits `classifier_model: null`.
-- [ ] **Step 4: Run the focused frontend test** with `node --test src/tests/frontend/options-form.test.ts`; verify the new clear-payload assertion fails.
-- [ ] **Step 5: Implement the request contract and service normalization** in `src/api/options/types.py` and `src/modules/ai/configuration.py`; ignore null classifier values, map the clear flag to a persisted null, and reject conflicting fields.
-- [ ] **Step 6: Update the Options form helper and end-to-end assertion** to send the explicit clear flag only after the user clears the selector.
-- [ ] **Step 7: Run focused backend, frontend, and Options e2e tests** with `uv run pytest src/tests/unitaries/ai/test_configuration.py -q`, `node --test src/tests/frontend/options-form.test.ts`, and `npm run test:e2e -- src/tests/e2e/options.spec.ts`; confirm they pass.
-- [ ] **Step 8: Review the staged diff, stage only this plan's files, and create one commit** named `fix(ai): make classifier clearing explicit`.
+- [x] **Step 1: Add failing backend tests** for legacy null preservation, explicit clear, conflicting selection-and-clear rejection, and model selection; add an integration assertion that the API accepts and forwards the explicit clear flag.
+- [x] **Step 2: Run the focused backend tests** with `.\.venv\Scripts\python.exe -m pytest src/tests/unitaries/ai/test_configuration.py -q`; verify the legacy-null and explicit-clear cases fail for the expected behavior.
+- [x] **Step 3: Add failing frontend tests** proving explicit empty selection emits `clear_classifier_model: true` and never emits `classifier_model: null`.
+- [x] **Step 4: Run the focused frontend test** with `node --test src/tests/frontend/options-form.test.ts`; verify the new clear-payload assertion fails.
+- [x] **Step 5: Implement the request contract and service normalization** in `src/api/options/types.py` and `src/modules/ai/configuration.py`; ignore null classifier values, map the clear flag to a persisted null, and reject conflicting fields.
+- [x] **Step 6: Update the Options form helper and end-to-end assertion** to send the explicit clear flag only after the user clears the selector.
+- [x] **Step 7: Run focused backend, frontend, and Options e2e tests** with `.\.venv\Scripts\python.exe -m pytest src/tests/unitaries/ai -q`, `npm.cmd run test:frontend`, `.\.venv\Scripts\python.exe -m pytest src/tests/integration/options/test_options_page.py -q`, `node.exe --env-file=.env.e2e ./node_modules/@playwright/test/cli.js test src/tests/e2e/options.spec.ts`, and `npm.cmd run typecheck`; confirm they pass.
+- [x] **Step 8: Review the scoped diff, stage only this plan's files, and create one commit** named `fix(ai): make classifier clearing explicit`.

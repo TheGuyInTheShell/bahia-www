@@ -10,6 +10,10 @@ export type OpenRouterSettings = {
   embedding_dimensions: number;
 };
 
+export type OpenRouterSettingsUpdate = Partial<OpenRouterSettings> & {
+  clear_classifier_model?: true;
+};
+
 export type CatalogItem = {
   id: string;
   name: string;
@@ -52,7 +56,7 @@ export function changedSettings(
   mappingPath: string,
   current: OpenRouterSettings,
   editedModels: ReadonlySet<ModelField> = new Set(),
-): Partial<OpenRouterSettings> {
+): OpenRouterSettingsUpdate {
   const model = (field: ModelField): string | null => {
     if (!editedModels.has(field)) return current[field];
     const value = values[field];
@@ -67,8 +71,14 @@ export function changedSettings(
     embedding_version: String(values.embedding_version ?? ""),
     embedding_dimensions: Number(values.embedding_dimensions),
   };
-  const changed: Partial<OpenRouterSettings> = {};
+  const changed: OpenRouterSettingsUpdate = {};
   for (const key of Object.keys(candidate) as (keyof OpenRouterSettings)[]) {
+    if (key === "classifier_model" && candidate[key] === null) {
+      if (editedModels.has("classifier_model") && current.classifier_model !== null) {
+        changed.clear_classifier_model = true;
+      }
+      continue;
+    }
     if (JSON.stringify(candidate[key]) !== JSON.stringify(current[key])) {
       (changed as Record<string, unknown>)[key] = candidate[key];
     }
