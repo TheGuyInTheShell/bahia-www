@@ -19,6 +19,7 @@ from typing import Any
 
 import httpx
 from core.config.settings import settings
+from core.lib.debug import preview, trace
 from loguru import logger
 
 from ..constants import DEFAULT_OPENROUTER_BASE_URL
@@ -157,6 +158,15 @@ class GeminiSynthesisProvider:
         client = self._build_client()
         system_prompt = self.build_system_prompt(input)
         user_prompt = self.build_user_prompt(input)
+        trace(
+            "synthesis.request",
+            provider="gemini",
+            model=self._model,
+            language=input.language,
+            source_count=len(input.context),
+            system_prompt=preview(system_prompt),
+            user_prompt=preview(user_prompt),
+        )
 
         async def call() -> SynthesisResult:
             response = await client.aio.models.generate_content(
@@ -170,9 +180,16 @@ class GeminiSynthesisProvider:
             return self._parse(response, input)
 
         try:
-            return await call_with_retries(call, on_provider_error=self._translate)
+            result = await call_with_retries(call, on_provider_error=self._translate)
         except ProviderFailure as exc:  # pragma: no cover — defensa
             raise self._translate(exc.error) from exc.error
+        trace(
+            "synthesis.response",
+            provider="gemini",
+            text=preview(result.text),
+            citations=list(result.citations),
+        )
+        return result
 
     def _parse(self, response: Any, input: SynthesisInput) -> SynthesisResult:
         return parse_synthesis_text(getattr(response, "text", None), input, self._model)
@@ -282,6 +299,15 @@ class OpenRouterSynthesisProvider:
             raise ProviderUnavailableError("The synthesis model is not configured.")
 
         system_prompt, user_prompt = build_openrouter_synthesis_prompts(input)
+        trace(
+            "synthesis.request",
+            provider="openrouter",
+            model=self._model,
+            language=input.language,
+            source_count=len(input.context),
+            system_prompt=preview(system_prompt),
+            user_prompt=preview(user_prompt),
+        )
         payload = {
             "model": self._model,
             "temperature": 0,
@@ -297,7 +323,14 @@ class OpenRouterSynthesisProvider:
             response = await self._post(payload)
             return self._parse(response, input)
 
-        return await call_with_retries(call, on_provider_error=self._translate)
+        result = await call_with_retries(call, on_provider_error=self._translate)
+        trace(
+            "synthesis.response",
+            provider="openrouter",
+            text=preview(result.text),
+            citations=list(result.citations),
+        )
+        return result
 
     async def _post(self, payload: dict) -> httpx.Response:
         headers = {

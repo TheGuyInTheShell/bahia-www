@@ -5,7 +5,30 @@ import pytest
 from src.modules.documents.git.schemas import CommitContext
 from src.modules.documents.git.services import GitService
 from src.modules.documents.git.locator import RepositoryLocator
+from src.modules.knowledge.search.guided import ResearchAction, ResearchPlan
 from src.modules.knowledge.search.services import KnowledgeSearchService, select_single_hit
+
+
+class _InstructionPlanner:
+    """Plan determinista para probar la orquestación, no la planificación."""
+
+    async def plan(self, input):
+        if input.memory:
+            return ResearchPlan()
+        actions = tuple(
+            ResearchAction(destination.id, input.instruction)
+            for destination in sorted(input.destinations, key=lambda item: item.id)[
+                : max(1, input.remaining_budget)
+            ]
+        )
+        return ResearchPlan(actions=actions)
+
+
+class _ClarificationPlanner:
+    async def plan(self, input):
+        return ResearchPlan(
+            clarification="Which knowledge area would you like to research?"
+        )
 
 
 def _git(root: Path) -> GitService:
@@ -179,13 +202,14 @@ class TestGuidedSearchModes:
 
         return InnerSearchSpy()
 
-    def _service(self, tmp_path, destinations, **budgets):
+    def _service(self, tmp_path, destinations, planner=None, **budgets):
         return KnowledgeSearchService(
             locator=RepositoryLocator(
                 root=tmp_path / "repos", knowledge_ref="knowledge"
             ),
             configuration_service=self._configuration(**budgets),
             catalog=self._catalog(destinations),
+            planner=planner or _InstructionPlanner(),
         )
 
     @pytest.mark.asyncio
@@ -275,7 +299,12 @@ class TestGuidedSearchModes:
     async def test_guided_search_surfaces_the_planner_clarification(self, tmp_path):
         destinations = self._destinations()
         spy = self._inner_search_spy()
-        service = self._service(tmp_path, destinations, search_budget=2)
+        service = self._service(
+            tmp_path,
+            destinations,
+            planner=_ClarificationPlanner(),
+            search_budget=2,
+        )
         service.search = spy.search
 
         result, error = await service.guided_search("search", "zzelqvist", db=None)
@@ -306,6 +335,7 @@ class TestGuidedSearchModes:
         service = KnowledgeSearchService(
             locator=RepositoryLocator(root=tmp_path / "repos", knowledge_ref="knowledge"),
             configuration_service=self._configuration(search_budget=2),
+            planner=_InstructionPlanner(),
         )
         service.search = spy.search
 
@@ -369,6 +399,7 @@ class TestGuidedSearchModes:
         service = KnowledgeSearchService(
             locator=RepositoryLocator(root=tmp_path / "repos", knowledge_ref="knowledge"),
             configuration_service=self._configuration(search_budget=2),
+            planner=_InstructionPlanner(),
         )
         service.search = spy.search
 
@@ -690,3 +721,37 @@ async def test_query_and_commit_embeddings_use_the_same_model_identity(
     assert {row.model_id for row in embeddings} == {provider.model_id}
     assert {row.model_version for row in embeddings} == {provider.model_version}
     assert {row.dimensions for row in embeddings} == {provider.dimensions}
+
+
+@pytest.mark.asyncio
+async def test_explicit_lexical_search_and_read_stay_in_the_authorized_area(
+    tmp_path,
+):
+    git = GitService(tmp_path / "repos" / "knowledge", repo_id="knowledge")
+    git.ensure_repository()
+    git.write_atomic(
+        "definitions/sistemas/rag.md",
+        "---\ntype: definition\ntitle: RAG\ndescription: Retrieval\n---\n\n"
+        "Los embeddings indexan el corpus.\n",
+    )
+    git.write_atomic(
+        "decisions/sistemas/rag.md",
+        "---\ntype: decision\ntitle: RAG\ndescription: Decision\n---\n\n"
+        "Los embeddings se guardan en SQLite.\n",
+    )
+    git.commit(
+        ["definitions/sistemas/rag.md", "decisions/sistemas/rag.md"],
+        "Seed",
+        CommitContext(user_id=1, user_label="Test", operation_id="seed"),
+    )
+    service = KnowledgeSearchService(
+        locator=RepositoryLocator(root=tmp_path / "repos", knowledge_ref="knowledge")
+    )
+
+    payload, error = await service.lexical_search(
+        "embeddings", area="sistemas", category="definitions"
+    )
+
+    assert error is None
+    assert [hit.path for hit in payload.hits] == ["definitions/sistemas/rag.md"]
+    assert "embeddings" in service.read_content("definitions/sistemas/rag.md")

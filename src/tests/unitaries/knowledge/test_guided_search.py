@@ -8,17 +8,31 @@ final consume cuota y cierra el ciclo; no hay recuperación posterior.
 
 import pytest
 
-from src.modules.ai.providers.contracts import AuthorizedDestination
+import src.modules.knowledge.search.planner as planner_module
+from src.modules.ai.errors import ProviderUnavailableError
+from src.modules.ai.providers.contracts import (
+    AuthorizedDestination,
+    ResearchPlanningAction,
+    ResearchPlanningResult,
+    ResearchToolAction,
+    ResearchToolReviewInput,
+    ResearchToolReviewResult,
+    ResearchVerificationInput,
+    ResearchVerificationResult,
+)
 from src.modules.documents.search.schemas import KnowledgeSearchResultSet, SearchHit
+from src.modules.knowledge.exceptions import ValidationFailedError
 from src.modules.knowledge.search.guided import (
     GuidedResearchService,
     ResearchAction,
+    ResearchMemoryEntry,
     ResearchPlan,
     ResearchPlanInput,
     TERMINATION_BUDGET_EXHAUSTED,
     TERMINATION_CLARIFICATION,
     TERMINATION_COMPLETED,
     TERMINATION_REPEATED_ACTION,
+    validate_research_tool_action,
 )
 from src.modules.knowledge.search.planner import JevResearchPlanner
 
@@ -72,6 +86,30 @@ class FakePlanner:
         if not self._plans:
             return ResearchPlan()
         return self._plans.pop(0)
+
+
+class FakePlannerProvider:
+    """Proveedor estructurado inyectado; nunca habla con la red."""
+
+    def __init__(self, result=None, *, review=None, verification=None):
+        self._result = result or ResearchPlanningResult()
+        self._review = review
+        self._verification = verification
+        self.inputs = []
+        self.reviews = []
+        self.verifications = []
+
+    async def plan_research(self, input):
+        self.inputs.append(input)
+        return self._result
+
+    async def review_research_tool(self, input):
+        self.reviews.append(input)
+        return self._review
+
+    async def verify_research(self, input):
+        self.verifications.append(input)
+        return self._verification
 
 
 DESTINATION = _destination()
@@ -218,6 +256,54 @@ async def test_unclear_destination_returns_clarification_without_search():
 
 
 @pytest.mark.asyncio
+async def test_each_planning_step_receives_remaining_budget_and_retrieved_evidence():
+    planner = FakePlanner(
+        [
+            ResearchPlan(actions=(ResearchAction(DESTINATION.id, "alpha"),)),
+            ResearchPlan(actions=(ResearchAction(DESTINATION.id, "beta"),)),
+        ]
+    )
+    search = FakeSearch()
+    service = GuidedResearchService()
+
+    result, error = await service.research(
+        "search", "instrucción", [DESTINATION], 2, search=search, planner=planner
+    )
+
+    assert error is None
+    assert [call.remaining_budget for call in planner.calls] == [2, 1]
+    evidence = planner.calls[1].memory
+    assert len(evidence) == 1
+    assert evidence[0].query == "alpha"
+    assert evidence[0].hit_count == 1
+    assert evidence[0].references == ("sistemas/1.md@abc",)
+
+
+@pytest.mark.asyncio
+async def test_research_fails_closed_on_unauthorized_destinations():
+    planner = FakePlanner(
+        [
+            ResearchPlan(
+                actions=(
+                    ResearchAction(DESTINATION.id, "alpha"),
+                    ResearchAction("knowledge:secret:otra", "beta"),
+                )
+            )
+        ]
+    )
+    search = FakeSearch()
+    service = GuidedResearchService()
+
+    result, error = await service.research(
+        "search", "instrucción", [DESTINATION], 2, search=search, planner=planner
+    )
+
+    assert result is None
+    assert error is not None
+    assert search.calls == []
+
+
+@pytest.mark.asyncio
 async def test_research_stops_when_the_planner_is_satisfied():
     planner = FakePlanner(
         [
@@ -291,7 +377,7 @@ async def test_zero_budget_never_searches():
 
 
 class TestJevResearchPlanner:
-    """Selección de destinos sobre el catálogo cerrado."""
+    """Planificación delegada al modelo configurado, sin reglas léxicas."""
 
     def _destination(
         self, category: str = "definitions", description: str = "retrieval embeddings"
@@ -307,32 +393,39 @@ class TestJevResearchPlanner:
         )
 
     @pytest.mark.asyncio
-    async def test_planner_requires_the_destination_selection_confidence_threshold(self):
-        planner = JevResearchPlanner()
-        plan = await planner.plan(
-            ResearchPlanInput(
-                mode="search",
-                instruction="retrieval embeddings governance",
-                destinations=(self._destination(description="retrieval embeddings"),),
-                remaining_budget=2,
+    async def test_planner_passes_the_catalog_budget_memory_and_language_to_the_model(self):
+        provider = FakePlannerProvider(
+            ResearchPlanningResult(
+                actions=(
+                    ResearchPlanningAction(
+                        "knowledge:decisions:sistemas", "decisiones de despliegue"
+                    ),
+                    ResearchPlanningAction(
+                        "knowledge:definitions:sistemas", "definición de despliegue"
+                    ),
+                )
             )
         )
+        planner = JevResearchPlanner(provider=provider)
 
-        assert plan.actions == ()
-        assert plan.clarification
-
-    @pytest.mark.asyncio
-    async def test_planner_selects_destinations_above_the_selection_threshold(self):
-        planner = JevResearchPlanner()
         plan = await planner.plan(
             ResearchPlanInput(
                 mode="search",
-                instruction="retrieval embeddings",
+                instruction="¿Qué sabemos de la arquitectura de despliegue?",
                 destinations=(
-                    self._destination(category="decisions", description="retrieval embeddings"),
-                    self._destination(category="definitions", description="retrieval embeddings"),
+                    self._destination("decisions"),
+                    self._destination("definitions"),
                 ),
                 remaining_budget=2,
+                memory=(
+                    ResearchMemoryEntry(
+                        signature="knowledge:definitions:sistemas|consulta previa",
+                        destination_id="knowledge:definitions:sistemas",
+                        query="consulta previa",
+                        hit_count=1,
+                        references=("definitions/sistemas/doc.md@abc",),
+                    ),
+                ),
             )
         )
 
@@ -340,21 +433,294 @@ class TestJevResearchPlanner:
             "knowledge:decisions:sistemas",
             "knowledge:definitions:sistemas",
         ]
+        sent = provider.inputs[0]
+        assert sent.mode == "search"
+        assert sent.remaining_budget == 2
+        assert sent.locale == "es"
+        assert [destination.id for destination in sent.destinations] == [
+            "knowledge:decisions:sistemas",
+            "knowledge:definitions:sistemas",
+        ]
+        assert sent.memory[0].query == "consulta previa"
+        assert sent.memory[0].references == ("definitions/sistemas/doc.md@abc",)
 
     @pytest.mark.asyncio
-    async def test_planner_does_not_reuse_the_classifier_confidence_threshold(self, monkeypatch):
-        from core.config.settings import settings
+    async def test_planner_rejects_destination_ids_outside_the_authorized_catalog(self):
+        provider = FakePlannerProvider(
+            ResearchPlanningResult(
+                actions=(ResearchPlanningAction("knowledge:secret:otra", "alpha"),)
+            )
+        )
+        planner = JevResearchPlanner(provider=provider)
 
-        monkeypatch.setattr(settings, "CLASSIFIER_MIN_CONFIDENCE", 0.0)
+        with pytest.raises(ValidationFailedError):
+            await planner.plan(
+                ResearchPlanInput(
+                    mode="search",
+                    instruction="retrieval embeddings",
+                    destinations=(self._destination(),),
+                    remaining_budget=2,
+                )
+            )
+
+    @pytest.mark.asyncio
+    async def test_planner_rejects_empty_queries(self):
+        provider = FakePlannerProvider(
+            ResearchPlanningResult(
+                actions=(ResearchPlanningAction("knowledge:definitions:sistemas", "  "),)
+            )
+        )
+        planner = JevResearchPlanner(provider=provider)
+
+        with pytest.raises(ValidationFailedError):
+            await planner.plan(
+                ResearchPlanInput(
+                    mode="search",
+                    instruction="retrieval embeddings",
+                    destinations=(self._destination(),),
+                    remaining_budget=2,
+                )
+            )
+
+    @pytest.mark.asyncio
+    async def test_planner_does_not_fall_back_to_lexical_selection(
+        self, monkeypatch
+    ):
+        async def unavailable(*args, **kwargs):
+            raise ProviderUnavailableError("The classifier model is not configured.")
+
+        monkeypatch.setattr(
+            planner_module, "configured_research_planner_provider", unavailable
+        )
         planner = JevResearchPlanner()
+
+        with pytest.raises(ProviderUnavailableError):
+            await planner.plan(
+                ResearchPlanInput(
+                    mode="search",
+                    instruction="retrieval embeddings",
+                    destinations=(self._destination(description="retrieval embeddings"),),
+                    remaining_budget=2,
+                )
+            )
+
+
+class TestResearchToolContracts:
+    """Contratos y validaci�n determinista de herramientas de investigaci�n."""
+
+    def _destinations(self):
+        return (_destination("sistemas", "definitions"),)
+
+    def _action(self, **overrides):
+        payload = {
+            "tool": "search",
+            "destination_id": "knowledge:definitions:sistemas",
+            "query": "vectoriales",
+        }
+        payload.update(overrides)
+        return ResearchToolAction(**payload)
+
+    def test_accepts_an_authorized_search_with_a_query(self):
+        ok, reason = validate_research_tool_action(
+            self._action(),
+            destinations=self._destinations(),
+            references=(),
+        )
+
+        assert (ok, reason) == (True, "")
+
+    def test_accepts_lexical_search_inside_the_authorized_destination(self):
+        ok, reason = validate_research_tool_action(
+            self._action(tool="lexical_search"),
+            destinations=self._destinations(),
+            references=(),
+        )
+
+        assert (ok, reason) == (True, "")
+
+    def test_rejects_unknown_tools_and_empty_queries(self):
+        destinations = self._destinations()
+
+        assert validate_research_tool_action(
+            self._action(tool="shell"), destinations=destinations, references=()
+        )[0] is False
+        assert validate_research_tool_action(
+            self._action(query="  "), destinations=destinations, references=()
+        )[0] is False
+
+    def test_rejects_destinations_outside_the_authorized_catalog(self):
+        ok, reason = validate_research_tool_action(
+            self._action(destination_id="knowledge:secret:otra"),
+            destinations=self._destinations(),
+            references=(),
+        )
+
+        assert (ok, reason) == (False, "destination_not_authorized")
+
+    def test_read_requires_a_previously_retrieved_reference(self):
+        reference = "definitions/sistemas/vector.md@abc"
+
+        missing = validate_research_tool_action(
+            self._action(tool="read", query="", reference=""),
+            destinations=self._destinations(),
+            references=(reference,),
+        )
+        unauthorized = validate_research_tool_action(
+            self._action(
+                tool="read",
+                query="",
+                reference="definitions/sistemas/otro.md@abc",
+            ),
+            destinations=self._destinations(),
+            references=(reference,),
+        )
+        accepted = validate_research_tool_action(
+            self._action(tool="read", query="", reference=reference),
+            destinations=self._destinations(),
+            references=(reference,),
+        )
+
+        assert missing == (False, "reference_required")
+        assert unauthorized == (False, "reference_not_authorized")
+        assert accepted == (True, "")
+
+    def test_search_requires_a_destination_and_read_requires_a_reference(self):
+        destinations = self._destinations()
+
+        assert validate_research_tool_action(
+            self._action(destination_id=""),
+            destinations=destinations,
+            references=(),
+        ) == (False, "destination_required")
+        assert validate_research_tool_action(
+            self._action(tool="read", query="", reference=""),
+            destinations=destinations,
+            references=(),
+        ) == (False, "reference_required")
+
+class TestJevResearchJury:
+    """El planner delega juicio y verificación al proveedor configurado."""
+
+    @pytest.mark.asyncio
+    async def test_review_tool_action_delegates_the_exact_proposal(self):
+        provider = FakePlannerProvider(
+            review=ResearchToolReviewResult(
+                approved=True, reason="authorized"
+            )
+        )
+        planner = JevResearchPlanner(provider=provider)
+        request = ResearchToolReviewInput(
+            instruction="consulta",
+            locale="es",
+            destinations=(DESTINATION,),
+            action=ResearchToolAction(
+                tool="search",
+                destination_id=DESTINATION.id,
+                query="vectoriales",
+            ),
+            remaining_rounds=2,
+            remaining_retrieval_budget=3,
+        )
+
+        result = await planner.review_tool_action(request)
+
+        assert result.approved is True
+        assert result.reason == "authorized"
+        assert provider.reviews == [request]
+
+    @pytest.mark.asyncio
+    async def test_verify_research_delegates_the_accumulated_evidence(self):
+        expected = ResearchVerificationResult(
+            status="continue", reason="falta detalle"
+        )
+        provider = FakePlannerProvider(verification=expected)
+        planner = JevResearchPlanner(provider=provider)
+        request = ResearchVerificationInput(
+            mode="find",
+            instruction="consulta",
+            locale="es",
+            destinations=(DESTINATION,),
+            remaining_rounds=1,
+            remaining_retrieval_budget=2,
+        )
+
+        result = await planner.verify(request)
+
+        assert result is expected
+        assert provider.verifications == [request]
+
+    @pytest.mark.asyncio
+    async def test_review_and_verification_fail_closed_on_invalid_output(self):
+        provider = FakePlannerProvider(review=object(), verification=object())
+        planner = JevResearchPlanner(provider=provider)
+
+        with pytest.raises(ValidationFailedError):
+            await planner.review_tool_action(
+                ResearchToolReviewInput(
+                    instruction="consulta",
+                    locale="es",
+                    destinations=(DESTINATION,),
+                    action=ResearchToolAction(
+                        tool="search",
+                        destination_id=DESTINATION.id,
+                        query="vectoriales",
+                    ),
+                )
+            )
+        with pytest.raises(ValidationFailedError):
+            await planner.verify(
+                ResearchVerificationInput(
+                    mode="find",
+                    instruction="consulta",
+                    locale="es",
+                    destinations=(DESTINATION,),
+                )
+            )
+
+class TestPlannerSeedBudget:
+    @pytest.mark.asyncio
+    async def test_find_plan_keeps_only_one_seed_action(self):
+        actions = tuple(
+            ResearchPlanningAction(DESTINATION.id, f"q{index}")
+            for index in range(3)
+        )
+        provider = FakePlannerProvider(
+            ResearchPlanningResult(actions=actions)
+        )
+        planner = JevResearchPlanner(provider=provider)
+
         plan = await planner.plan(
             ResearchPlanInput(
-                mode="search",
-                instruction="retrieval embeddings governance",
-                destinations=(self._destination(description="retrieval embeddings"),),
-                remaining_budget=2,
+                mode="find",
+                instruction="consulta",
+                destinations=(DESTINATION,),
+                remaining_budget=3,
+                remaining_retrieval_budget=3,
             )
         )
 
-        assert plan.actions == ()
-        assert plan.clarification
+        assert len(plan.actions) == 1
+        assert plan.actions[0].query == "q0"
+
+    @pytest.mark.asyncio
+    async def test_search_mode_can_still_propose_multiple_actions(self):
+        actions = tuple(
+            ResearchPlanningAction(DESTINATION.id, f"q{index}")
+            for index in range(3)
+        )
+        provider = FakePlannerProvider(
+            ResearchPlanningResult(actions=actions)
+        )
+        planner = JevResearchPlanner(provider=provider)
+
+        plan = await planner.plan(
+            ResearchPlanInput(
+                mode="search",
+                instruction="consulta",
+                destinations=(DESTINATION,),
+                remaining_budget=3,
+                remaining_retrieval_budget=3,
+            )
+        )
+
+        assert len(plan.actions) == 3

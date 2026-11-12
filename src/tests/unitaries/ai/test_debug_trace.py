@@ -144,3 +144,56 @@ async def test_normalizer_is_silent_when_the_flag_is_off(debug_messages, monkeyp
     await provider.normalize("texto del chat")
 
     assert debug_messages == []
+
+
+@pytest.mark.asyncio
+async def test_synthesis_logs_prompts_and_response_without_credentials(
+    debug_messages, monkeypatch
+):
+    from src.modules.ai.providers.contracts import Source, SynthesisInput
+    from src.modules.ai.synthesis.services import OpenRouterSynthesisProvider
+
+    monkeypatch.setattr(settings, "DEBUG_TRACE", True)
+
+    async def handler(request):
+        return httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {
+                        "message": {
+                            "content": '{"answer":"Respuesta","citations":["src-1"]}'
+                        }
+                    }
+                ]
+            },
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = OpenRouterSynthesisProvider(
+        model="test/model", api_key="test-key", client=client
+    )
+    input = SynthesisInput(
+        system_prompt="Answer only from context.",
+        user_prompt="Pregunta",
+        context=(
+            Source(
+                reference="src-1",
+                path="definitions/sistemas/rag.md",
+                commit="abc",
+                excerpt="Contexto recuperado.",
+            ),
+        ),
+        language="es",
+        token_budget=128,
+        operation_id="op-1",
+    )
+
+    await provider.generate(input)
+
+    joined = "\n".join(debug_messages)
+    assert "synthesis.request" in joined
+    assert "synthesis.response" in joined
+    assert "Contexto recuperado." in joined
+    assert "test-key" not in joined
+    await client.aclose()

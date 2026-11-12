@@ -107,6 +107,81 @@ def guided_api_client(tmp_path, monkeypatch):
 
     monkeypatch.setattr(find_module, "configured_synthesis_provider", factory)
 
+    from src.modules.ai.providers.contracts import (
+        ResearchPlanningAction,
+        ResearchPlanningResult,
+        ResearchSpecialistResult,
+        ResearchToolReviewResult,
+        ResearchVerificationResult,
+    )
+    import src.modules.knowledge.search.planner as planner_module
+
+    class FakeResearchPlanner:
+        """Plan determinista para probar los modos, no la planificación."""
+
+        async def plan_research(self, input):
+            if input.memory:
+                return ResearchPlanningResult()
+            terms = {
+                word.casefold()
+                for word in input.instruction.replace("¿", " ").replace("?", " ").split()
+            }
+            selected = sorted(
+                (
+                    destination
+                    for destination in input.destinations
+                    if terms
+                    & {
+                        word.casefold()
+                        for word in (
+                            f"{destination.category} {destination.area} "
+                            f"{destination.description}"
+                        ).split()
+                    }
+                ),
+                key=lambda destination: destination.id,
+            )
+            if not selected:
+                return ResearchPlanningResult(
+                    clarification="Which knowledge area would you like to research?"
+                )
+            return ResearchPlanningResult(
+                actions=tuple(
+                    ResearchPlanningAction(
+                        destination.id, input.instruction
+                    )
+                    for destination in selected[: max(1, input.remaining_budget)]
+                )
+            )
+
+        async def run_research_specialist(self, input):
+            return ResearchSpecialistResult(
+                findings="Evidence reviewed.",
+                references=tuple(item.reference for item in input.evidence),
+            )
+
+        async def review_research_tool(self, input):
+            return ResearchToolReviewResult(approved=True)
+
+        async def verify_research(self, input):
+            if (
+                input.remaining_retrieval_budget <= 0
+                and input.remaining_rounds > 0
+            ):
+                return ResearchVerificationResult(status="no_progress")
+            if input.remaining_rounds <= 0 or input.remaining_retrieval_budget <= 0:
+                return ResearchVerificationResult(status="continue")
+            return ResearchVerificationResult(status="complete")
+
+    async def planner_factory(db=None, cache=None):
+        return FakeResearchPlanner()
+
+    monkeypatch.setattr(
+        planner_module,
+        "configured_research_planner_provider",
+        planner_factory,
+    )
+
     with TestClient(app, client=("127.0.0.1", 50031)) as client:
         yield type(
             "GuidedApi",
@@ -258,3 +333,27 @@ def test_quota_exhaustion_synthesizes_separately_with_citations(guided_api_clien
     sources = guided_api_client.synthesis_calls[0].context
     assert [source.reference for source in sources] == found["citations"]
     assert {source.path.split("/")[0] for source in sources} == {"decisions"}
+
+
+def test_find_reports_partial_when_retrieval_ends_with_rounds_left(
+    guided_api_client,
+):
+    _seed_definitions_area(guided_api_client.git)
+    _seed_openrouter_budgets(
+        guided_api_client.db_path,
+        find_budget=3,
+        search_budget=1,
+        synthesis_budget=1,
+    )
+
+    response = guided_api_client.client.post(
+        "/api/v1/knowledge/find",
+        json={"content": "$[find]\n<query>vectoriales</query>"},
+        headers=guided_api_client.headers,
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["partial_coverage"] is True
+    assert body["summary"]
+    assert body["citations"]

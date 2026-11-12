@@ -1,18 +1,13 @@
+"""Integración de la investigación acotada con la síntesis final."""
+
 import pytest
 
-from src.modules.ai.providers.contracts import SynthesisResult
-from src.modules.documents.search.schemas import KnowledgeSearchResultSet, SearchHit
+from src.modules.ai.providers.contracts import (
+    ResearchEvidence,
+    SynthesisResult,
+)
+from src.modules.knowledge.find.research import ResearchOperationResult
 from src.modules.knowledge.find.services import KnowledgeFindService
-
-
-class _SearchSpy:
-    def __init__(self, hits):
-        self.hits = hits
-        self.limit = None
-
-    async def search(self, query, *, area=None, limit=10, db=None, category=None):
-        self.limit = limit
-        return KnowledgeSearchResultSet(hits=self.hits, retrieval="semantic"), None
 
 
 class _SynthesisSpy:
@@ -22,31 +17,50 @@ class _SynthesisSpy:
     async def generate(self, input):
         self.received = input
         return SynthesisResult(
-            text="<result>Summary</result>",
+            text="<result>Síntesis</result>",
             citations=tuple(source.reference for source in input.context),
             model="test",
-            language="en",
+            language=input.language,
         )
 
 
-def _hit(index):
-    return SearchHit(
-        reference=f"definitions/area/{index}.md@abc",
-        path=f"definitions/area/{index}.md",
-        commit="abc",
-        excerpt=f"Source {index}",
-        score=1 - index / 10,
-    )
-
-
-class _FindSearchSpy:
-    def __init__(self, hits):
-        self.hits = hits
+class _ResearchSpy:
+    def __init__(self, result):
+        self._result = result
         self.calls = []
 
-    async def search(self, query, *, area=None, limit=10, db=None, category=None):
-        self.calls.append({"query": query, "area": area, "limit": limit, "category": category})
-        return KnowledgeSearchResultSet(hits=self.hits, retrieval="semantic"), None
+    async def research(
+        self,
+        query,
+        destinations,
+        *,
+        rounds,
+        retrieval_budget,
+        db=None,
+        locale="",
+    ):
+        self.calls.append(
+            {
+                "query": query,
+                "destinations": tuple(destinations),
+                "rounds": rounds,
+                "retrieval_budget": retrieval_budget,
+                "db": db,
+                "locale": locale,
+            }
+        )
+        return self._result, None
+
+
+def _evidence(index=0):
+    return ResearchEvidence(
+        reference=f"definitions/area/{index}.md@abc",
+        path=f"definitions/area/{index}.md",
+        title=f"Documento {index}",
+        excerpt=f"Fuente {index}",
+        commit="c" * 40,
+        score=1 - index / 10,
+    )
 
 
 def _destination(area="sistemas", category="definitions"):
@@ -82,38 +96,43 @@ def _configuration(**overrides):
     return FakeAIConfiguration()
 
 
-def _destinations():
-    return [
-        _destination("sistemas", "definitions"),
-        _destination("sistemas", "workflows"),
-        _destination("sistemas", "decisions"),
-    ]
+def _result(evidence=(), termination="completed", partial=False, clarification=None):
+    return ResearchOperationResult(
+        evidence=tuple(evidence),
+        findings=("Hallazgo",),
+        termination=termination,
+        partial_coverage=partial,
+        searches_used=1,
+        rounds_used=1,
+        clarification=clarification,
+    )
 
 
 @pytest.mark.asyncio
-async def test_find_synthesizes_only_the_first_three_search_results():
-    hits = [_hit(index) for index in range(5)]
-    search = _SearchSpy(hits)
+async def test_find_synthesizes_all_verified_evidence_once():
+    evidence = tuple(_evidence(index) for index in range(5))
+    research = _ResearchSpy(_result(evidence))
     synthesis = _SynthesisSpy()
     service = KnowledgeFindService(
-        search_service=search,
+        research_service=research,
         synthesis_provider=synthesis,
-        configuration_service=_configuration(find_budget=1),
-        catalog=_catalog(*_destinations()),
+        configuration_service=_configuration(find_budget=3, search_budget=4),
+        catalog=_catalog(*[_destination()]),
     )
 
     result, error = await service.find("question")
 
     assert error is None
     assert result is not None
-    # La investigación guiada recupera; el Find limita las fuentes a 3.
-    assert len(synthesis.received.context) == 3
+    assert len(synthesis.received.context) == 5
     assert [source.path for source in synthesis.received.context] == [
-        "definitions/area/0.md",
-        "definitions/area/1.md",
-        "definitions/area/2.md",
+        f"definitions/area/{index}.md" for index in range(5)
     ]
-    assert len(result.sources) == 3
+    assert len(result.sources) == 5
+    assert result.synthesis is not None
+    assert research.calls[0]["rounds"] == 3
+    assert research.calls[0]["retrieval_budget"] == 4
+    assert research.calls[0]["query"] == "question"
 
 
 @pytest.mark.asyncio
@@ -127,9 +146,9 @@ async def test_find_uses_the_configured_synthesis_provider(monkeypatch):
 
     monkeypatch.setattr(find_module, "configured_synthesis_provider", factory)
     service = KnowledgeFindService(
-        search_service=_SearchSpy([_hit(0)]),
-        configuration_service=_configuration(find_budget=1),
-        catalog=_catalog(*_destinations()),
+        research_service=_ResearchSpy(_result((_evidence(),))),
+        configuration_service=_configuration(find_budget=1, search_budget=2),
+        catalog=_catalog(*[_destination()]),
     )
 
     result, error = await service.find("question", db=object())
@@ -150,9 +169,9 @@ async def test_find_reports_an_unconfigured_synthesis_model(monkeypatch):
 
     monkeypatch.setattr(find_module, "configured_synthesis_provider", factory)
     service = KnowledgeFindService(
-        search_service=_SearchSpy([_hit(0)]),
-        configuration_service=_configuration(find_budget=1),
-        catalog=_catalog(*_destinations()),
+        research_service=_ResearchSpy(_result((_evidence(),))),
+        configuration_service=_configuration(find_budget=1, search_budget=2),
+        catalog=_catalog(*[_destination()]),
     )
 
     result, error = await service.find("question", db=object())
@@ -163,13 +182,13 @@ async def test_find_reports_an_unconfigured_synthesis_model(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_find_returns_no_result_when_no_sources_exist():
+async def test_find_returns_no_result_when_no_evidence_exists():
     synthesis = _SynthesisSpy()
     service = KnowledgeFindService(
-        search_service=_SearchSpy([]),
+        research_service=_ResearchSpy(_result((), termination="no_evidence")),
         synthesis_provider=synthesis,
-        configuration_service=_configuration(),
-        catalog=_catalog(*_destinations()),
+        configuration_service=_configuration(find_budget=1, search_budget=2),
+        catalog=_catalog(*[_destination()]),
     )
 
     result, error = await service.find("question")
@@ -180,114 +199,54 @@ async def test_find_returns_no_result_when_no_sources_exist():
 
 
 @pytest.mark.asyncio
-async def test_find_scopes_each_guided_search_by_destination_category():
-    from src.modules.knowledge.search.guided import ResearchAction, ResearchPlan
-
-    class TwoDestinationPlanner:
-        async def plan(self, input):
-            if input.memory:
-                return ResearchPlan()
-            return ResearchPlan(
-                actions=tuple(
-                    ResearchAction(destination.id, "question")
-                    for destination in input.destinations
-                    if destination.category in {"definitions", "workflows"}
-                )
-            )
-
-    search = _FindSearchSpy([_hit(0)])
+async def test_find_propagates_clarification_without_synthesis():
+    synthesis = _SynthesisSpy()
     service = KnowledgeFindService(
-        search_service=search,
-        synthesis_provider=_SynthesisSpy(),
-        configuration_service=_configuration(find_budget=2),
-        catalog=_catalog(*_destinations()),
-        planner=TwoDestinationPlanner(),
+        research_service=_ResearchSpy(
+            _result(termination="clarification", clarification="¿Qué área?")
+        ),
+        synthesis_provider=synthesis,
+        configuration_service=_configuration(find_budget=1, search_budget=2),
+        catalog=_catalog(*[_destination()]),
     )
 
-    result, error = await service.find("question")
+    result, error = await service.find("zzelqvist")
 
     assert error is None
     assert result is not None
-    assert {call["category"] for call in search.calls} == {
-        "definitions",
-        "workflows",
-    }
-
-
-@pytest.mark.asyncio
-async def test_find_spends_the_configured_find_budget():
-    hits = [_hit(index) for index in range(4)]
-    search = _FindSearchSpy(hits)
-    synthesis = _SynthesisSpy()
-    service = KnowledgeFindService(
-        search_service=search,
-        synthesis_provider=synthesis,
-        configuration_service=_configuration(find_budget=2),
-        catalog=_catalog(*_destinations()),
-    )
-
-    result, error = await service.find("answers question")
-
-    assert error is None
-    assert len(search.calls) == 2
-    assert all(call["query"] == "answers question" for call in search.calls)
-    assert synthesis.received is not None
-    assert result.partial_coverage is True
-
-
-@pytest.mark.asyncio
-async def test_synthesis_is_independent_of_the_research_budget():
-    hits = [_hit(index) for index in range(4)]
-    search = _FindSearchSpy(hits)
-    synthesis = _SynthesisSpy()
-    service = KnowledgeFindService(
-        search_service=search,
-        synthesis_provider=synthesis,
-        configuration_service=_configuration(find_budget=3, synthesis_budget=1),
-        catalog=_catalog(*_destinations()),
-    )
-
-    result, error = await service.find("answers question")
-
-    assert error is None
-    assert len(search.calls) == 3
-    assert synthesis.received is not None
-    assert len(synthesis.received.context) == 3
-    assert result.synthesis is not None
+    assert result.clarification == "¿Qué área?"
+    assert synthesis.received is None
 
 
 @pytest.mark.asyncio
 async def test_synthesis_budget_zero_skips_synthesis_but_keeps_the_sources():
-    hits = [_hit(index) for index in range(4)]
-    search = _FindSearchSpy(hits)
     synthesis = _SynthesisSpy()
     service = KnowledgeFindService(
-        search_service=search,
+        research_service=_ResearchSpy(_result((_evidence(),))),
         synthesis_provider=synthesis,
-        configuration_service=_configuration(find_budget=2, synthesis_budget=0),
-        catalog=_catalog(*_destinations()),
+        configuration_service=_configuration(find_budget=1, synthesis_budget=0),
+        catalog=_catalog(*[_destination()]),
     )
 
     result, error = await service.find("answers question")
 
     assert error is None
-    assert len(search.calls) == 2
     assert synthesis.received is None
     assert result is not None
     assert result.synthesis is None
-    assert len(result.sources) == 3
+    assert len(result.sources) == 1
 
 
 @pytest.mark.asyncio
-async def test_find_surfaces_the_citations_and_the_partial_coverage_signal():
-    hits = [_hit(index) for index in range(2)]
-    search = _FindSearchSpy(hits)
+async def test_find_surfaces_citations_and_partial_coverage():
+    evidence = (_evidence(0), _evidence(1))
+    research = _ResearchSpy(_result(evidence, partial=True))
     synthesis = _SynthesisSpy()
     service = KnowledgeFindService(
-        search_service=search,
+        research_service=research,
         synthesis_provider=synthesis,
-        configuration_service=_configuration(find_budget=1),
-        catalog=_catalog(*_destinations()),
+        configuration_service=_configuration(find_budget=1, search_budget=2),
+        catalog=_catalog(*[_destination()]),
     )
 
     result, error = await service.find("answers question")
@@ -302,44 +261,25 @@ async def test_find_surfaces_the_citations_and_the_partial_coverage_signal():
 
 
 @pytest.mark.asyncio
-async def test_find_asks_for_clarification_when_no_destination_matches():
-    search = _FindSearchSpy([])
-    synthesis = _SynthesisSpy()
-    service = KnowledgeFindService(
-        search_service=search,
-        synthesis_provider=synthesis,
-        configuration_service=_configuration(),
-        catalog=_catalog(*_destinations()),
-    )
-
-    result, error = await service.find("zzelqvist")
-
-    assert error is None
-    assert search.calls == []
-    assert synthesis.received is None
-    assert result is not None
-    assert result.clarification
-
-
-@pytest.mark.asyncio
-async def test_find_resolves_the_destination_catalog_through_the_shared_resolver(monkeypatch):
+async def test_find_resolves_the_destination_catalog_through_the_shared_resolver(
+    monkeypatch,
+):
     calls = []
 
     async def fake_resolve_destinations(area=None, db=None, catalog=None, fallback=None):
         calls.append((area, db, catalog))
-        return list(_destinations())
+        return [_destination()]
 
     monkeypatch.setattr(
         "src.modules.knowledge.find.services.resolve_destinations",
         fake_resolve_destinations,
     )
-    search = _FindSearchSpy([])
-    synthesis = _SynthesisSpy()
+    research = _ResearchSpy(_result((_evidence(),)))
     service = KnowledgeFindService(
-        search_service=search,
-        synthesis_provider=synthesis,
-        configuration_service=_configuration(find_budget=1),
-        catalog=_catalog(*_destinations()),
+        research_service=research,
+        synthesis_provider=_SynthesisSpy(),
+        configuration_service=_configuration(find_budget=1, search_budget=2),
+        catalog=_catalog(*[_destination()]),
     )
 
     result, error = await service.find("question")
@@ -347,3 +287,47 @@ async def test_find_resolves_the_destination_catalog_through_the_shared_resolver
     assert error is None
     assert len(calls) == 1
     assert calls[0][2] is not None
+    assert research.calls[0]["destinations"] == tuple([_destination()])
+
+@pytest.mark.asyncio
+async def test_synthesis_trace_records_evidence_and_citations(
+    debug_messages, monkeypatch
+):
+    from core.config.settings import settings
+
+    monkeypatch.setattr(settings, "DEBUG_TRACE", True)
+    synthesis = _SynthesisSpy()
+    service = KnowledgeFindService(
+        research_service=_ResearchSpy(_result((_evidence(),))),
+        synthesis_provider=synthesis,
+        configuration_service=_configuration(find_budget=1, search_budget=2),
+        catalog=_catalog(*[_destination()]),
+    )
+
+    await service.find("answers question")
+
+    joined = "\n".join(debug_messages)
+    assert "find.synthesis.request" in joined
+    assert "find.synthesis.response" in joined
+    assert "definitions/area/0.md@abc" in joined
+
+@pytest.mark.asyncio
+async def test_find_prefers_the_query_language_over_a_different_request_locale():
+    research = _ResearchSpy(_result((_evidence(),)))
+    synthesis = _SynthesisSpy()
+    service = KnowledgeFindService(
+        research_service=research,
+        synthesis_provider=synthesis,
+        configuration_service=_configuration(find_budget=1, search_budget=2),
+        catalog=_catalog(*[_destination()]),
+    )
+
+    result, error = await service.find(
+        "arquitectura del sistema y convenciones de codigo",
+        language="en",
+    )
+
+    assert error is None
+    assert result is not None
+    assert research.calls[0]["locale"] == "es"
+    assert synthesis.received.language == "es"

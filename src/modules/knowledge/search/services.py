@@ -160,6 +160,49 @@ class KnowledgeSearchService(Service):
         ), None
 
     @handle_service_errors
+    async def lexical_search(
+        self,
+        query: str,
+        area: str | None = None,
+        limit: int = 10,
+        db=None,
+        *,
+        category: str | None = None,
+    ) -> ServiceResult[KnowledgeSearchResultSet]:
+        """Búsqueda léxica explícita dentro de un destino autorizado."""
+        if not query.strip():
+            return KnowledgeSearchResultSet(hits=[], retrieval="lexical"), None
+        git = self._git()
+        if not git.is_repository():
+            return KnowledgeSearchResultSet(hits=[], retrieval="lexical"), None
+        area_slug = (area or "").strip()
+        if category and area_slug:
+            prefixes = (f"{category}/{area_slug}",)
+        elif area_slug:
+            prefixes = tuple(
+                f"{knowledge_category}/{area_slug}"
+                for knowledge_category in KNOWLEDGE_CATEGORIES
+            )
+        else:
+            prefixes = None
+        hits = DocumentService(git).search_lexical(
+            query,
+            prefixes=prefixes,
+            limit=max(1, min(limit, 50)),
+        )
+        return (
+            KnowledgeSearchResultSet(
+                hits=self._label(hits, git.repo_id),
+                retrieval="lexical",
+            ),
+            None,
+        )
+
+    def read_content(self, path: str) -> str:
+        """Contenido íntegro de una ruta ya autorizada por el backend."""
+        return DocumentService(self._git()).read_content(path)
+
+    @handle_service_errors
     async def search(
         self,
         query: str,

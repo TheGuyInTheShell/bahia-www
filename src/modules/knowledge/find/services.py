@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from uuid import uuid4
 
 from core.config.settings import settings
+from core.lib.debug import preview, trace
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
 from core.lib.decorators.services import Services
 from core.lib.register.service import Service
@@ -23,15 +24,11 @@ from ...ai.providers.contracts import (
 )
 from ...ai.synthesis.services import configured_synthesis_provider
 from ...documents.search.schemas import SearchHit
-from ..search.guided import (
-    TERMINATION_CLARIFICATION,
-    GuidedResearchService,
-)
 from ..search.destinations import resolve_destinations
-from ..search.planner import JevResearchPlanner, resolve_clarification
+from ..search.guided import TERMINATION_CLARIFICATION
+from ..search.planner import JevResearchPlanner
 from ..search.services import KnowledgeSearchService
-
-FIND_SOURCE_LIMIT = 3
+from .research import KnowledgeFindResearchService
 
 
 @dataclass(frozen=True)
@@ -43,12 +40,11 @@ class KnowledgeFindResult:
     clarification: str | None = None
 
 
-@Services(KnowledgeSearchService, GuidedResearchService)
+@Services(KnowledgeSearchService)
 class KnowledgeFindService(Service):
-    """Investiga las fuentes y sintetiza exclusivamente las tres primeras."""
+    """Investiga el corpus y sintetiza exclusivamente la evidencia verificada."""
 
     KnowledgeSearchService: KnowledgeSearchService
-    GuidedResearchService: GuidedResearchService
 
     def __init__(
         self,
@@ -57,6 +53,8 @@ class KnowledgeFindService(Service):
         catalog=None,
         planner=None,
         configuration_service=None,
+        research_service=None,
+        specialist=None,
     ) -> None:
         super().__init__()
         self._search_service = search_service
@@ -64,6 +62,8 @@ class KnowledgeFindService(Service):
         self._catalog = catalog
         self._planner = planner or JevResearchPlanner()
         self._configuration = configuration_service or AIConfigurationService()
+        self._research_service = research_service
+        self._specialist = specialist
 
     async def _destinations(self, area, db, search_service):
         """Resuelve el catálogo autorizado vía el resolver compartido."""
@@ -88,50 +88,63 @@ class KnowledgeFindService(Service):
             return None, error
         search_service = self._search_service or self.KnowledgeSearchService
         destinations = await self._destinations(area, db, search_service)
-        result, error = await self.GuidedResearchService.research(
-            "find",
+        language_tag = resolve_language(None, query, fallback=language or "en")
+        research = self._research_service
+        if research is None:
+            specialist = self._specialist
+            if specialist is None:
+                specialist = await self._planner.specialist_provider(db=db)
+            research = KnowledgeFindResearchService(
+                search=search_service,
+                planner=self._planner,
+                specialist=specialist,
+            )
+        result, error = await research.research(
             query,
             destinations,
-            configuration.find_budget,
-            search=search_service,
-            planner=self._planner,
+            rounds=configuration.find_budget,
+            retrieval_budget=configuration.search_budget,
             db=db,
+            locale=language_tag,
         )
         if error:
             return None, error
-        language_tag = resolve_language(language, query)
-        clarification = (
-            resolve_clarification(result.clarification, language_tag)
-            if result.termination == TERMINATION_CLARIFICATION
-            else None
-        )
-        hits = result.hits[:FIND_SOURCE_LIMIT]
-        if not hits:
-            if clarification:
-                return KnowledgeFindResult(
-                    synthesis=None,
-                    sources=(),
-                    partial_coverage=result.partial_coverage,
-                    retrieval=result.retrieval,
-                    clarification=clarification,
-                ), None
+        clarification = result.clarification
+        if result.termination == TERMINATION_CLARIFICATION and clarification:
+            return KnowledgeFindResult(
+                synthesis=None,
+                sources=(),
+                partial_coverage=result.partial_coverage,
+                retrieval=result.retrieval,
+                clarification=clarification,
+            ), None
+        evidence = result.evidence
+        if not evidence:
             return None, None
 
         sources = tuple(
             Source(
-                reference=hit.reference,
-                path=hit.path,
-                commit=hit.commit,
-                excerpt=hit.excerpt,
-                score=hit.score,
+                reference=item.reference,
+                path=item.path,
+                commit=item.commit,
+                excerpt=item.excerpt,
+                score=item.score,
             )
-            for hit in hits
+            for item in evidence
         )
         synthesis = None
         if configuration.synthesis_budget > 0:
             provider = self._synthesis_provider
             if provider is None:
                 provider = await configured_synthesis_provider(db=db)
+            trace(
+                "find.synthesis.request",
+                evidence_count=len(sources),
+                references=[source.reference for source in sources],
+                language=language_tag,
+                synthesis_budget=configuration.synthesis_budget,
+                partial_coverage=result.partial_coverage,
+            )
             synthesis = await provider.generate(
                 SynthesisInput(
                     system_prompt=(
@@ -146,9 +159,23 @@ class KnowledgeFindService(Service):
                     operation_id=uuid4().hex,
                 )
             )
+            trace(
+                "find.synthesis.response",
+                citations=list(synthesis.citations),
+                text=preview(synthesis.text),
+            )
         return KnowledgeFindResult(
             synthesis=synthesis,
-            sources=tuple(hits),
+            sources=tuple(
+                SearchHit(
+                    reference=item.reference,
+                    path=item.path,
+                    commit=item.commit,
+                    excerpt=item.excerpt,
+                    score=item.score,
+                )
+                for item in evidence
+            ),
             partial_coverage=result.partial_coverage,
             retrieval=result.retrieval,
             clarification=clarification,

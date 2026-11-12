@@ -1,48 +1,32 @@
-"""Planificador de investigación guiada sobre un catálogo cerrado.
+"""Planificador JEV de investigación guiada, respaldado por el modelo configurado.
 
-Misma regla de afinidad cerrada que ``JevDestinationSelector``: puntúa
-cada destino autorizado por solape léxico con la instrucción y nunca
-propone un destino fuera del catálogo ni repite una acción ya
-ejecutada. Si ningún destino se distingue lo suficiente, pide
-aclaración y no busca. Es determinista: no llama a ningún proveedor.
+El planner recibe la instrucción, el catálogo que el backend ya autorizó, la
+evidencia recuperada y las iteraciones restantes, y devuelve un plan
+estructurado. No concede permisos ni amplía límites: el backend valida cada
+ID contra el catálogo y el coordinador acota las acciones al presupuesto.
+Sin un modelo configurado no hay selección léxica de respaldo: la operación
+falla de forma explícita.
 """
 
-import re
-import unicodedata
-
-from ...ai.providers.contracts import AuthorizedDestination, resolve_language
+from ...ai.classifier.openrouter import configured_research_planner_provider
+from ...ai.providers.contracts import (
+    ResearchMemorySummary,
+    ResearchPlanningAction,
+    ResearchPlanningInput,
+    ResearchPlanningResult,
+    ResearchToolReviewInput,
+    ResearchToolReviewResult,
+    ResearchVerificationInput,
+    ResearchVerificationResult,
+    resolve_language,
+)
+from ..exceptions import ValidationFailedError
 from .guided import (
     DEFAULT_CLARIFICATION,
     ResearchAction,
     ResearchPlan,
     ResearchPlanInput,
-    action_signature,
 )
-
-_WORD = re.compile(r"[^\W\d_]+", re.UNICODE)
-
-DESTINATION_SELECTION_MIN_CONFIDENCE = 0.8
-"""Confianza mínima de afinidad para proponer un destino en la investigación guiada.
-
-Es un umbral de selección sobre el catálogo cerrado, con regla de afinidad
-determinista. No es ``CLASSIFIER_MIN_CONFIDENCE``: ese valor pertenece al
-clasificador de contenido y a la decisión de promoción, no a la propuesta
-de destinos de la investigación.
-"""
-
-
-def _terms(text: str) -> set[str]:
-    """Términos normalizados: caso, acentos y plural llano simétrico."""
-    normalized = unicodedata.normalize("NFKC", text or "").casefold()
-    normalized = "".join(
-        char
-        for char in unicodedata.normalize("NFD", normalized)
-        if unicodedata.category(char) != "Mn"
-    )
-    return {
-        word[:-1] if len(word) > 3 and word.endswith("s") else word
-        for word in _WORD.findall(normalized)
-    }
 
 
 def localized_clarification(language: str = "") -> str:
@@ -63,53 +47,103 @@ def resolve_clarification(
 
 
 class JevResearchPlanner:
-    """Propone búsquedas sobre destinos ya autorizados."""
+    """Propone búsquedas sobre destinos ya autorizados mediante el modelo JEV."""
 
-    def __init__(self, threshold: float | None = None) -> None:
-        self._threshold = (
-            threshold if threshold is not None else DESTINATION_SELECTION_MIN_CONFIDENCE
-        )
+    def __init__(self, provider=None) -> None:
+        self._provider = provider
 
     async def plan(self, input: ResearchPlanInput) -> ResearchPlan:
-        terms = _terms(input.instruction)
-        if not terms or not input.destinations:
-            return ResearchPlan(clarification=self._clarify(input.instruction))
+        provider = self._provider
+        if provider is None:
+            provider = await configured_research_planner_provider(db=input.db)
 
-        scored: list[tuple[float, AuthorizedDestination]] = []
-        for destination in input.destinations:
-            haystack = " ".join(
-                (destination.category, destination.area, destination.description)
-            ).lower()
-            words = _terms(haystack)
-            overlap = len(terms & words)
-            scored.append((overlap / max(1, len(terms)), destination))
-        scored.sort(key=lambda item: (-item[0], item[1].id))
+        result = await provider.plan_research(
+            ResearchPlanningInput(
+                mode=input.mode,
+                instruction=input.instruction,
+                destinations=tuple(input.destinations),
+                remaining_budget=input.remaining_budget,
+                remaining_retrieval_budget=input.remaining_retrieval_budget,
+                locale=resolve_language(None, input.instruction),
+                memory=tuple(
+                    ResearchMemorySummary(
+                        destination_id=entry.destination_id,
+                        query=entry.query,
+                        hit_count=entry.hit_count,
+                        references=tuple(entry.references),
+                    )
+                    for entry in input.memory
+                ),
+            )
+        )
+        if not isinstance(result, ResearchPlanningResult):
+            raise ValidationFailedError(
+                "The research planner returned an invalid plan."
+            )
 
-        best = scored[0][0]
-        if best < self._threshold:
-            return ResearchPlan(clarification=self._clarify(input.instruction))
-
-        minimum = max(self._threshold, best * DESTINATION_SELECTION_MIN_CONFIDENCE)
-        selected = [destination for score, destination in scored if score >= minimum]
-
-        query = input.instruction.strip()
-        searched = {entry.signature for entry in input.memory}
+        allowed = {destination.id for destination in input.destinations}
         actions: list[ResearchAction] = []
-        for destination in selected:
-            if len(actions) >= max(1, input.remaining_budget):
-                break
-            signature = action_signature(destination.id, query)
-            if signature in searched:
-                continue
-            actions.append(ResearchAction(destination.id, query))
+        for action in result.actions:
+            if (
+                not isinstance(action, ResearchPlanningAction)
+                or action.destination_id not in allowed
+            ):
+                raise ValidationFailedError(
+                    "The research planner proposed a destination outside the "
+                    "authorized catalog."
+                )
+            query = (action.query or "").strip()
+            if not query:
+                raise ValidationFailedError(
+                    "The research planner proposed an empty query."
+                )
+            actions.append(ResearchAction(action.destination_id, query))
 
-        if not actions:
-            # Todo lo que había que proponer ya está en la memoria: el
-            # planificador está satisfecho.
-            return ResearchPlan()
-        return ResearchPlan(actions=tuple(actions))
+        retrieval_budget = (
+            input.remaining_retrieval_budget or input.remaining_budget
+        )
+        limit = max(0, retrieval_budget)
+        if input.mode == "find":
+            limit = min(1, limit)
+        actions = actions[:limit]
+        questions = tuple(
+            question.strip()
+            for question in result.research_questions
+            if isinstance(question, str) and question.strip()
+        )
+        clarification = (result.clarification or "").strip() or None
+        return ResearchPlan(
+            actions=tuple(actions),
+            clarification=clarification,
+            research_questions=questions,
+        )
 
-    @staticmethod
-    def _clarify(instruction: str) -> str:
-        language = resolve_language(None, instruction)
-        return localized_clarification(language)
+    async def review_tool_action(
+        self, input: ResearchToolReviewInput, *, db=None
+    ) -> ResearchToolReviewResult:
+        """Delega el juicio exacto de una herramienta al proveedor JEV."""
+        provider = await self.specialist_provider(db=db)
+        result = await provider.review_research_tool(input)
+        if not isinstance(result, ResearchToolReviewResult):
+            raise ValidationFailedError(
+                "The research planner returned an invalid tool review."
+            )
+        return result
+
+    async def verify(
+        self, input: ResearchVerificationInput, *, db=None
+    ) -> ResearchVerificationResult:
+        """Delega la verificación de suficiencia al proveedor JEV."""
+        provider = await self.specialist_provider(db=db)
+        result = await provider.verify_research(input)
+        if not isinstance(result, ResearchVerificationResult):
+            raise ValidationFailedError(
+                "The research planner returned an invalid verification."
+            )
+        return result
+
+    async def specialist_provider(self, *, db=None):
+        """Proveedor configurado para el especialista y el jurado."""
+        return self._provider or await configured_research_planner_provider(
+            db=db
+        )

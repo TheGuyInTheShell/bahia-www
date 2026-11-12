@@ -31,12 +31,19 @@ from src.modules.ai.errors import (
     RateLimitedError,
 )
 from src.modules.ai.providers.contracts import (
+    AuthorizedDestination,
     ChoiceClassificationInput,
     ClassifierInput,
     EmbeddingInput,
+    ResearchEvidence,
+    ResearchPlanningInput,
+    ResearchToolAction,
+    ResearchToolReviewInput,
+    ResearchVerificationInput,
     Source,
     SynthesisInput,
     chunk_text,
+    detect_language,
     text_hash,
 )
 from src.modules.ai.providers.retry import ProviderFailure, call_with_retries
@@ -359,6 +366,94 @@ class TestOpenRouterClassifierProvider:
         assert provider.available is True
 
 
+class TestOpenRouterResearchPlanner:
+    """Plan estructurado de investigación dentro del catálogo autorizado."""
+
+    def _destination(self) -> AuthorizedDestination:
+        return AuthorizedDestination(
+            id="knowledge:definitions:sistemas",
+            scope="knowledge",
+            repo_ref="knowledge",
+            workspace_id=None,
+            category="definitions",
+            area="sistemas",
+            description="documentos vectoriales",
+        )
+
+    def _input(self) -> ResearchPlanningInput:
+        return ResearchPlanningInput(
+            mode="search",
+            instruction="¿Qué sabemos de los documentos vectoriales?",
+            destinations=(self._destination(),),
+            remaining_budget=2,
+            remaining_retrieval_budget=3,
+            locale="es",
+        )
+
+    @pytest.mark.asyncio
+    async def test_parses_a_valid_research_plan(self):
+        client = AsyncMock()
+        client.chat.completions.create.return_value.choices = [
+            AsyncMock(
+                message=AsyncMock(
+                    content=(
+                        '{"actions":[{"destination_id":'
+                        '"knowledge:definitions:sistemas","query":"vectoriales"}],'
+                        '"clarification":null,'
+                        '"research_questions":["vectoriales"]}'
+                    )
+                )
+            )
+        ]
+        provider = OpenRouterClassifierProvider(
+            api_key="test-key", model="test/classifier", client=client
+        )
+
+        result = await provider.plan_research(self._input())
+
+        assert result.actions[0].destination_id == "knowledge:definitions:sistemas"
+        assert result.actions[0].query == "vectoriales"
+        assert result.research_questions == ("vectoriales",)
+        assert result.clarification is None
+        call = client.chat.completions.create.call_args.kwargs
+        assert call["model"] == "test/classifier"
+        assert call["response_format"]["json_schema"]["name"] == (
+            "guided_research_plan"
+        )
+        payload = call["messages"][1]["content"]
+        assert '"remaining_budget": 2' in payload
+        assert '"remaining_retrieval_budget": 3' in payload
+        assert '"locale": "es"' in payload
+
+    @pytest.mark.asyncio
+    async def test_rejects_invalid_json_and_unauthorized_destinations(self):
+        for content in (
+            "not json",
+            '{"actions":[{"destination_id":"knowledge:secret:otra",'
+            '"query":"x"}],"clarification":null}',
+            '{"actions":[{"destination_id":'
+            '"knowledge:definitions:sistemas","query":"  "}],'
+            '"clarification":null}',
+        ):
+            client = AsyncMock()
+            client.chat.completions.create.return_value.choices = [
+                AsyncMock(message=AsyncMock(content=content))
+            ]
+            provider = OpenRouterClassifierProvider(
+                api_key="test-key", model="test/classifier", client=client
+            )
+
+            with pytest.raises(InvalidProviderOutputError):
+                await provider.plan_research(self._input())
+
+    @pytest.mark.asyncio
+    async def test_requires_credentials(self):
+        provider = OpenRouterClassifierProvider(api_key="", model="test/classifier")
+
+        with pytest.raises(ProviderUnavailableError):
+            await provider.plan_research(self._input())
+
+
 class TestSynthesisProvider:
     def _input(self, language: str = "es") -> SynthesisInput:
         return SynthesisInput(
@@ -574,3 +669,144 @@ class TestOpenRouterEmbeddingProvider:
                 await provider.embed(
                     EmbeddingInput(texts=("Knowledge",), content_hash="root", model_version="1")
                 )
+
+
+class TestOpenRouterResearchJury:
+    """Jurado JEV y verificador de evidencia con salida estructurada."""
+
+    def _destination(self) -> AuthorizedDestination:
+        return AuthorizedDestination(
+            id="knowledge:definitions:sistemas",
+            scope="knowledge",
+            repo_ref="knowledge",
+            workspace_id=None,
+            category="definitions",
+            area="sistemas",
+            description="documentos vectoriales",
+        )
+
+    def _review_input(self) -> ResearchToolReviewInput:
+        return ResearchToolReviewInput(
+            instruction="¿Qué sabemos de los documentos vectoriales?",
+            locale="es",
+            destinations=(self._destination(),),
+            action=ResearchToolAction(
+                tool="search",
+                destination_id="knowledge:definitions:sistemas",
+                query="vectoriales",
+            ),
+            remaining_rounds=2,
+            remaining_retrieval_budget=3,
+        )
+
+    def _verification_input(self) -> ResearchVerificationInput:
+        return ResearchVerificationInput(
+            mode="find",
+            instruction="¿Qué sabemos de los documentos vectoriales?",
+            locale="es",
+            destinations=(self._destination(),),
+            evidence=(
+                ResearchEvidence(
+                    reference="definitions/sistemas/vector.md@abc",
+                    path="definitions/sistemas/vector.md",
+                    excerpt="Los documentos vectoriales se indexan.",
+                ),
+            ),
+            remaining_rounds=1,
+            remaining_retrieval_budget=2,
+        )
+
+    @pytest.mark.asyncio
+    async def test_reviews_a_tool_action_with_a_structured_decision(self):
+        client = AsyncMock()
+        client.chat.completions.create.return_value.choices = [
+            AsyncMock(
+                message=AsyncMock(
+                    content='{"approved": true, "reason": "authorized search"}'
+                )
+            )
+        ]
+        provider = OpenRouterClassifierProvider(
+            api_key="test-key", model="test/classifier", client=client
+        )
+
+        result = await provider.review_research_tool(self._review_input())
+
+        assert result.approved is True
+        assert result.reason == "authorized search"
+        call = client.chat.completions.create.call_args.kwargs
+        assert call["response_format"]["json_schema"]["name"] == (
+            "research_tool_review"
+        )
+        payload = call["messages"][1]["content"]
+        assert '"remaining_rounds": 2' in payload
+        assert '"remaining_retrieval_budget": 3' in payload
+
+    @pytest.mark.asyncio
+    async def test_rejects_invalid_jury_output(self):
+        for content in (
+            "not json",
+            '{"approved": "yes", "reason": "x"}',
+            '{"approved": true}',
+        ):
+            client = AsyncMock()
+            client.chat.completions.create.return_value.choices = [
+                AsyncMock(message=AsyncMock(content=content))
+            ]
+            provider = OpenRouterClassifierProvider(
+                api_key="test-key", model="test/classifier", client=client
+            )
+
+            with pytest.raises(InvalidProviderOutputError):
+                await provider.review_research_tool(self._review_input())
+
+    @pytest.mark.asyncio
+    async def test_verifies_evidence_with_a_structured_status(self):
+        client = AsyncMock()
+        client.chat.completions.create.return_value.choices = [
+            AsyncMock(
+                message=AsyncMock(
+                    content='{"status": "continue", "reason": "missing detail"}'
+                )
+            )
+        ]
+        provider = OpenRouterClassifierProvider(
+            api_key="test-key", model="test/classifier", client=client
+        )
+
+        result = await provider.verify_research(self._verification_input())
+
+        assert result.status == "continue"
+        assert result.reason == "missing detail"
+        call = client.chat.completions.create.call_args.kwargs
+        assert call["response_format"]["json_schema"]["name"] == (
+            "research_verification"
+        )
+        payload = call["messages"][1]["content"]
+        assert '"remaining_rounds": 1' in payload
+        assert '"remaining_retrieval_budget": 2' in payload
+        assert "definitions/sistemas/vector.md@abc" in payload
+
+    @pytest.mark.asyncio
+    async def test_rejects_an_unknown_verification_status(self):
+        client = AsyncMock()
+        client.chat.completions.create.return_value.choices = [
+            AsyncMock(
+                message=AsyncMock(
+                    content='{"status": "thinking", "reason": "x"}'
+                )
+            )
+        ]
+        provider = OpenRouterClassifierProvider(
+            api_key="test-key", model="test/classifier", client=client
+        )
+
+        with pytest.raises(InvalidProviderOutputError):
+            await provider.verify_research(self._verification_input())
+
+
+def test_detects_spanish_in_a_short_architecture_query():
+    assert (
+        detect_language("arquitectura del sistema y convenciones de codigo")
+        == "es"
+    )
