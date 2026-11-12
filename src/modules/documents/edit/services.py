@@ -15,6 +15,21 @@ from ..errors import MergeConflictError, RevisionConflictError
 from ..git.schemas import CommitContext, CommitResult, MergeResult
 from ..git.services import GitService
 from ..proposal.schemas import EditProposal
+from ..proposal.validation import ValidationService
+from typing import Protocol
+
+
+class ConflictResolver(Protocol):
+    """Resolución propuesta para un conflicto externo de contenido."""
+
+    async def resolve(
+        self,
+        *,
+        path: str,
+        base: str,
+        current: str,
+        incoming: str,
+    ) -> str | None: ...
 
 
 class EditService:
@@ -31,10 +46,22 @@ class EditService:
     ) -> CommitResult:
         """Aplica la propuesta y confirma un único commit.
 
+        La edición congela la cola del repositorio: ninguna promoción puede
+        escribir entre la lectura, la fusión y el commit.
+
         Lanza ``RevisionConflictError`` cuando el HEAD avanzó y los
         cambios se solapan: en ese caso el documento conserva su estado
         actual y quien lo pidió puede reformular.
         """
+        with self._git.writer.exclusive():
+            return self._apply_locked(proposal, context, message)
+
+    def _apply_locked(
+        self,
+        proposal: EditProposal,
+        context: CommitContext,
+        message: str = "",
+    ) -> CommitResult:
         expected_head = proposal.base_commit
         current_head = self._git.head_commit_for(proposal.path)
 
@@ -51,8 +78,17 @@ class EditService:
                 )
             content = merge.merged
 
-        self._git.write_atomic(proposal.path, content)
+        return self._commit(proposal, content, context, message)
 
+    def _commit(
+        self,
+        proposal: EditProposal,
+        content: str,
+        context: CommitContext,
+        message: str = "",
+    ) -> CommitResult:
+        """Escribe el contenido ya decidido y confirma el único commit."""
+        self._git.write_atomic(proposal.path, content)
         commit_context = context
         if not commit_context.source:
             commit_context = CommitContext(
@@ -73,19 +109,26 @@ class EditService:
             expected_head=self._git.head_commit(),
         )
 
-    def apply_or_conflict(
+    async def apply_or_conflict(
         self,
         proposal: EditProposal,
         context: CommitContext,
         message: str = "",
+        resolver: ConflictResolver | None = None,
     ) -> tuple[CommitResult | None, MergeResult | None]:
         """Aplica la propuesta o devuelve el contexto del conflicto.
 
         Variante que no lanza: el controller decide cómo presentar el
-        conflicto al cliente.
+        conflicto al cliente. En un solapamiento, un resolver LLM opcional
+        recibe base/actual/entrante; su resultado se revalida contra la ruta y
+        el esquema OKF antes de escribir. El resolver se ejecuta fuera de la
+        cola del repositorio y, al readmitirla, se comprueba que el documento
+        no haya vuelto a cambiar.
         """
         expected_head = proposal.base_commit
         current_head = self._git.head_commit_for(proposal.path)
+        resolution: str | None = None
+        observed_head = current_head
 
         if current_head and expected_head and current_head != expected_head:
             current_content = self._git.read(proposal.path)
@@ -96,7 +139,43 @@ class EditService:
                 proposal.proposed_content,
             )
             if merge.conflict:
-                return None, merge
+                if resolver is None:
+                    return None, merge
+                resolution = await resolver.resolve(
+                    path=proposal.path,
+                    base=proposal.base_content,
+                    current=current_content,
+                    incoming=proposal.proposed_content,
+                )
+                if not resolution or not self._valid_resolution(
+                    proposal, resolution
+                ):
+                    return None, merge
 
-        commit = self.apply(proposal, context, message)
-        return commit, None
+        with self._git.writer.exclusive():
+            if resolution is not None:
+                if (
+                    self._git.head_commit_for(proposal.path)
+                    != observed_head
+                ):
+                    current_content = self._git.read(proposal.path)
+                    merge = self._git.merge_three_way(
+                        proposal.path,
+                        proposal.base_content,
+                        current_content,
+                        proposal.proposed_content,
+                    )
+                    return None, merge
+                return self._commit(proposal, resolution, context, message), None
+
+            commit = self._apply_locked(proposal, context, message)
+            return commit, None
+
+    def _valid_resolution(
+        self, proposal: EditProposal, content: str
+    ) -> bool:
+        """Revalida la resolución antes de confirmarla."""
+        validator = ValidationService(self._git)
+        reasons = validator.validate_path(proposal.path)
+        reasons.extend(validator.validate_okf(content))
+        return not reasons

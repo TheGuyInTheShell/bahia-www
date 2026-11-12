@@ -15,7 +15,7 @@ Invariantes que este servicio respeta:
   el contexto para reformular;
 - **HEAD verificado**: se comprueba la revisión esperada justo antes de
   confirmar;
-- **commits serializados**: un lock por repositorio evita dos commits
+- **commits serializados**: una cola por repositorio evita dos escrituras
   concurrentes sobre el mismo árbol.
 """
 
@@ -44,11 +44,12 @@ from ..errors import (
     PathNotAllowedError,
     RevisionConflictError,
 )
+from .queue import RepositoryWriteQueue
 from .schemas import CommitBundle, CommitContext, CommitResult, DiffResult, MergeResult
 
-#: Lock por repositorio: serializa los commits sobre el mismo árbol.
-_REPO_LOCKS: dict[str, threading.Lock] = {}
-_LOCKS_GUARD = threading.Lock()
+#: Cola por repositorio: serializa las escrituras sobre el mismo árbol.
+_REPO_QUEUES: dict[str, RepositoryWriteQueue] = {}
+_QUEUES_GUARD = threading.Lock()
 
 #: Trailers de auditoría que no forman parte del memo indexado.
 _TRAILER_NAMES = frozenset(
@@ -62,13 +63,13 @@ _TRAILER_NAMES = frozenset(
 )
 
 
-def _lock_for(repo_id: str) -> threading.Lock:
-    with _LOCKS_GUARD:
-        lock = _REPO_LOCKS.get(repo_id)
-        if lock is None:
-            lock = threading.Lock()
-            _REPO_LOCKS[repo_id] = lock
-        return lock
+def _queue_for(repo_id: str) -> RepositoryWriteQueue:
+    with _QUEUES_GUARD:
+        queue = _REPO_QUEUES.get(repo_id)
+        if queue is None:
+            queue = RepositoryWriteQueue()
+            _REPO_QUEUES[repo_id] = queue
+        return queue
 
 
 class GitService:
@@ -77,6 +78,7 @@ class GitService:
     def __init__(self, root: Path, repo_id: str = ""):
         self._root = Path(root)
         self._repo_id = repo_id or str(self._root)
+        self._writer = _queue_for(self._repo_id)
 
     # --- Utilidades -------------------------------------------------------
 
@@ -87,6 +89,11 @@ class GitService:
     @property
     def repo_id(self) -> str:
         return self._repo_id
+
+    @property
+    def writer(self) -> RepositoryWriteQueue:
+        """Cola compartida de escrituras del repositorio."""
+        return self._writer
 
     def _run(self, *args: str, check: bool = True) -> subprocess.CompletedProcess:
         """Ejecuta un comando Git en el repositorio."""
@@ -272,7 +279,7 @@ class GitService:
         reconciliación y la fusión de tres vías se encargan del caso
         general.
         """
-        with _lock_for(self._repo_id):
+        with self.writer.write():
             current_head = self.head_commit()
             if expected_head is not None and current_head != expected_head:
                 raise RevisionConflictError(

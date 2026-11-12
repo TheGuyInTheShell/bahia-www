@@ -60,6 +60,25 @@ def context() -> CommitContext:
     )
 
 
+class FakeConflictResolver:
+    """Resolver determinista para probar la validación del backend."""
+
+    def __init__(self, resolution: str | None) -> None:
+        self.resolution = resolution
+        self.calls: list[dict] = []
+
+    async def resolve(self, *, path, base, current, incoming):
+        self.calls.append(
+            {
+                "path": path,
+                "base": base,
+                "current": current,
+                "incoming": incoming,
+            }
+        )
+        return self.resolution
+
+
 class TestReading:
     def test_a_document_is_read_with_its_provenance(self, git, documents):
         git.write_atomic("reports/daily.md", VALID_DOCUMENT)
@@ -317,7 +336,8 @@ class TestApplication:
         assert "UNO" in content
         assert "cuatro" in content
 
-    def test_the_conflict_variant_returns_the_context(self, git):
+    @pytest.mark.asyncio
+    async def test_the_conflict_variant_returns_the_context(self, git):
         git.write_atomic("reports/daily.md", "uno\ndos\ntres\n")
         git.commit(["reports/daily.md"], "Informe", context())
 
@@ -328,9 +348,80 @@ class TestApplication:
         git.write_atomic("reports/daily.md", "uno\nDOS\ntres\n")
         git.commit(["reports/daily.md"], "Otro cambio", context())
 
-        commit, conflict = EditService(git).apply_or_conflict(proposal, context())
+        commit, conflict = await EditService(git).apply_or_conflict(
+            proposal, context()
+        )
 
         assert commit is None
         assert conflict is not None
         assert conflict.conflict is True
         assert conflict.conflict_diff
+
+    @pytest.mark.asyncio
+    async def test_a_valid_conflict_resolution_is_committed(self, git):
+        resolved = VALID_DOCUMENT.replace(
+            "Contenido del informe.", "Contenido actualizado y propuesto."
+        )
+        git.write_atomic("reports/daily.md", VALID_DOCUMENT)
+        git.commit(["reports/daily.md"], "Informe", context())
+
+        proposal = ProposalService(git).propose(
+            "reports/daily.md",
+            VALID_DOCUMENT.replace("Contenido del informe.", "Contenido propuesto."),
+            operation_id="op-2",
+        )
+        git.write_atomic(
+            "reports/daily.md",
+            VALID_DOCUMENT.replace("Contenido del informe.", "Contenido actualizado."),
+        )
+        git.commit(["reports/daily.md"], "Otro cambio", context())
+        resolver = FakeConflictResolver(resolved)
+
+        commit, conflict = await EditService(git).apply_or_conflict(
+            proposal, context(), resolver=resolver
+        )
+
+        assert conflict is None
+        assert commit is not None
+        assert git.read("reports/daily.md") == resolved
+        assert resolver.calls == [
+            {
+                "path": "reports/daily.md",
+                "base": VALID_DOCUMENT,
+                "current": VALID_DOCUMENT.replace(
+                    "Contenido del informe.", "Contenido actualizado."
+                ),
+                "incoming": VALID_DOCUMENT.replace(
+                    "Contenido del informe.", "Contenido propuesto."
+                ),
+            }
+        ]
+
+    @pytest.mark.asyncio
+    async def test_an_invalid_conflict_resolution_is_not_committed(self, git):
+        git.write_atomic("reports/daily.md", VALID_DOCUMENT)
+        git.commit(["reports/daily.md"], "Informe", context())
+
+        proposal = ProposalService(git).propose(
+            "reports/daily.md",
+            VALID_DOCUMENT.replace("Contenido del informe.", "Contenido propuesto."),
+            operation_id="op-2",
+        )
+        current = VALID_DOCUMENT.replace(
+            "Contenido del informe.", "Contenido actualizado."
+        )
+        git.write_atomic("reports/daily.md", current)
+        latest = git.commit(["reports/daily.md"], "Otro cambio", context())
+        head = git.head_commit()
+        resolver = FakeConflictResolver("# Sin frontmatter\n")
+
+        commit, conflict = await EditService(git).apply_or_conflict(
+            proposal, context(), resolver=resolver
+        )
+
+        assert commit is None
+        assert conflict is not None
+        assert conflict.conflict is True
+        assert git.read("reports/daily.md") == current
+        assert git.head_commit() == head
+        assert latest.commit == head
