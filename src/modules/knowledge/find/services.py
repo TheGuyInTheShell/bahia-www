@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from uuid import uuid4
 
 from core.config.settings import settings
-from core.lib.debug import preview, trace
+from core.lib.debug import emit_test_trace, preview, trace
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
 from core.lib.decorators.services import Services
 from core.lib.register.service import Service
@@ -144,6 +144,23 @@ class KnowledgeFindService(Service):
                 language=language_tag,
                 synthesis_budget=configuration.synthesis_budget,
                 partial_coverage=result.partial_coverage,
+            )
+            emit_test_trace(
+                "synthesis.context",
+                instruction=query,
+                language=language_tag,
+                synthesis_budget=configuration.synthesis_budget,
+                partial_coverage=result.partial_coverage,
+                sources=[
+                    {
+                        "reference": source.reference,
+                        "path": source.path,
+                        "commit": source.commit,
+                        "excerpt": source.excerpt,
+                        "score": source.score,
+                    }
+                    for source in sources
+                ],
             )
             synthesis = await provider.generate(
                 SynthesisInput(

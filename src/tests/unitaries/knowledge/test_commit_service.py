@@ -988,3 +988,101 @@ class TestCommitOperationFlow:
         assert "artifact" in manifest.type_choices
         assert "artifact" not in text.type_choices
 
+
+@pytest.mark.asyncio
+async def test_trace_records_validation_classification_and_prepared_snapshot(
+    tmp_path, trace_run
+):
+    git = build_git(tmp_path)
+    service = build_service(git, tmp_path, FakeClassifier())
+    service.CommitNormalizerService = normalized(DECISION)
+    head = git.head_commit()
+
+    result, error = await service.prepare("texto del chat", db=None)
+
+    assert error is None
+    assert git.head_commit() == head
+    assert [event["event"] for event in trace_run] == [
+        "commit.validation.result",
+        "commit.classifier.type",
+        "commit.classifier.area",
+        "commit.prepared",
+    ]
+    validation = trace_run[0]["data"]
+    assert validation["attempt"] == 1
+    assert validation["issue_codes"] == []
+    chosen_type = trace_run[1]["data"]
+    assert chosen_type["source"] == "classifier"
+    assert chosen_type["choice"] == "decision"
+    assert chosen_type["confidence"] == 0.9
+    assert chosen_type["clarification"] is False
+    chosen_area = trace_run[2]["data"]
+    assert chosen_area["choice"] == "sistemas"
+    assert chosen_area["confidence"] == 0.9
+    prepared = trace_run[3]["data"]
+    assert prepared["document_type"] == "decision"
+    assert prepared["category"] == "decisions"
+    assert prepared["area"] == "sistemas"
+    assert prepared["normalized"] is True
+    assert prepared["type_confidence"] == 0.9
+
+
+@pytest.mark.asyncio
+async def test_trace_records_a_type_clarification_without_classifying_area(
+    tmp_path, trace_run
+):
+    git = build_git(tmp_path)
+    head = git.head_commit()
+    service = build_service(
+        git, tmp_path, FakeClassifier(type_confidence=0.2)
+    )
+    service.CommitNormalizerService = normalized(DECISION)
+
+    result, error = await service.prepare("texto del chat", db=None)
+
+    assert error is None
+    assert result.status == "needs_clarification"
+    assert git.head_commit() == head
+    assert [event["event"] for event in trace_run] == [
+        "commit.validation.result",
+        "commit.classifier.type",
+        "commit.clarification",
+    ]
+    assert trace_run[1]["data"]["clarification"] is True
+    clarification = trace_run[2]["data"]
+    assert clarification["needs"] == "type"
+    assert clarification["type_confidence"] == 0.2
+    assert clarification["document_type"] == ""
+
+
+@pytest.mark.asyncio
+async def test_trace_records_a_normalizer_failure_stage(tmp_path, trace_run):
+    from unittest.mock import AsyncMock
+
+    git = build_git(tmp_path)
+    service = build_service(git, tmp_path, FakeClassifier())
+    failing = AsyncMock()
+    failing.normalize.return_value = (
+        None,
+        ProviderUnavailableError("The commit normalizer is not configured."),
+    )
+    service.CommitNormalizerService = failing
+
+    result, error = await service.prepare("texto del chat", db=None)
+
+    assert result is None
+    assert error is not None
+    assert [event["event"] for event in trace_run] == ["commit.prepare.failed"]
+    assert trace_run[0]["data"]["stage"] == "normalize"
+    assert trace_run[0]["data"]["code"] == "PROVIDER_UNAVAILABLE"
+
+
+@pytest.mark.asyncio
+async def test_no_trace_events_without_a_bound_context(tmp_path, trace_events):
+    git = build_git(tmp_path)
+    service = build_service(git, tmp_path, FakeClassifier())
+    service.CommitNormalizerService = normalized(DECISION)
+
+    await service.prepare("texto del chat", db=None)
+
+    assert trace_events == []

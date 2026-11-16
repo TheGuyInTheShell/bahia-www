@@ -159,3 +159,165 @@ async def test_specialist_trace_records_the_flow_without_credentials(
     assert "research.specialist.response" in joined
     assert "definitions/sistemas/vector.md@abc" in joined
     assert "test-key" not in joined
+
+
+@pytest.mark.asyncio
+async def test_trace_records_the_full_specialist_prompt_and_consumed_output(
+    trace_run,
+):
+    from src.modules.ai.classifier.openrouter import (
+        RESEARCH_SPECIALIST_SYSTEM_PROMPT,
+    )
+
+    content = (
+        '{"findings":"La definición describe el índice.",'
+        '"references":["definitions/sistemas/vector.md@abc"],'
+        '"proposed_actions":[{"tool":"search",'
+        '"destination_id":"knowledge:definitions:sistemas",'
+        '"query":"flujo de indexación","reference":""}]}'
+    )
+    provider, _client = _provider(content)
+    long_excerpt = "Los documentos vectoriales se indexan. " + "x" * 800
+
+    result = await provider.run_research_specialist(
+        _input(evidence_text=long_excerpt)
+    )
+
+    assert result.findings == "La definición describe el índice."
+    request = next(
+        event
+        for event in trace_run
+        if event["event"] == "research.specialist.provider_request"
+    )
+    assert request["data"]["provider"] == "openrouter"
+    assert request["data"]["model"] == "test/classifier"
+    assert request["data"]["system_prompt"] == RESEARCH_SPECIALIST_SYSTEM_PROMPT
+    assert long_excerpt in request["data"]["user_prompt"]
+    response = next(
+        event
+        for event in trace_run
+        if event["event"] == "research.specialist.provider_response"
+    )
+    assert response["data"]["content"] == content
+    assert response["data"]["findings"] == "La definición describe el índice."
+    assert response["data"]["references"] == [
+        "definitions/sistemas/vector.md@abc"
+    ]
+    assert response["data"]["proposed_actions"][0]["query"] == "flujo de indexación"
+
+
+@pytest.mark.asyncio
+async def test_trace_records_planner_jury_and_verifier_prompts(trace_run):
+    from src.modules.ai.classifier.openrouter import (
+        RESEARCH_PLANNER_SYSTEM_PROMPT,
+        RESEARCH_TOOL_REVIEW_SYSTEM_PROMPT,
+        RESEARCH_VERIFICATION_SYSTEM_PROMPT,
+    )
+    from src.modules.ai.providers.contracts import (
+        ResearchPlanningInput,
+        ResearchToolReviewInput,
+        ResearchVerificationInput,
+        ResearchToolAction,
+    )
+
+    plan_content = (
+        '{"actions":[{"destination_id":"knowledge:definitions:sistemas",'
+        '"query":"índice"}],"clarification":null,'
+        '"research_questions":["¿Cómo se indexa?"]}'
+    )
+    review_content = '{"approved":true,"reason":"consistente"}'
+    verification_content = '{"status":"complete","reason":"cubierto"}'
+    client = AsyncMock()
+    client.chat.completions.create.side_effect = [
+        AsyncMock(
+            choices=[AsyncMock(message=AsyncMock(content=plan_content))]
+        ),
+        AsyncMock(
+            choices=[AsyncMock(message=AsyncMock(content=review_content))]
+        ),
+        AsyncMock(
+            choices=[AsyncMock(message=AsyncMock(content=verification_content))]
+        ),
+    ]
+    provider = OpenRouterClassifierProvider(
+        api_key="test-key", model="test/classifier", client=client
+    )
+
+    await provider.plan_research(
+        ResearchPlanningInput(
+            mode="find",
+            instruction="¿Cómo se indexa?",
+            destinations=(_destination(),),
+            remaining_budget=2,
+            remaining_retrieval_budget=3,
+            locale="es",
+        )
+    )
+    await provider.review_research_tool(
+        ResearchToolReviewInput(
+            instruction="¿Cómo se indexa?",
+            locale="es",
+            destinations=(_destination(),),
+            action=ResearchToolAction(
+                tool="search",
+                destination_id="knowledge:definitions:sistemas",
+                query="índice",
+            ),
+            evidence=(),
+        )
+    )
+    await provider.verify_research(
+        ResearchVerificationInput(
+            mode="find",
+            instruction="¿Cómo se indexa?",
+            locale="es",
+            destinations=(_destination(),),
+            evidence=(),
+        )
+    )
+
+    expected = {
+        "research.plan": (
+            RESEARCH_PLANNER_SYSTEM_PROMPT,
+            plan_content,
+            "¿Cómo se indexa?",
+        ),
+        "research.jury": (
+            RESEARCH_TOOL_REVIEW_SYSTEM_PROMPT,
+            review_content,
+            "consistente",
+        ),
+        "research.verification": (
+            RESEARCH_VERIFICATION_SYSTEM_PROMPT,
+            verification_content,
+            "cubierto",
+        ),
+    }
+    for prefix, (system_prompt, raw_content, consumed) in expected.items():
+        request = next(
+            event
+            for event in trace_run
+            if event["event"] == f"{prefix}.provider_request"
+        )
+        assert request["data"]["model"] == "test/classifier"
+        assert request["data"]["system_prompt"] == system_prompt
+        assert request["data"]["user_prompt"]
+        response = next(
+            event
+            for event in trace_run
+            if event["event"] == f"{prefix}.provider_response"
+        )
+        assert response["data"]["content"] == raw_content
+        assert consumed in str(response["data"])
+    assert "test-key" not in str(trace_run)
+
+
+@pytest.mark.asyncio
+async def test_no_trace_events_without_a_bound_context(trace_events):
+    provider, _client = _provider(
+        '{"findings":"","references":[],"proposed_actions":[]}'
+    )
+
+    await provider.run_research_specialist(_input())
+
+    assert trace_events == []

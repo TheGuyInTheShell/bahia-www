@@ -16,6 +16,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
+from core.lib.debug import emit_test_trace
 from core.lib.decorators.exceptions import BaseError
 
 from ...ai.normalizer.services import CommitNormalizerService
@@ -219,6 +220,7 @@ class CommitSpecialistCoordinator:
         resolved: list[_Resolved] = []
 
         for index, task in enumerate(tasks):
+            document_id = f"{slugify_title(task.perspective)}-{index + 1}"
             checkpoint = stored.get(task.perspective)
             if checkpoint is not None:
                 resolved.append(
@@ -228,6 +230,13 @@ class CommitSpecialistCoordinator:
                         destinations=catalog,
                         types=allowed_types,
                     )
+                )
+                emit_test_trace(
+                    "commit.specialist.checkpoint",
+                    document_id=checkpoint.document_id,
+                    perspective=checkpoint.perspective,
+                    rectification_status=checkpoint.rectification_status,
+                    reused=True,
                 )
                 continue
 
@@ -242,6 +251,16 @@ class CommitSpecialistCoordinator:
                 self._prior_evidence(document)
                 for document in resolved
                 if not document.issues and document.category and document.area
+            )
+            emit_test_trace(
+                "commit.specialist.round",
+                document_id=document_id,
+                perspective=task.perspective,
+                specialist=task.specialist,
+                phase="draft",
+                evidence_references=[item.reference for item in evidence],
+                prior_perspectives=[item.perspective for item in prior],
+                issues=[],
             )
             draft = await self._draft(
                 task,
@@ -258,12 +277,22 @@ class CommitSpecialistCoordinator:
             document = self._resolve(
                 task,
                 draft,
-                document_id=f"{slugify_title(task.perspective)}-{index + 1}",
+                document_id=document_id,
                 validator=validator,
                 destinations=catalog,
                 types=allowed_types,
             )
             if document.issues:
+                emit_test_trace(
+                    "commit.specialist.round",
+                    document_id=document_id,
+                    perspective=task.perspective,
+                    specialist=task.specialist,
+                    phase="rectification",
+                    evidence_references=[item.reference for item in evidence],
+                    prior_perspectives=[item.perspective for item in prior],
+                    issues=list(document.issues),
+                )
                 revised = await self._draft(
                     task,
                     source=source,
@@ -287,9 +316,29 @@ class CommitSpecialistCoordinator:
                     types=allowed_types,
                     rectification_attempts=1,
                 )
+            emit_test_trace(
+                "commit.specialist.result",
+                document_id=document.document_id,
+                perspective=task.perspective,
+                specialist=task.specialist,
+                document_type=document.document_type,
+                category=document.category,
+                area=document.area,
+                title=document.title,
+                issues=list(document.issues),
+                rectification_status=document.rectification_status,
+                rectification_attempts=document.rectification_attempts,
+            )
             resolved.append(document)
             if on_checkpoint is not None:
                 await on_checkpoint(self._checkpoint(document))
+            emit_test_trace(
+                "commit.specialist.checkpoint",
+                document_id=document.document_id,
+                perspective=task.perspective,
+                rectification_status=document.rectification_status,
+                reused=False,
+            )
 
         self._assign_paths(resolved, git)
         documents = self._documents(resolved, locale=locale)

@@ -171,3 +171,64 @@ async def test_a_missing_language_model_is_reported_explicitly(monkeypatch):
 
     with pytest.raises(ProviderUnavailableError):
         await configured_synthesis_provider(db=object())
+
+
+@pytest.mark.asyncio
+async def test_trace_records_full_prompts_and_the_consumed_answer(trace_run):
+    long_excerpt = "El reporte diario. " + "y" * 800
+    input = SynthesisInput(
+        system_prompt="Answer.",
+        user_prompt="¿Qué dice el reporte?",
+        context=(
+            Source(
+                reference="src-1",
+                path="reports/daily.md",
+                commit="abc123",
+                excerpt=long_excerpt,
+            ),
+        ),
+        language="es",
+        token_budget=512,
+        operation_id="op-1",
+    )
+    client = _client(
+        {"answer": "Las ventas subieron 5%.", "citations": ["src-1"]}
+    )
+    provider = OpenRouterSynthesisProvider(
+        model="vendor/chat", api_key="secret-key", client=client
+    )
+
+    result = await provider.generate(input)
+
+    assert result.text == "Las ventas subieron 5%."
+    request = next(
+        event for event in trace_run if event["event"] == "synthesis.request"
+    )
+    assert request["data"]["provider"] == "openrouter"
+    assert request["data"]["model"] == "vendor/chat"
+    assert "Answer in the language 'es'." in request["data"]["system_prompt"]
+    assert "¿Qué dice el reporte?" in request["data"]["user_prompt"]
+    assert long_excerpt in request["data"]["user_prompt"]
+    assert "src-1" in request["data"]["user_prompt"]
+    response = next(
+        event for event in trace_run if event["event"] == "synthesis.response"
+    )
+    assert response["data"]["provider"] == "openrouter"
+    assert response["data"]["model"] == "vendor/chat"
+    assert response["data"]["text"] == "Las ventas subieron 5%."
+    assert response["data"]["citations"] == ["src-1"]
+    assert "secret-key" not in json.dumps(trace_run)
+    assert "Authorization" not in json.dumps(trace_run)
+
+
+@pytest.mark.asyncio
+async def test_no_trace_events_without_a_bound_context(trace_events):
+    provider = OpenRouterSynthesisProvider(
+        model="vendor/chat",
+        api_key="key",
+        client=_client({"answer": "ok", "citations": []}),
+    )
+
+    await provider.generate(INPUT)
+
+    assert trace_events == []

@@ -11,8 +11,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.config.settings import settings
 from core.database import get_async_db
 from core.lib.debug import bind_correlation, reset_correlation
+from core.lib.debug.session_trace import (
+    TRACE_RUN_HEADER,
+    bind_test_trace,
+    normalize_trace_run_id,
+    reset_test_trace,
+    trace_enabled,
+)
 from core.lib.decorators import Get, Post, Put
 from core.lib.decorators.services import Services
+from core.lib.debug import emit_test_trace
 from core.lib.register import Controller
 from core.security.guards import guard
 from core.security.shield import Shield
@@ -64,6 +72,34 @@ def _ensure_find_command(content: str) -> None:
             status_code=422,
             detail="POST /knowledge/find only accepts the $[find] command.",
         )
+
+
+def _bind_request_trace(request: Request, user_id: int):
+    """Liga la petición a un run de laboratorio, o falla antes del servicio.
+
+    Sin cabecera no hay captura: el comportamiento normal no cambia. Con
+    cabecera, la captura debe estar habilitada y el run debe ser un UUID.
+    """
+    raw = request.headers.get(TRACE_RUN_HEADER)
+    if raw is None:
+        return None
+    if not trace_enabled():
+        raise HTTPException(
+            status_code=403,
+            detail="Knowledge test trace is not enabled.",
+        )
+    run_id = normalize_trace_run_id(raw)
+    if run_id is None:
+        raise HTTPException(
+            status_code=422,
+            detail=f"{TRACE_RUN_HEADER} must be a UUID.",
+        )
+    return bind_test_trace(user_id, run_id)
+
+
+def _reset_request_trace(token) -> None:
+    if token is not None:
+        reset_test_trace(token)
 
 
 def _commit_document_link(link) -> KnowledgeCommitDocumentLink:
@@ -393,6 +429,7 @@ class KnowledgeController(Controller):
         db: AsyncSession = Depends(get_async_db),
     ):
         user_id = await current_user_id(request, self.UsersService, db)
+        trace_token = _bind_request_trace(request, user_id)
         correlation = correlation_id(request)
         token = bind_correlation(correlation)
         cache = getattr(request.app.state, "CACHE", None)
@@ -464,6 +501,7 @@ class KnowledgeController(Controller):
             return _commit_response(result, payload.operation_id)
         finally:
             reset_correlation(token)
+            _reset_request_trace(trace_token)
 
     @Post("/commits/{commit_sha}/reindex")
     @Shield.need(
@@ -508,14 +546,18 @@ class KnowledgeController(Controller):
         db: AsyncSession = Depends(get_async_db),
     ):
         user_id = await current_user_id(request, self.UsersService, db)
-        result, error = await self.QueryOperationService.execute(
-            user_id=user_id,
-            instruction=payload.instruction,
-            workspace_id=None,
-            operation_id=payload.operation_id,
-            locale=active_locale(request),
-            db=db,
-        )
+        trace_token = _bind_request_trace(request, user_id)
+        try:
+            result, error = await self.QueryOperationService.execute(
+                user_id=user_id,
+                instruction=payload.instruction,
+                workspace_id=None,
+                operation_id=payload.operation_id,
+                locale=active_locale(request),
+                db=db,
+            )
+        finally:
+            _reset_request_trace(trace_token)
         if error:
             return api_error(error, correlation_id(request))
         return QueryOperationResponse(
@@ -554,64 +596,78 @@ class KnowledgeController(Controller):
         payload: KnowledgeSearchRequest,
         db: AsyncSession = Depends(get_async_db),
     ):
-        await current_user_id(request, self.UsersService, db)
-        if payload.content:
-            _ensure_search_command(payload.content)
-        mode = payload.mode
-        query = payload.query
-        area = payload.area
-        if payload.content and payload.content.strip():
-            resolution = await self.KnowledgeCommandService.resolve(
-                payload.content,
-                locale=active_locale(request),
-                db=db,
-            )
-            if resolution.command is None:
+        user_id = await current_user_id(request, self.UsersService, db)
+        trace_token = _bind_request_trace(request, user_id)
+        try:
+            if payload.content:
+                _ensure_search_command(payload.content)
+            mode = payload.mode
+            query = payload.query
+            area = payload.area
+            if payload.content and payload.content.strip():
+                resolution = await self.KnowledgeCommandService.resolve(
+                    payload.content,
+                    locale=active_locale(request),
+                    db=db,
+                )
+                if resolution.command is None:
+                    return KnowledgeSearchResponse(
+                        scope="global",
+                        retrieval="lexical",
+                        ambiguous=False,
+                        clarification=resolution.message,
+                        hits=[],
+                    )
+                mode = resolution.command.mode
+                query = resolution.command.query
+                area = resolution.command.area
+                if mode not in {"search", "search:one"}:
+                    raise HTTPException(
+                        status_code=422,
+                        detail="Use POST /knowledge/find for the $[find] command.",
+                    )
+            if not query.strip():
                 return KnowledgeSearchResponse(
                     scope="global",
                     retrieval="lexical",
                     ambiguous=False,
-                    clarification=resolution.message,
+                    clarification=None,
                     hits=[],
                 )
-            mode = resolution.command.mode
-            query = resolution.command.query
-            area = resolution.command.area
-            if mode not in {"search", "search:one"}:
-                raise HTTPException(
-                    status_code=422,
-                    detail="Use POST /knowledge/find for the $[find] command.",
+            result, error = await self.KnowledgeSearchService.guided_search(
+                mode,
+                query,
+                area=area,
+                limit=payload.limit,
+                db=db,
+                locale=active_locale(request),
+            )
+            if error:
+                return api_error(error, correlation_id(request))
+            ambiguous = False
+            hits = result.hits
+            if mode == "search:one":
+                candidates = hits
+                hits, ambiguous = select_single_hit(candidates)
+                emit_test_trace(
+                    "search.one.selection",
+                    ambiguous=ambiguous,
+                    hit_count=len(candidates),
+                    references=[hit.reference for hit in candidates],
+                    selected_reference=(
+                        hits[0].reference if not ambiguous and hits else None
+                    ),
                 )
-        if not query.strip():
             return KnowledgeSearchResponse(
                 scope="global",
-                retrieval="lexical",
-                ambiguous=False,
-                clarification=None,
-                hits=[],
+                retrieval=result.retrieval,
+                ambiguous=ambiguous,
+                clarification=result.clarification,
+                partial_coverage=result.partial_coverage,
+                hits=hits,
             )
-        result, error = await self.KnowledgeSearchService.guided_search(
-            mode,
-            query,
-            area=area,
-            limit=payload.limit,
-            db=db,
-            locale=active_locale(request),
-        )
-        if error:
-            return api_error(error, correlation_id(request))
-        ambiguous = False
-        hits = result.hits
-        if mode == "search:one":
-            hits, ambiguous = select_single_hit(hits)
-        return KnowledgeSearchResponse(
-            scope="global",
-            retrieval=result.retrieval,
-            ambiguous=ambiguous,
-            clarification=result.clarification,
-            partial_coverage=result.partial_coverage,
-            hits=hits,
-        )
+        finally:
+            _reset_request_trace(trace_token)
 
     @Post("/find")
     @guard.rate_limit(
@@ -631,41 +687,45 @@ class KnowledgeController(Controller):
         db: AsyncSession = Depends(get_async_db),
     ):
         _ensure_find_command(payload.content)
-        await current_user_id(request, self.UsersService, db)
-        resolution = await self.KnowledgeCommandService.resolve(
-            payload.content,
-            locale=active_locale(request),
-            db=db,
-        )
-        if resolution.command is None:
+        user_id = await current_user_id(request, self.UsersService, db)
+        trace_token = _bind_request_trace(request, user_id)
+        try:
+            resolution = await self.KnowledgeCommandService.resolve(
+                payload.content,
+                locale=active_locale(request),
+                db=db,
+            )
+            if resolution.command is None:
+                return KnowledgeFindResponse(
+                    retrieval="lexical",
+                    clarification=resolution.message,
+                )
+            if resolution.command.mode != "find":
+                raise HTTPException(
+                    status_code=422,
+                    detail="POST /knowledge/find only accepts the $[find] command.",
+                )
+            result, error = await self.KnowledgeFindService.find(
+                resolution.command.query,
+                area=payload.area or resolution.command.area,
+                language=active_locale(request),
+                db=db,
+            )
+            if error:
+                return api_error(error, correlation_id(request))
             return KnowledgeFindResponse(
-                retrieval="lexical",
-                clarification=resolution.message,
+                retrieval=result.retrieval if result else "lexical",
+                clarification=result.clarification if result else None,
+                summary=result.synthesis.text if result and result.synthesis else None,
+                citations=(
+                    list(result.synthesis.citations)
+                    if result and result.synthesis
+                    else []
+                ),
+                partial_coverage=result.partial_coverage if result else False,
             )
-        if resolution.command.mode != "find":
-            raise HTTPException(
-                status_code=422,
-                detail="POST /knowledge/find only accepts the $[find] command.",
-            )
-        result, error = await self.KnowledgeFindService.find(
-            resolution.command.query,
-            area=payload.area or resolution.command.area,
-            language=active_locale(request),
-            db=db,
-        )
-        if error:
-            return api_error(error, correlation_id(request))
-        return KnowledgeFindResponse(
-            retrieval=result.retrieval if result else "lexical",
-            clarification=result.clarification if result else None,
-            summary=result.synthesis.text if result and result.synthesis else None,
-            citations=(
-                list(result.synthesis.citations)
-                if result and result.synthesis
-                else []
-            ),
-            partial_coverage=result.partial_coverage if result else False,
-        )
+        finally:
+            _reset_request_trace(trace_token)
 
     @Get("/documents/{document_id}")
     @Shield.need(

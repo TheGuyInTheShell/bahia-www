@@ -2105,3 +2105,104 @@ class TestCommitErrorStatus:
             assert error.status_code == expected
             assert api_error(error).status_code == expected
         assert ManifestNotFoundError.status_code == 404
+
+@pytest.mark.asyncio
+async def test_trace_records_chain_results_checkpoints_and_prepared_snapshot(
+    tmp_path, trace_run
+):
+    git = build_promotion_git(tmp_path)
+    service, _repository = build_multi_document_service(
+        git, tmp_path, ScriptedSpecialist()
+    )
+    head = git.head_commit()
+
+    result, error = await service.prepare_documents(
+        ORIGINAL,
+        perspectives=("architecture", "security"),
+        user_id=7,
+        operation_id="op-1",
+        db=None,
+    )
+
+    assert error is None
+    assert result.status == COMMIT_READY
+    assert git.head_commit() == head
+    assert [event["event"] for event in trace_run] == [
+        "commit.specialist.round",
+        "commit.specialist.result",
+        "commit.specialist.checkpoint",
+        "commit.specialist.round",
+        "commit.specialist.result",
+        "commit.specialist.checkpoint",
+        "commit.prepared",
+    ]
+    first_round = trace_run[0]["data"]
+    assert first_round["perspective"] == "architecture"
+    assert first_round["phase"] == "draft"
+    assert first_round["document_id"] == "architecture-1"
+    assert trace_run[1]["data"]["issues"] == []
+    assert trace_run[1]["data"]["category"] == "decisions"
+    assert trace_run[1]["data"]["area"] == "sistemas"
+    assert trace_run[2]["data"]["perspective"] == "architecture"
+    assert trace_run[3]["data"]["perspective"] == "security"
+    prepared = trace_run[-1]["data"]
+    assert prepared["status"] == "ready"
+    assert [
+        document["document_id"] for document in prepared["documents"]
+    ] == ["architecture-1", "security-2"]
+    assert prepared["clarification_document_ids"] == []
+    assert prepared["checkpoint_count"] == 2
+
+
+@pytest.mark.asyncio
+async def test_trace_records_a_partial_clarification_without_writing(
+    tmp_path, trace_run
+):
+    git = build_promotion_git(tmp_path)
+    service, _repository = build_multi_document_service(
+        git, tmp_path, OneInvalidAreaSpecialist()
+    )
+    head = git.head_commit()
+
+    result, error = await service.prepare_documents(
+        ORIGINAL,
+        perspectives=("definition", "decision"),
+        user_id=7,
+        operation_id="op-1",
+        db=None,
+    )
+
+    assert error is None
+    assert result.status == COMMIT_NEEDS_CLARIFICATION
+    assert git.head_commit() == head
+    prepared = trace_run[-1]["data"]
+    assert prepared["status"] == "needs_clarification"
+    assert prepared["clarification_document_ids"] == ["decision-2"]
+    invalid = next(
+        event["data"]
+        for event in trace_run
+        if event["event"] == "commit.specialist.result"
+        and event["data"]["document_id"] == "decision-2"
+    )
+    assert "commit_area_not_authorized" in invalid["issues"]
+    assert "commit.specialist.checkpoint" in [
+        event["event"] for event in trace_run
+    ]
+
+
+@pytest.mark.asyncio
+async def test_no_trace_events_without_a_bound_context(tmp_path, trace_events):
+    git = build_promotion_git(tmp_path)
+    service, _repository = build_multi_document_service(
+        git, tmp_path, ScriptedSpecialist()
+    )
+
+    await service.prepare_documents(
+        ORIGINAL,
+        perspectives=("architecture",),
+        user_id=7,
+        operation_id="op-1",
+        db=None,
+    )
+
+    assert trace_events == []

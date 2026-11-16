@@ -243,3 +243,103 @@ async def test_an_empty_instruction_does_not_search():
     assert error is None
     assert result.status == "needs_clarification"
     assert search.calls == []
+
+
+@pytest.mark.asyncio
+async def test_trace_records_selection_retrieval_synthesis_and_completion(trace_run):
+    selector = FakeSelector(
+        DestinationSelection(("knowledge:decisions:sistemas",), 0.95)
+    )
+    search = FakeKnowledgeSearch()
+    synthesis = FakeSynthesis()
+    service = build(selector, search, synthesis)
+
+    result, error = await service.execute(
+        user_id=1, instruction="consulta", operation_id="op-1"
+    )
+
+    assert error is None
+    assert result.status == "completed"
+    assert [event["event"] for event in trace_run] == [
+        "query.destination_selection",
+        "retrieval.search.start",
+        "retrieval.search.result",
+        "synthesis.context",
+        "query.completed",
+    ]
+    selection = trace_run[0]["data"]
+    assert selection["status"] == "selected"
+    assert selection["selected_destination_ids"] == [
+        "knowledge:decisions:sistemas"
+    ]
+    assert selection["confidence"] == 0.95
+    start = trace_run[1]["data"]
+    assert start["scope"] == "knowledge"
+    assert start["destination_id"] == "knowledge:decisions:sistemas"
+    assert start["area"] == "sistemas"
+    assert start["query"] == "consulta"
+    found = trace_run[2]["data"]
+    assert found["hit_count"] == 1
+    assert found["references"] == ["doc:sistemas"]
+    context = trace_run[3]["data"]
+    assert context["instruction"] == "consulta"
+    assert context["sources"][0]["reference"] == "doc:sistemas"
+    completed = trace_run[4]["data"]
+    assert completed["status"] == "completed"
+    assert completed["citations"] == ["doc:sistemas"]
+    assert completed["hit_count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_trace_records_a_low_confidence_clarification_without_searching(
+    trace_run,
+):
+    selector = FakeSelector(
+        DestinationSelection(("knowledge:decisions:sistemas",), 0.2, "¿Qué área?")
+    )
+    search = FakeKnowledgeSearch()
+    service = build(selector, search)
+
+    result, error = await service.execute(
+        user_id=1, instruction="consulta", operation_id="op-1"
+    )
+
+    assert error is None
+    assert result.status == "needs_clarification"
+    assert [event["event"] for event in trace_run] == [
+        "query.destination_selection"
+    ]
+    selection = trace_run[0]["data"]
+    assert selection["status"] == "needs_clarification"
+    assert selection["selected_destination_ids"] == []
+    assert selection["clarification"] == "¿Qué área?"
+
+
+@pytest.mark.asyncio
+async def test_trace_records_an_invented_id_as_rejected(trace_run):
+    selector = FakeSelector(
+        DestinationSelection(("knowledge:invented:area",), 1.0)
+    )
+    service = build(selector, FakeKnowledgeSearch())
+
+    result, error = await service.execute(
+        user_id=1, instruction="consulta", operation_id="op-1"
+    )
+
+    assert error is None
+    assert result.status == "needs_clarification"
+    selection = trace_run[0]["data"]
+    assert selection["selected_destination_ids"] == []
+    assert selection["rejected_destination_ids"] == ["knowledge:invented:area"]
+
+
+@pytest.mark.asyncio
+async def test_no_trace_events_without_a_bound_context(trace_events):
+    selector = FakeSelector(
+        DestinationSelection(("knowledge:decisions:sistemas",), 1.0)
+    )
+    service = build(selector, FakeKnowledgeSearch())
+
+    await service.execute(user_id=1, instruction="consulta", operation_id="op-1")
+
+    assert trace_events == []

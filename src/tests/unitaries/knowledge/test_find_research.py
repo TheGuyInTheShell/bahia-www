@@ -672,3 +672,146 @@ async def test_research_questions_reach_the_specialist_and_the_verifier():
     assert error is None
     assert specialist.inputs[0].research_questions == questions
     assert planner.verification_inputs[0].research_questions == questions
+
+
+@pytest.mark.asyncio
+async def test_trace_records_seed_specialist_jury_verification_and_completion(
+    trace_run,
+):
+    reference = "definitions/sistemas/vector.md@abc"
+    search = FakeSearch(hits_by_query={"semilla": [_hit(reference)]})
+    planner = FakePlanner(
+        plan=_seed_plan(),
+        reviews=[ResearchToolReviewResult(approved=True, reason="authorized")],
+        verifications=[ResearchVerificationResult(status="complete")],
+    )
+    specialist = FakeSpecialist(
+        [
+            ResearchSpecialistResult(
+                findings="La definición describe el índice.",
+                references=(reference,),
+                proposed_actions=(
+                    ResearchToolAction(
+                        tool="search",
+                        destination_id=DESTINATION.id,
+                        query="indexación",
+                    ),
+                ),
+            )
+        ]
+    )
+
+    result, error = await _service(search, planner, specialist).research(
+        "¿Cómo se indexa?",
+        (DESTINATION,),
+        rounds=2,
+        retrieval_budget=3,
+    )
+
+    assert error is None
+    assert result is not None
+    assert [event["event"] for event in trace_run] == [
+        "research.plan.request",
+        "research.plan.response",
+        "retrieval.search.start",
+        "retrieval.search.result",
+        "research.specialist.round",
+        "research.specialist.output",
+        "research.tool.validated",
+        "research.jury.decision",
+        "retrieval.search.start",
+        "retrieval.search.result",
+        "research.tool.completed",
+        "research.verification.decision",
+        "research.completed",
+    ]
+    plan_request = trace_run[0]["data"]
+    assert plan_request["mode"] == "find"
+    assert plan_request["remaining_budget"] == 2
+    assert plan_request["remaining_retrieval_budget"] == 3
+    seed_start = trace_run[2]["data"]
+    assert seed_start["query"] == "semilla"
+    assert seed_start["destination_id"] == DESTINATION.id
+    assert seed_start["category"] == "definitions"
+    seed_result = trace_run[3]["data"]
+    assert seed_result["references"] == [reference]
+    assert seed_result["excerpts"] == ["Contenido recuperado."]
+    round_event = trace_run[4]["data"]
+    assert round_event["round"] == 1
+    assert round_event["remaining_rounds"] == 2
+    assert round_event["evidence"][0]["reference"] == reference
+    validated = trace_run[6]["data"]
+    assert validated["tool"] == "search"
+    assert validated["query"] == "indexación"
+    assert validated["destination_id"] == DESTINATION.id
+    jury = trace_run[7]["data"]
+    assert jury["approved"] is True
+    assert jury["reason"] == "authorized"
+    assert trace_run[10]["data"]["changed"] is False
+    verification = trace_run[11]["data"]
+    assert verification["status"] == "complete"
+    assert verification["rounds_used"] == 1
+    assert verification["searches_used"] == 2
+    completed = trace_run[-1]["data"]
+    assert completed["termination"] == TERMINATION_COMPLETED
+    assert completed["partial_coverage"] is False
+    assert completed["rounds_used"] == 1
+    assert completed["searches_used"] == 2
+    assert completed["references"] == [reference]
+
+
+@pytest.mark.asyncio
+async def test_trace_records_a_rejected_tool_without_calling_the_jury(trace_run):
+    reference = "definitions/sistemas/vector.md@abc"
+    search = FakeSearch(hits_by_query={"semilla": [_hit(reference)]})
+    planner = FakePlanner(
+        plan=_seed_plan(),
+        verifications=[ResearchVerificationResult(status="no_progress")],
+    )
+    specialist = FakeSpecialist(
+        [
+            ResearchSpecialistResult(
+                findings="",
+                proposed_actions=(
+                    ResearchToolAction(
+                        tool="read",
+                        destination_id=DESTINATION.id,
+                        reference="definitions/sistemas/secreto.md@abc",
+                    ),
+                ),
+            )
+        ]
+    )
+
+    result, error = await _service(search, planner, specialist).research(
+        "consulta",
+        (DESTINATION,),
+        rounds=1,
+        retrieval_budget=2,
+    )
+
+    assert error is None
+    rejected = next(
+        event for event in trace_run if event["event"] == "research.tool.rejected"
+    )
+    assert rejected["data"]["tool"] == "read"
+    assert rejected["data"]["reason"] == "reference_not_authorized"
+    assert "research.jury.decision" not in [event["event"] for event in trace_run]
+    assert planner.review_inputs == []
+
+
+@pytest.mark.asyncio
+async def test_no_trace_events_without_a_bound_context(trace_events):
+    reference = "definitions/sistemas/vector.md@abc"
+    search = FakeSearch(hits_by_query={"semilla": [_hit(reference)]})
+    planner = FakePlanner(
+        plan=_seed_plan(),
+        verifications=[ResearchVerificationResult(status="complete")],
+    )
+    specialist = FakeSpecialist([ResearchSpecialistResult(findings="ok")])
+
+    await _service(search, planner, specialist).research(
+        "consulta", (DESTINATION,), rounds=1, retrieval_budget=2
+    )
+
+    assert trace_events == []

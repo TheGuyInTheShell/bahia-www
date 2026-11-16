@@ -122,6 +122,10 @@ class Settings(BaseSettings):
     DEBUG_TRACE: bool = False
     DEBUG_TRACE_CHARS: int = 500
 
+    # Trazas efímeras para el laboratorio de comandos: se entregan por
+    # socket solo al usuario que inició el run y nunca se escriben en disco.
+    KNOWLEDGE_TEST_TRACE_ENABLED: bool = False
+
     # Consulta operativa explícita: topes fijados por el backend.
     MAX_QUERY_DESTINATIONS: int = 4
     MAX_QUERY_RESULTS: int = 20

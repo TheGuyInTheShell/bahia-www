@@ -724,3 +724,106 @@ class TestPlannerSeedBudget:
         )
 
         assert len(plan.actions) == 3
+
+
+@pytest.mark.asyncio
+async def test_trace_records_plan_search_and_completion_in_order(trace_run):
+    planner = FakePlanner(
+        [
+            ResearchPlan(
+                actions=(ResearchAction(DESTINATION.id, "alpha"),),
+                research_questions=("q1",),
+            ),
+            ResearchPlan(),
+        ]
+    )
+    search = FakeSearch()
+
+    result, error = await GuidedResearchService().research(
+        "search",
+        "instrucción completa",
+        [DESTINATION],
+        2,
+        search=search,
+        planner=planner,
+    )
+
+    assert error is None
+    assert result is not None
+    assert [event["event"] for event in trace_run] == [
+        "research.plan.request",
+        "research.plan.response",
+        "retrieval.search.start",
+        "retrieval.search.result",
+        "research.plan.request",
+        "research.plan.response",
+        "research.completed",
+    ]
+    request = trace_run[0]["data"]
+    assert request["mode"] == "search"
+    assert request["instruction"] == "instrucción completa"
+    assert request["remaining_budget"] == 2
+    assert request["destination_ids"] == [DESTINATION.id]
+    assert trace_run[1]["data"]["research_questions"] == ["q1"]
+    start = trace_run[2]["data"]
+    assert start == {
+        "destination_id": DESTINATION.id,
+        "category": "decisions",
+        "area": "sistemas",
+        "query": "alpha",
+    }
+    found = trace_run[3]["data"]
+    assert found["query"] == "alpha"
+    assert found["hit_count"] == 1
+    assert found["references"] == ["sistemas/1.md@abc"]
+    assert found["retrieval"] == "semantic"
+    completed = trace_run[-1]["data"]
+    assert completed["termination"] == TERMINATION_COMPLETED
+    assert completed["partial_coverage"] is False
+    assert completed["searches_used"] == 1
+    assert completed["budget"] == 2
+
+
+@pytest.mark.asyncio
+async def test_trace_records_a_repeated_action_without_searching_it(trace_run):
+    planner = FakePlanner(
+        [
+            ResearchPlan(actions=(ResearchAction(DESTINATION.id, "alpha"),)),
+            ResearchPlan(actions=(ResearchAction(DESTINATION.id, "ALPHA!"),)),
+        ]
+    )
+    search = FakeSearch()
+
+    await GuidedResearchService().research(
+        "search", "instrucción", [DESTINATION], 3, search=search, planner=planner
+    )
+
+    assert [event["event"] for event in trace_run].count(
+        "retrieval.search.start"
+    ) == 1
+    repeated = next(
+        event
+        for event in trace_run
+        if event["event"] == "research.action.repeated"
+    )
+    assert repeated["data"]["destination_id"] == DESTINATION.id
+    assert repeated["data"]["query"] == "ALPHA!"
+    assert trace_run[-1]["data"]["termination"] == TERMINATION_REPEATED_ACTION
+
+
+@pytest.mark.asyncio
+async def test_no_trace_events_without_a_bound_context(trace_events):
+    planner = FakePlanner(
+        [ResearchPlan(actions=(ResearchAction(DESTINATION.id, "alpha"),))]
+    )
+
+    await GuidedResearchService().research(
+        "search",
+        "instrucción",
+        [DESTINATION],
+        1,
+        search=FakeSearch(),
+        planner=planner,
+    )
+
+    assert trace_events == []

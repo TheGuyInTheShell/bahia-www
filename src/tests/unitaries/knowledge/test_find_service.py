@@ -331,3 +331,49 @@ async def test_find_prefers_the_query_language_over_a_different_request_locale()
     assert result is not None
     assert research.calls[0]["locale"] == "es"
     assert synthesis.received.language == "es"
+
+
+@pytest.mark.asyncio
+async def test_trace_records_the_full_synthesis_context_before_the_model_call(
+    trace_run,
+):
+    evidence = (_evidence(0), _evidence(1))
+    synthesis = _SynthesisSpy()
+    service = KnowledgeFindService(
+        research_service=_ResearchSpy(_result(evidence)),
+        synthesis_provider=synthesis,
+        configuration_service=_configuration(find_budget=1, search_budget=2),
+        catalog=_catalog(*[_destination()]),
+    )
+
+    result, error = await service.find("question")
+
+    assert error is None
+    assert result is not None
+    context_event = next(
+        event for event in trace_run if event["event"] == "synthesis.context"
+    )
+    assert context_event["data"]["instruction"] == "question"
+    assert context_event["data"]["partial_coverage"] is False
+    assert [
+        source["reference"] for source in context_event["data"]["sources"]
+    ] == [
+        "definitions/area/0.md@abc",
+        "definitions/area/1.md@abc",
+    ]
+    assert context_event["data"]["sources"][0]["excerpt"] == "Fuente 0"
+    assert context_event["data"]["sources"][0]["commit"] == "c" * 40
+
+
+@pytest.mark.asyncio
+async def test_no_trace_events_without_a_bound_context(trace_events):
+    service = KnowledgeFindService(
+        research_service=_ResearchSpy(_result((_evidence(),))),
+        synthesis_provider=_SynthesisSpy(),
+        configuration_service=_configuration(find_budget=1, search_budget=2),
+        catalog=_catalog(*[_destination()]),
+    )
+
+    await service.find("question")
+
+    assert trace_events == []

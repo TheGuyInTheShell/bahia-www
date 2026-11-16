@@ -267,3 +267,110 @@ async def test_conflict_resolution_rejects_an_empty_answer():
 
     assert getattr(failure.value, "code", "") == "INVALID_PROVIDER_OUTPUT"
     await client.aclose()
+
+@pytest.mark.asyncio
+async def test_trace_records_full_normalizer_prompt_and_document(trace_run):
+    async def handler(request):
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": document()}}]},
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = CommitNormalizerProvider(
+        base_url="https://openrouter.ai/api/v1",
+        api_key="test-key",
+        model="vendor/normalizer",
+        client=client,
+    )
+
+    await provider.normalize(
+        "texto del chat", allowed_types=("decision", "report")
+    )
+
+    request = next(
+        event
+        for event in trace_run
+        if event["event"] == "commit.normalizer.provider_request"
+    )
+    assert request["data"]["provider"] == "openrouter"
+    assert request["data"]["model"] == "vendor/normalizer"
+    assert "decision, report" in request["data"]["messages"][0]["content"]
+    assert request["data"]["messages"][1] == {
+        "role": "user",
+        "content": "texto del chat",
+    }
+    assert request["data"]["response_format"]["type"] == "json_schema"
+    response = next(
+        event
+        for event in trace_run
+        if event["event"] == "commit.normalizer.provider_response"
+    )
+    assert response["data"]["content"] == document()
+    assert response["data"]["document"].startswith("---\ntype: note")
+    assert "test-key" not in json.dumps(trace_run)
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_trace_records_full_perspective_prompt_and_consumed_draft(trace_run):
+    from src.modules.knowledge.commit.schemas import AreaChoice
+
+    perspective = {
+        "document": "---\ntype: decision\ntitle: Índice\ndescription: Decisión.\n---\n\nCuerpo.",
+        "document_type": "decision",
+        "category": "decisions",
+        "area": "sistemas",
+    }
+
+    async def handler(request):
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": json.dumps(perspective)}}]},
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = CommitNormalizerProvider(
+        base_url="https://openrouter.ai/api/v1",
+        api_key="test-key",
+        model="vendor/normalizer",
+        client=client,
+    )
+
+    draft = await provider.draft_perspective(
+        "aporte del chat",
+        perspective="Arquitectura",
+        destinations=(
+            AreaChoice(
+                category="decisions",
+                area="sistemas",
+                description="Decisiones de arquitectura.",
+            ),
+        ),
+        allowed_types=("decision",),
+        locale="es",
+    )
+
+    assert draft.category == "decisions"
+    request = next(
+        event
+        for event in trace_run
+        if event["event"] == "commit.specialist.provider_request"
+    )
+    system = request["data"]["messages"][0]["content"]
+    user = request["data"]["messages"][1]["content"]
+    assert request["data"]["model"] == "vendor/normalizer"
+    assert request["data"]["perspective"] == "Arquitectura"
+    assert "decision" in system
+    assert "Perspective: Arquitectura" in user
+    assert "decisions/sistemas: Decisiones de arquitectura." in user
+    assert "aporte del chat" in user
+    response = next(
+        event
+        for event in trace_run
+        if event["event"] == "commit.specialist.provider_response"
+    )
+    assert response["data"]["document_type"] == "decision"
+    assert response["data"]["category"] == "decisions"
+    assert response["data"]["area"] == "sistemas"
+    await client.aclose()

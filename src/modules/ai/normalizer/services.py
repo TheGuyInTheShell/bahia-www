@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.config.settings import settings
 from core.database import get_async_db
 from core.lib.base.cache_provider import CacheProvider
-from core.lib.debug import preview, trace
+from core.lib.debug import emit_test_trace, preview, trace
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
 from core.lib.decorators.injectable import injectable
 from core.lib.decorators.services import Services
@@ -239,13 +239,15 @@ class CommitNormalizerProvider:
             raise ProviderUnavailableError("The commit normalizer is not configured.")
 
         mapping_path = (mapping or {}).get("document", "")
+        messages = self._messages(
+            content, previous, issues, allowed_types, mapping_path
+        )
+        response_format = self._response_format(mapping_path)
         payload = {
             "model": self._model,
             "temperature": 0,
-            "messages": self._messages(
-                content, previous, issues, allowed_types, mapping_path
-            ),
-            "response_format": self._response_format(mapping_path),
+            "messages": messages,
+            "response_format": response_format,
         }
         trace(
             "normalizer.request",
@@ -253,6 +255,14 @@ class CommitNormalizerProvider:
             repair=bool(previous and issues),
             issue_codes=[issue.get("code", "") for issue in issues],
             allowed_types=list(allowed_types),
+            mapping_path=mapping_path,
+        )
+        emit_test_trace(
+            "commit.normalizer.provider_request",
+            provider="openrouter",
+            model=self._model,
+            messages=messages,
+            response_format=response_format,
             mapping_path=mapping_path,
         )
         try:
@@ -272,7 +282,15 @@ class CommitNormalizerProvider:
             )
         if settings.DEBUG_TRACE:
             trace("normalizer.response", **self._diagnostics(response))
-        return self._parse(response, mapping)
+        document = self._parse(response, mapping)
+        emit_test_trace(
+            "commit.normalizer.provider_response",
+            provider="openrouter",
+            model=self._model,
+            content=self._raw_content(response),
+            document=document,
+        )
+        return document
 
     async def draft_perspective(
         self,
@@ -317,6 +335,14 @@ class CommitNormalizerProvider:
             evidence_count=len(evidence),
             prior_count=len(prior),
         )
+        emit_test_trace(
+            "commit.specialist.provider_request",
+            provider="openrouter",
+            model=self._model,
+            perspective=perspective,
+            messages=payload["messages"],
+            response_format=PERSPECTIVE_RESPONSE_FORMAT,
+        )
         try:
             response = await self._post(payload)
         except httpx.TimeoutException as exc:
@@ -337,7 +363,18 @@ class CommitNormalizerProvider:
             )
         if settings.DEBUG_TRACE:
             trace("normalizer.perspective.response", **self._diagnostics(response))
-        return replace(self._parse_perspective(response), model=self._model)
+        draft = replace(self._parse_perspective(response), model=self._model)
+        emit_test_trace(
+            "commit.specialist.provider_response",
+            provider="openrouter",
+            model=self._model,
+            content=self._raw_content(response),
+            document=draft.content,
+            document_type=draft.document_type,
+            category=draft.category,
+            area=draft.area,
+        )
+        return draft
 
     async def resolve_conflict(
         self,
@@ -442,6 +479,15 @@ class CommitNormalizerProvider:
             latency_ms=latency_ms,
             parsed=parsed if isinstance(parsed, (dict, list)) else None,
         )
+
+    @staticmethod
+    def _raw_content(response: httpx.Response) -> str:
+        """Texto crudo del modelo, solo para la traza autorizada del laboratorio."""
+        try:
+            content = response.json()["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError, ValueError):
+            return ""
+        return content if isinstance(content, str) else ""
 
     @staticmethod
     def _diagnostics(response: httpx.Response) -> dict:

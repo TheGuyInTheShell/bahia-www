@@ -11,6 +11,7 @@ import re
 from typing import Sequence
 
 from core.config.settings import settings
+from core.lib.debug import emit_test_trace
 from core.lib.decorators.exceptions import ServiceResult
 from core.lib.register.service import Service
 
@@ -115,9 +116,21 @@ class QueryOperationService(Service):
         db=None,
     ) -> ServiceResult[QueryOperationResult]:
         if not instruction.strip():
+            clarification = self._clarify(locale)
+            emit_test_trace(
+                "query.destination_selection",
+                instruction=instruction,
+                status="needs_clarification",
+                catalog_ids=[],
+                target_ids=[],
+                selected_destination_ids=[],
+                rejected_destination_ids=[],
+                confidence=0.0,
+                clarification=clarification,
+            )
             return QueryOperationResult(
                 status="needs_clarification",
-                clarification=self._clarify(locale),
+                clarification=clarification,
             ), None
 
         catalog, error = await (
@@ -128,9 +141,21 @@ class QueryOperationService(Service):
         if error:
             return None, error
         if not catalog:
+            clarification = self._clarify(locale)
+            emit_test_trace(
+                "query.destination_selection",
+                instruction=instruction,
+                status="needs_clarification",
+                catalog_ids=[],
+                target_ids=[],
+                selected_destination_ids=[],
+                rejected_destination_ids=[],
+                confidence=0.0,
+                clarification=clarification,
+            )
             return QueryOperationResult(
                 status="needs_clarification",
-                clarification=self._clarify(locale),
+                clarification=clarification,
             ), None
 
         selection = await self._selector.select_destinations(
@@ -148,8 +173,31 @@ class QueryOperationService(Service):
         ]
         cap = max(1, settings.MAX_QUERY_DESTINATIONS)
         selected = selected[:cap]
+        rejected_ids = [
+            target_id for target_id in selected_ids if target_id not in allowed
+        ]
+        needs_clarification = (
+            not selected
+            or selection.confidence < settings.CLASSIFIER_MIN_CONFIDENCE
+        )
+        emit_test_trace(
+            "query.destination_selection",
+            instruction=instruction,
+            status=(
+                "needs_clarification" if needs_clarification else "selected"
+            ),
+            catalog_ids=[destination.id for destination in catalog],
+            target_ids=selected_ids,
+            selected_destination_ids=[
+                destination.id
+                for destination in ([] if needs_clarification else selected)
+            ],
+            rejected_destination_ids=rejected_ids,
+            confidence=selection.confidence,
+            clarification=selection.clarification,
+        )
 
-        if not selected or selection.confidence < settings.CLASSIFIER_MIN_CONFIDENCE:
+        if needs_clarification:
             return QueryOperationResult(
                 status="needs_clarification",
                 clarification=selection.clarification or self._clarify(locale),
@@ -157,12 +205,38 @@ class QueryOperationService(Service):
 
         hits = []
         for destination in selected:
+            emit_test_trace(
+                "retrieval.search.start",
+                scope="workspace" if destination.workspace_id is not None else "knowledge",
+                destination_id=destination.id,
+                category=destination.category,
+                area=destination.area,
+                query=instruction,
+            )
             destination_hits, search_error = await self._search(
                 destination, instruction, user_id, workspace_id, db
             )
             if search_error:
+                emit_test_trace(
+                    "retrieval.search.failed",
+                    destination_id=destination.id,
+                    query=instruction,
+                    error_code=getattr(search_error, "code", ""),
+                )
                 return None, search_error
-            hits.extend(destination_hits)
+            hit_list = list(getattr(destination_hits, "hits", destination_hits) or [])
+            emit_test_trace(
+                "retrieval.search.result",
+                destination_id=destination.id,
+                category=destination.category,
+                area=destination.area,
+                query=instruction,
+                retrieval=getattr(destination_hits, "retrieval", ""),
+                hit_count=len(hit_list),
+                references=[hit.reference for hit in hit_list],
+                excerpts=[hit.excerpt for hit in hit_list],
+            )
+            hits.extend(hit_list)
 
         limit = max(1, settings.MAX_QUERY_RESULTS)
         hits.sort(key=lambda hit: (-hit.score, hit.path))
@@ -170,6 +244,15 @@ class QueryOperationService(Service):
 
         answer, citations = await self._synthesize(
             instruction, hits, locale, operation_id
+        )
+        emit_test_trace(
+            "query.completed",
+            status="completed",
+            answer=answer,
+            citations=list(citations),
+            hit_count=len(hits),
+            destination_ids=[destination.id for destination in selected],
+            references=[hit.reference for hit in hits],
         )
         return QueryOperationResult(
             status="completed",
@@ -201,6 +284,32 @@ class QueryOperationService(Service):
         if not hits:
             return None, ()
         provider = self._synthesis or GeminiSynthesisProvider()
+        sources = tuple(
+            Source(
+                reference=hit.reference,
+                path=hit.path,
+                commit=hit.commit,
+                excerpt=hit.excerpt,
+                score=hit.score,
+            )
+            for hit in hits
+        )
+        language = resolve_language(locale, instruction)
+        emit_test_trace(
+            "synthesis.context",
+            instruction=instruction,
+            language=language,
+            sources=[
+                {
+                    "reference": source.reference,
+                    "path": source.path,
+                    "commit": source.commit,
+                    "excerpt": source.excerpt,
+                    "score": source.score,
+                }
+                for source in sources
+            ],
+        )
         try:
             result = await provider.generate(
                 SynthesisInput(
@@ -210,17 +319,8 @@ class QueryOperationService(Service):
                         "Do not invent facts or destinations."
                     ),
                     user_prompt=instruction,
-                    context=tuple(
-                        Source(
-                            reference=hit.reference,
-                            path=hit.path,
-                            commit=hit.commit,
-                            excerpt=hit.excerpt,
-                            score=hit.score,
-                        )
-                        for hit in hits
-                    ),
-                    language=resolve_language(locale, instruction),
+                    context=sources,
+                    language=language,
                     token_budget=settings.SYNTHESIS_MAX_TOKENS,
                     operation_id=operation_id,
                 )

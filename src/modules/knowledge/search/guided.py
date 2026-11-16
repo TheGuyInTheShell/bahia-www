@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from typing import Protocol, Sequence
 
 from core.config.settings import settings
+from core.lib.debug import emit_test_trace
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
 from core.lib.register.service import Service
 
@@ -214,16 +215,38 @@ class GuidedResearchService(Service):
 
         if not instruction or not catalog or budget == 0:
             if not instruction or not catalog:
-                return self._result(
+                result = self._result(
                     termination=TERMINATION_CLARIFICATION,
                     clarification=DEFAULT_CLARIFICATION,
                     budget=budget,
-                ), None
-            return self._result(
+                )
+                emit_test_trace(
+                    "research.completed",
+                    termination=result.termination,
+                    partial_coverage=result.partial_coverage,
+                    searches_used=result.searches_used,
+                    budget=result.budget,
+                    clarification=result.clarification,
+                    hit_count=0,
+                    references=[],
+                )
+                return result, None
+            result = self._result(
                 termination=TERMINATION_BUDGET_EXHAUSTED,
                 partial_coverage=True,
                 budget=budget,
-            ), None
+            )
+            emit_test_trace(
+                "research.completed",
+                termination=result.termination,
+                partial_coverage=result.partial_coverage,
+                searches_used=result.searches_used,
+                budget=result.budget,
+                clarification=result.clarification,
+                hit_count=0,
+                references=[],
+            )
+            return result, None
 
         allowed = {destination.id: destination for destination in catalog}
         memory: list[ResearchMemoryEntry] = []
@@ -235,6 +258,32 @@ class GuidedResearchService(Service):
         termination = TERMINATION_COMPLETED
 
         while remaining > 0:
+            emit_test_trace(
+                "research.plan.request",
+                mode=mode,
+                instruction=instruction,
+                remaining_budget=remaining,
+                destination_ids=[destination.id for destination in catalog],
+                destinations=[
+                    {
+                        "id": destination.id,
+                        "scope": destination.scope,
+                        "category": destination.category,
+                        "area": destination.area,
+                        "description": destination.description,
+                    }
+                    for destination in catalog
+                ],
+                memory=[
+                    {
+                        "destination_id": entry.destination_id,
+                        "query": entry.query,
+                        "hit_count": entry.hit_count,
+                        "references": list(entry.references),
+                    }
+                    for entry in memory
+                ],
+            )
             plan = await planner.plan(
                 ResearchPlanInput(
                     mode=mode,
@@ -252,16 +301,41 @@ class GuidedResearchService(Service):
                     "The research planner returned an invalid plan."
                 )
 
+            emit_test_trace(
+                "research.plan.response",
+                actions=[
+                    {
+                        "destination_id": action.destination_id,
+                        "query": action.query,
+                    }
+                    for action in plan.actions
+                    if isinstance(action, ResearchAction)
+                ],
+                clarification=plan.clarification,
+                research_questions=list(plan.research_questions),
+            )
+
             clarification = (plan.clarification or "").strip()
             if clarification:
-                return self._result(
+                result = self._result(
                     termination=TERMINATION_CLARIFICATION,
                     clarification=clarification,
                     hits=hits,
                     queries=queries,
                     budget=budget,
                     partial_coverage=bool(queries),
-                ), None
+                )
+                emit_test_trace(
+                    "research.completed",
+                    termination=result.termination,
+                    partial_coverage=result.partial_coverage,
+                    searches_used=result.searches_used,
+                    budget=result.budget,
+                    clarification=result.clarification,
+                    hit_count=len(result.hits),
+                    references=[hit.reference for hit in result.hits],
+                )
+                return result, None
 
             proposed: list[ResearchAction] = []
             for action in plan.actions:
@@ -290,6 +364,11 @@ class GuidedResearchService(Service):
                 signature = action_signature(action.destination_id, action.query)
                 if signature in signatures:
                     repeated = True
+                    emit_test_trace(
+                        "research.action.repeated",
+                        destination_id=action.destination_id,
+                        query=action.query,
+                    )
                     break
                 if len(accepted) >= remaining:
                     break
@@ -298,6 +377,15 @@ class GuidedResearchService(Service):
                 accepted_signatures.append(signature)
 
             if accepted:
+                for action in accepted:
+                    destination = allowed[action.destination_id]
+                    emit_test_trace(
+                        "retrieval.search.start",
+                        destination_id=action.destination_id,
+                        category=destination.category,
+                        area=destination.area,
+                        query=action.query.strip(),
+                    )
                 outcomes = await asyncio.gather(
                     *(
                         search.search(
@@ -313,11 +401,26 @@ class GuidedResearchService(Service):
                     accepted, accepted_signatures, outcomes
                 ):
                     if error:
+                        emit_test_trace(
+                            "retrieval.search.failed",
+                            destination_id=action.destination_id,
+                            query=action.query.strip(),
+                            error_code=getattr(error, "code", ""),
+                        )
                         return None, error
                     action_hits = _hits_of(payload)
                     retrieval = getattr(payload, "retrieval", None)
                     if isinstance(retrieval, str) and retrieval:
                         retrievals.append(retrieval)
+                    emit_test_trace(
+                        "retrieval.search.result",
+                        destination_id=action.destination_id,
+                        query=action.query.strip(),
+                        retrieval=retrieval or "",
+                        hit_count=len(action_hits),
+                        references=[hit.reference for hit in action_hits],
+                        excerpts=[hit.excerpt for hit in action_hits],
+                    )
                     hits.extend(action_hits)
                     queries.append(action.query.strip())
                     memory.append(
@@ -349,14 +452,25 @@ class GuidedResearchService(Service):
             if retrievals and all(value == "semantic" for value in retrievals)
             else "lexical"
         )
-        return self._result(
+        result = self._result(
             termination=termination,
             partial_coverage=partial,
             hits=hits,
             queries=queries,
             budget=budget,
             retrieval=retrieval,
-        ), None
+        )
+        emit_test_trace(
+            "research.completed",
+            termination=result.termination,
+            partial_coverage=result.partial_coverage,
+            searches_used=result.searches_used,
+            budget=result.budget,
+            clarification=result.clarification,
+            hit_count=len(result.hits),
+            references=[hit.reference for hit in result.hits],
+        )
+        return result, None
 
     def _result(
         self,

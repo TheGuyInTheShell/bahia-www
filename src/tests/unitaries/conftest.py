@@ -93,6 +93,36 @@ def debug_messages():
         logger.remove(handler_id)
 
 
+@pytest.fixture
+def trace_events(monkeypatch):
+    """Captura los eventos de traza efímeros publicados por el flujo."""
+    from core.config.settings import settings
+    from core.lib.debug import session_trace
+
+    captured: list[dict] = []
+    monkeypatch.setattr(settings, "KNOWLEDGE_TEST_TRACE_ENABLED", True)
+    monkeypatch.setattr(
+        session_trace,
+        "_publish",
+        lambda payload: captured.append(payload["data"]),
+    )
+    return captured
+
+
+@pytest.fixture
+def trace_run(trace_events):
+    """Ejecuta el test dentro de un contexto de traza ligado a un run."""
+    import uuid
+
+    from core.lib.debug import session_trace
+
+    token = session_trace.bind_test_trace(1, str(uuid.uuid4()))
+    try:
+        yield trace_events
+    finally:
+        session_trace.reset_test_trace(token)
+
+
 @pytest.fixture(autouse=True)
 def clean_registry():
     """Ensure Shield registry is fresh for every test."""

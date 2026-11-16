@@ -10,7 +10,7 @@ permisos ni amplía límites.
 from dataclasses import dataclass
 from typing import Sequence
 
-from core.lib.debug import preview, trace
+from core.lib.debug import emit_test_trace, preview, trace
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
 
 from ...ai.providers.contracts import (
@@ -80,6 +80,16 @@ class KnowledgeFindResearchService:
         retrieval_budget = max(0, int(retrieval_budget))
 
         if not instruction or not catalog or rounds == 0 or retrieval_budget == 0:
+            emit_test_trace(
+                "research.completed",
+                mode="find",
+                termination=TERMINATION_BUDGET_EXHAUSTED,
+                partial_coverage=False,
+                searches_used=0,
+                rounds_used=0,
+                references=[],
+                findings=[],
+            )
             return (
                 ResearchOperationResult(
                     evidence=(),
@@ -99,6 +109,24 @@ class KnowledgeFindResearchService:
             rounds=rounds,
             retrieval_budget=retrieval_budget,
         )
+        emit_test_trace(
+            "research.plan.request",
+            mode="find",
+            instruction=instruction,
+            remaining_budget=rounds,
+            remaining_retrieval_budget=retrieval_budget,
+            destination_ids=[destination.id for destination in catalog],
+            destinations=[
+                {
+                    "id": destination.id,
+                    "scope": destination.scope,
+                    "category": destination.category,
+                    "area": destination.area,
+                    "description": destination.description,
+                }
+                for destination in catalog
+            ],
+        )
 
         plan = await self._planner.plan(
             ResearchPlanInput(
@@ -110,9 +138,32 @@ class KnowledgeFindResearchService:
                 db=db,
             )
         )
+        emit_test_trace(
+            "research.plan.response",
+            actions=[
+                {
+                    "destination_id": action.destination_id,
+                    "query": action.query,
+                }
+                for action in plan.actions
+            ],
+            clarification=plan.clarification,
+            research_questions=list(plan.research_questions),
+        )
         if plan.clarification:
             clarification = resolve_clarification(plan.clarification, locale)
             trace("find.research.clarification", reason=clarification or "")
+            emit_test_trace(
+                "research.completed",
+                mode="find",
+                termination=TERMINATION_CLARIFICATION,
+                partial_coverage=False,
+                searches_used=0,
+                rounds_used=0,
+                references=[],
+                findings=[],
+                clarification=clarification,
+            )
             return (
                 ResearchOperationResult(
                     evidence=(),
@@ -150,10 +201,25 @@ class KnowledgeFindResearchService:
             )
             if not ok:
                 trace("find.research.seed_rejected", reason=reason)
+                emit_test_trace(
+                    "research.tool.rejected",
+                    tool=seed.tool,
+                    destination_id=seed.destination_id,
+                    query=seed.query,
+                    reason=reason,
+                    phase="seed",
+                )
                 continue
             signature = self._signature(seed)
             if signature in signatures:
                 trace("find.research.seed_repeated")
+                emit_test_trace(
+                    "research.action.repeated",
+                    tool=seed.tool,
+                    destination_id=seed.destination_id,
+                    query=seed.query,
+                    phase="seed",
+                )
                 continue
             signatures.add(signature)
             await self._run_tool(
@@ -167,6 +233,16 @@ class KnowledgeFindResearchService:
 
         if not evidence:
             trace("find.research.no_evidence")
+            emit_test_trace(
+                "research.completed",
+                mode="find",
+                termination=TERMINATION_NO_EVIDENCE,
+                partial_coverage=False,
+                searches_used=searches_used,
+                rounds_used=0,
+                references=[],
+                findings=[],
+            )
             return (
                 ResearchOperationResult(
                     evidence=(),
@@ -196,6 +272,25 @@ class KnowledgeFindResearchService:
                 references=[item.reference for item in evidence.values()],
                 excerpts=[preview(item.excerpt) for item in evidence.values()],
             )
+            emit_test_trace(
+                "research.specialist.round",
+                round=rounds_used + 1,
+                remaining_rounds=remaining_rounds,
+                remaining_retrieval_budget=remaining_budget,
+                plan=plan_text,
+                research_questions=list(research_questions),
+                evidence=[
+                    {
+                        "reference": item.reference,
+                        "path": item.path,
+                        "title": item.title,
+                        "excerpt": item.excerpt,
+                        "commit": item.commit,
+                        "score": item.score,
+                    }
+                    for item in evidence.values()
+                ],
+            )
             specialist_result = await self._specialist.run_research_specialist(
                 self._specialist_input(
                     instruction=instruction,
@@ -213,6 +308,21 @@ class KnowledgeFindResearchService:
                 raise ValidationFailedError(
                     "The research specialist returned an invalid result."
                 )
+            emit_test_trace(
+                "research.specialist.output",
+                round=rounds_used,
+                findings=specialist_result.findings,
+                references=list(specialist_result.references),
+                proposed_actions=[
+                    {
+                        "tool": action.tool,
+                        "destination_id": action.destination_id,
+                        "query": action.query,
+                        "reference": action.reference,
+                    }
+                    for action in specialist_result.proposed_actions
+                ],
+            )
             if specialist_result.findings.strip():
                 findings.append(specialist_result.findings.strip())
             selected_references.update(
@@ -245,12 +355,38 @@ class KnowledgeFindResearchService:
                         tool=proposed.tool,
                         reason=reason,
                     )
+                    emit_test_trace(
+                        "research.tool.rejected",
+                        tool=proposed.tool,
+                        destination_id=proposed.destination_id,
+                        query=proposed.query,
+                        reference=proposed.reference,
+                        reason=reason,
+                        phase="specialist",
+                    )
                     continue
+                emit_test_trace(
+                    "research.tool.validated",
+                    tool=proposed.tool,
+                    destination_id=proposed.destination_id,
+                    query=proposed.query,
+                    reference=proposed.reference,
+                    remaining_rounds=rounds - rounds_used,
+                    remaining_retrieval_budget=retrieval_budget - searches_used,
+                )
                 signature = self._signature(proposed)
                 if signature in signatures:
                     trace(
                         "find.research.tool_repeated",
                         tool=proposed.tool,
+                    )
+                    emit_test_trace(
+                        "research.action.repeated",
+                        tool=proposed.tool,
+                        destination_id=proposed.destination_id,
+                        query=proposed.query,
+                        reference=proposed.reference,
+                        phase="specialist",
                     )
                     continue
                 review = await self._planner.review_tool_action(
@@ -267,6 +403,15 @@ class KnowledgeFindResearchService:
                     ),
                     db=db,
                 )
+                emit_test_trace(
+                    "research.jury.decision",
+                    approved=review.approved,
+                    reason=review.reason,
+                    tool=proposed.tool,
+                    destination_id=proposed.destination_id,
+                    query=proposed.query,
+                    reference=proposed.reference,
+                )
                 if not review.approved:
                     trace(
                         "find.research.tool_denied",
@@ -282,6 +427,15 @@ class KnowledgeFindResearchService:
                     destinations=catalog,
                     retrievals=retrievals,
                     db=db,
+                )
+                emit_test_trace(
+                    "research.tool.completed",
+                    tool=proposed.tool,
+                    destination_id=proposed.destination_id,
+                    query=proposed.query,
+                    reference=proposed.reference,
+                    changed=changed,
+                    references=list(evidence),
                 )
                 if set(evidence) - before:
                     traversed = True
@@ -347,6 +501,15 @@ class KnowledgeFindResearchService:
                 rounds_used=rounds_used,
                 searches_used=searches_used,
             )
+            emit_test_trace(
+                "research.verification.decision",
+                status=verification.status,
+                reason=verification.reason,
+                rounds_used=rounds_used,
+                searches_used=searches_used,
+                remaining_rounds=rounds - rounds_used,
+                remaining_retrieval_budget=retrieval_budget - searches_used,
+            )
             if verification.status == "complete":
                 termination = TERMINATION_COMPLETED
                 partial = False
@@ -395,21 +558,31 @@ class KnowledgeFindResearchService:
         )
         if substantive:
             final_evidence = substantive
-        return (
-            ResearchOperationResult(
-                evidence=final_evidence,
-                findings=tuple(findings),
-                termination=termination,
-                partial_coverage=partial,
-                searches_used=searches_used,
-                rounds_used=rounds_used,
-                clarification=clarification,
-                retrieval=(
-                    "semantic" if retrievals == {"semantic"} else "lexical"
-                ),
+        result = ResearchOperationResult(
+            evidence=final_evidence,
+            findings=tuple(findings),
+            termination=termination,
+            partial_coverage=partial,
+            searches_used=searches_used,
+            rounds_used=rounds_used,
+            clarification=clarification,
+            retrieval=(
+                "semantic" if retrievals == {"semantic"} else "lexical"
             ),
-            None,
         )
+        emit_test_trace(
+            "research.completed",
+            mode="find",
+            termination=result.termination,
+            partial_coverage=result.partial_coverage,
+            searches_used=result.searches_used,
+            rounds_used=result.rounds_used,
+            references=[item.reference for item in result.evidence],
+            findings=list(result.findings),
+            clarification=result.clarification,
+            retrieval=result.retrieval,
+        )
+        return result, None
 
     def _specialist_input(
         self,
@@ -470,6 +643,14 @@ class KnowledgeFindResearchService:
                 if action.tool == RESEARCH_TOOL_SEARCH
                 else self._search.lexical_search
             )
+            emit_test_trace(
+                "retrieval.search.start",
+                tool=action.tool,
+                destination_id=action.destination_id,
+                category=destination.category,
+                area=destination.area,
+                query=action.query,
+            )
             payload, error = await runner(
                 action.query,
                 area=destination.area,
@@ -477,10 +658,29 @@ class KnowledgeFindResearchService:
                 db=db,
             )
             if error:
+                emit_test_trace(
+                    "retrieval.search.failed",
+                    tool=action.tool,
+                    destination_id=action.destination_id,
+                    query=action.query,
+                    error_code=getattr(error, "code", ""),
+                )
                 raise error
             if retrievals is not None:
                 retrievals.add(getattr(payload, "retrieval", ""))
             hits = getattr(payload, "hits", payload) or []
+            emit_test_trace(
+                "retrieval.search.result",
+                tool=action.tool,
+                destination_id=action.destination_id,
+                category=destination.category,
+                area=destination.area,
+                query=action.query,
+                retrieval=getattr(payload, "retrieval", ""),
+                hit_count=len(hits),
+                references=[hit.reference for hit in hits],
+                excerpts=[hit.excerpt for hit in hits],
+            )
             before = set(evidence)
             for hit in hits:
                 self._add_hit(evidence, hit)
@@ -490,11 +690,27 @@ class KnowledgeFindResearchService:
             current = evidence.get(action.reference)
             if current is None:
                 return False
+            emit_test_trace(
+                "retrieval.read.start",
+                reference=action.reference,
+                path=current.path,
+            )
             try:
                 content = self._search.read_content(current.path)
             except Exception:  # noqa: BLE001 — una referencia ausente no rompe la ronda
                 trace("find.research.read_failed", reference=action.reference)
+                emit_test_trace(
+                    "retrieval.read.failed",
+                    reference=action.reference,
+                    path=current.path,
+                )
                 return False
+            emit_test_trace(
+                "retrieval.read.result",
+                reference=action.reference,
+                path=current.path,
+                chars=len(content),
+            )
             if current.excerpt == content:
                 return False
             evidence[action.reference] = ResearchEvidence(

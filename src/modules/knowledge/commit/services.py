@@ -15,7 +15,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 
 from core.config.settings import settings
-from core.lib.debug import trace
+from core.lib.debug import emit_test_trace, trace
 from core.lib.decorators.exceptions import BaseError, ServiceResult, handle_service_errors
 from core.lib.decorators.repositories import Repositories
 from core.lib.decorators.services import Services
@@ -289,6 +289,16 @@ class KnowledgeCommitService(Service):
         type_choices: tuple[str, ...] = (),
         area_choices: tuple[AreaChoice, ...] = (),
     ) -> KnowledgeCommitPreparation:
+        emit_test_trace(
+            "commit.clarification",
+            needs=needs,
+            document_type=document_type,
+            category=category,
+            type_confidence=type_confidence,
+            area_confidence=area_confidence,
+            type_choices=list(type_choices),
+            area_choices=[choice.area for choice in area_choices],
+        )
         return KnowledgeCommitPreparation(
             content=document,
             normalized=normalized,
@@ -346,6 +356,11 @@ class KnowledgeCommitService(Service):
                 stage="normalize",
                 code=getattr(error, "code", ""),
             )
+            emit_test_trace(
+                "commit.prepare.failed",
+                stage="normalize",
+                code=getattr(error, "code", ""),
+            )
             return None, error
 
         git = self._git_service()
@@ -381,12 +396,26 @@ class KnowledgeCommitService(Service):
                 ]
                 break
 
+        emit_test_trace(
+            "commit.validation.result",
+            attempt=attempts,
+            applied=normalization.applied,
+            model=normalization.model,
+            issue_codes=[issue.code for issue in issues],
+            issues=[issue.as_dict() for issue in issues],
+        )
         if issues:
             trace(
                 "commit.prepare.normalized",
                 applied=normalization.applied,
                 model=normalization.model,
                 attempts=attempts,
+                issue_codes=[issue.code for issue in issues],
+            )
+            emit_test_trace(
+                "commit.prepare.failed",
+                stage="validation",
+                code=ValidationFailedError.code,
                 issue_codes=[issue.code for issue in issues],
             )
             return None, ValidationFailedError(
@@ -462,6 +491,14 @@ class KnowledgeCommitService(Service):
                 choice=chosen_type,
                 confidence=type_confidence,
             )
+            emit_test_trace(
+                "commit.classifier.type",
+                source="request",
+                choice=chosen_type,
+                confidence=type_confidence,
+                clarification=False,
+                choices=list(type_choices),
+            )
         else:
             type_result = await self._classifier.classify_type(
                 document,
@@ -481,6 +518,14 @@ class KnowledgeCommitService(Service):
                     choice=type_result.choice,
                     confidence=type_result.confidence,
                     clarification=True,
+                )
+                emit_test_trace(
+                    "commit.classifier.type",
+                    source="classifier",
+                    choice=type_result.choice,
+                    confidence=type_result.confidence,
+                    clarification=True,
+                    choices=list(type_choices),
                 )
                 return (
                     self._clarification(
@@ -503,6 +548,14 @@ class KnowledgeCommitService(Service):
                 choice=chosen_type,
                 confidence=type_confidence,
                 clarification=False,
+            )
+            emit_test_trace(
+                "commit.classifier.type",
+                source="classifier",
+                choice=chosen_type,
+                confidence=type_confidence,
+                clarification=False,
+                choices=list(type_choices),
             )
 
         category = _category_for_type(chosen_type)
@@ -529,9 +582,25 @@ class KnowledgeCommitService(Service):
                 choice=chosen_area,
                 confidence=area_confidence,
             )
+            emit_test_trace(
+                "commit.classifier.area",
+                source="request",
+                choice=chosen_area,
+                confidence=area_confidence,
+                clarification=False,
+                choices=[choice.area for choice in choices],
+            )
         else:
             if not choices:
                 trace("commit.prepare.area", source="classifier", unconfigured=True)
+                emit_test_trace(
+                    "commit.classifier.area",
+                    source="classifier",
+                    choice="",
+                    confidence=0.0,
+                    unconfigured=True,
+                    choices=[],
+                )
                 return None, AreaUnconfiguredError()
             area_result = await self._classifier.classify_area(
                 document,
@@ -552,6 +621,14 @@ class KnowledgeCommitService(Service):
                     choice=area_result.choice,
                     confidence=area_result.confidence,
                     clarification=True,
+                )
+                emit_test_trace(
+                    "commit.classifier.area",
+                    source="classifier",
+                    choice=area_result.choice,
+                    confidence=area_result.confidence,
+                    clarification=True,
+                    choices=[choice.area for choice in choices],
                 )
                 return (
                     self._clarification(
@@ -576,12 +653,32 @@ class KnowledgeCommitService(Service):
                 confidence=area_confidence,
                 clarification=False,
             )
+            emit_test_trace(
+                "commit.classifier.area",
+                source="classifier",
+                choice=chosen_area,
+                confidence=area_confidence,
+                clarification=False,
+                choices=[choice.area for choice in choices],
+            )
 
         trace(
             "commit.prepare.ready",
             category=category,
             area=chosen_area,
             document_type=chosen_type,
+        )
+        emit_test_trace(
+            "commit.prepared",
+            status=COMMIT_READY,
+            document_type=chosen_type,
+            category=category,
+            area=chosen_area,
+            type_confidence=type_confidence,
+            area_confidence=area_confidence,
+            normalized=normalized,
+            model=model,
+            document_chars=len(document),
         )
         return (
             KnowledgeCommitPreparation(
@@ -690,6 +787,37 @@ class KnowledgeCommitService(Service):
                 row.id, CommitPreparationFailedError.code, db
             )
             return None, CommitPreparationFailedError(str(error))
+
+        emit_test_trace(
+            "commit.prepared",
+            status=(
+                COMMIT_NEEDS_CLARIFICATION
+                if snapshot.clarification
+                else COMMIT_READY
+            ),
+            documents=[
+                {
+                    "document_id": document.document_id,
+                    "perspective": document.perspective,
+                    "document_type": document.document_type,
+                    "category": document.category,
+                    "area": document.area,
+                    "path": document.path,
+                    "status": document.status,
+                    "rectification_status": document.rectification_status,
+                }
+                for document in snapshot.documents
+            ],
+            clarification_document_ids=(
+                list(snapshot.clarification.document_ids)
+                if snapshot.clarification
+                else []
+            ),
+            clarification_needs=(
+                snapshot.clarification.needs if snapshot.clarification else ""
+            ),
+            checkpoint_count=len(snapshot.checkpoints),
+        )
 
         updated = await self.KnowledgeCommitOperationRepository.update(
             row.id,

@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from time import perf_counter
 
 from core.config.settings import settings
+from core.lib.debug import emit_test_trace
 from core.lib.register.service import Service
 from loguru import logger
 
@@ -69,6 +70,14 @@ class KnowledgeCommandService(Service):
                 "[knowledge-command] command accepted mode={} normalized=false attempts=0",
                 command.mode,
             )
+            emit_test_trace(
+                "command.normalize.accepted",
+                mode=command.mode,
+                query=command.query,
+                area=command.area,
+                normalized=False,
+                attempts=0,
+            )
             return CommandResolution(command=command)
 
         mode = command_mode(content)
@@ -76,7 +85,13 @@ class KnowledgeCommandService(Service):
             logger.debug(
                 "[knowledge-command] command rejected reason=unsupported_marker"
             )
-            return CommandResolution(message=self._unsupported(locale))
+            message = self._unsupported(locale)
+            emit_test_trace(
+                "command.normalize.rejected",
+                reason="unsupported_marker",
+                message=message,
+            )
+            return CommandResolution(message=message)
 
         logger.debug(
             "[knowledge-command] normalization started mode={} max_attempts={}",
@@ -102,12 +117,23 @@ class KnowledgeCommandService(Service):
         while attempts < self.max_attempts:
             attempts += 1
             started = perf_counter()
+            provider = type(refiner).__name__
             logger.debug(
                 "[knowledge-command] provider_call_started mode={} attempt={}/{} provider={}",
                 mode,
                 attempts,
                 self.max_attempts,
-                type(refiner).__name__,
+                provider,
+            )
+            emit_test_trace(
+                "command.normalize.request",
+                mode=mode,
+                attempt=attempts,
+                max_attempts=self.max_attempts,
+                content=content,
+                problem=problem,
+                locale=locale,
+                provider=provider,
             )
             try:
                 rewritten = await refiner.refine(
@@ -117,15 +143,24 @@ class KnowledgeCommandService(Service):
                     operation_id=operation_id,
                 )
             except PROVIDER_ERRORS as error:
+                elapsed_ms = (perf_counter() - started) * 1000
                 logger.warning(
                     "[knowledge-command] provider_call_failed mode={} attempt={}/{} "
                     "provider={} error_type={} elapsed_ms={:.1f}",
                     mode,
                     attempts,
                     self.max_attempts,
-                    type(refiner).__name__,
+                    provider,
                     type(error).__name__,
-                    (perf_counter() - started) * 1000,
+                    elapsed_ms,
+                )
+                emit_test_trace(
+                    "command.normalize.provider_failed",
+                    mode=mode,
+                    attempt=attempts,
+                    provider=provider,
+                    error_type=type(error).__name__,
+                    elapsed_ms=elapsed_ms,
                 )
                 return CommandResolution(
                     attempts=attempts,
@@ -138,8 +173,16 @@ class KnowledgeCommandService(Service):
                 mode,
                 attempts,
                 self.max_attempts,
-                type(refiner).__name__,
+                provider,
                 elapsed_ms,
+            )
+            emit_test_trace(
+                "command.normalize.response",
+                mode=mode,
+                attempt=attempts,
+                provider=provider,
+                content=rewritten,
+                elapsed_ms=elapsed_ms,
             )
 
             candidate = parse_command(rewritten)
@@ -150,12 +193,30 @@ class KnowledgeCommandService(Service):
                     mode,
                     attempts,
                 )
+                emit_test_trace(
+                    "command.normalize.provider_output",
+                    attempt=attempts,
+                    accepted=True,
+                    reason="valid",
+                    mode=candidate.mode,
+                    query=candidate.query,
+                    area=candidate.area,
+                )
+                emit_test_trace(
+                    "command.normalize.accepted",
+                    mode=candidate.mode,
+                    query=candidate.query,
+                    area=candidate.area,
+                    normalized=True,
+                    attempts=attempts,
+                )
                 return CommandResolution(
                     command=candidate,
                     refined=True,
                     attempts=attempts,
                 )
             if candidate is not None and candidate.mode != mode:
+                reason = "mode_changed"
                 logger.debug(
                     "[knowledge-command] provider_output_rejected mode={} attempt={} "
                     "reason=mode_changed",
@@ -167,6 +228,7 @@ class KnowledgeCommandService(Service):
                     "the explicit command or its mode."
                 )
             else:
+                reason = "invalid_command_shape"
                 logger.debug(
                     "[knowledge-command] provider_output_rejected mode={} attempt={} "
                     "reason=invalid_command_shape",
@@ -174,15 +236,30 @@ class KnowledgeCommandService(Service):
                     attempts,
                 )
                 problem = command_problem(rewritten)
+            emit_test_trace(
+                "command.normalize.provider_output",
+                attempt=attempts,
+                accepted=False,
+                reason=reason,
+                content=rewritten,
+                problem=problem,
+            )
 
         logger.warning(
             "[knowledge-command] normalization exhausted mode={} attempts={} result=clarification",
             mode,
             attempts,
         )
+        message = self._exhausted(locale)
+        emit_test_trace(
+            "command.normalize.exhausted",
+            mode=mode,
+            attempts=attempts,
+            message=message,
+        )
         return CommandResolution(
             attempts=attempts,
-            message=self._exhausted(locale),
+            message=message,
         )
 
     @staticmethod

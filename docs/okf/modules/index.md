@@ -37,6 +37,7 @@ con sus `models.py`, `schemas.py`, `repository.py` y `services.py`.
 - [Documents](./documents.md) - corpus canónico en Git: lectura, propuesta, edición, fusión e índice. **Implementado.**
 - [AI](./ai.md) - runtime de operaciones: clasificación, herramientas, síntesis y embeddings. **Implementado.**
 - [CommandLog](./command-log.md) - registro de los comandos entrantes, con origen y estado. **Implementado.**
+- [Knowledge Traces](./knowledge-traces.md) - traza efímera y autenticada por ejecución de comandos de Knowledge. **Implementado.**
 - [Bahía](./bahia.md) - app de observabilidad: resumen, workspaces, comandos, usuarios y corpus. **Implementado.**
 
 ## Frontera de persistencia por módulo

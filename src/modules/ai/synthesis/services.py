@@ -19,7 +19,7 @@ from typing import Any
 
 import httpx
 from core.config.settings import settings
-from core.lib.debug import preview, trace
+from core.lib.debug import emit_test_trace, preview, trace
 from loguru import logger
 
 from ..constants import DEFAULT_OPENROUTER_BASE_URL
@@ -167,6 +167,16 @@ class GeminiSynthesisProvider:
             system_prompt=preview(system_prompt),
             user_prompt=preview(user_prompt),
         )
+        emit_test_trace(
+            "synthesis.request",
+            provider="gemini",
+            model=self._model,
+            language=input.language,
+            source_count=len(input.context),
+            source_references=[source.reference for source in input.context],
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+        )
 
         async def call() -> SynthesisResult:
             response = await client.aio.models.generate_content(
@@ -187,6 +197,13 @@ class GeminiSynthesisProvider:
             "synthesis.response",
             provider="gemini",
             text=preview(result.text),
+            citations=list(result.citations),
+        )
+        emit_test_trace(
+            "synthesis.response",
+            provider="gemini",
+            model=self._model,
+            text=result.text,
             citations=list(result.citations),
         )
         return result
@@ -308,6 +325,16 @@ class OpenRouterSynthesisProvider:
             system_prompt=preview(system_prompt),
             user_prompt=preview(user_prompt),
         )
+        emit_test_trace(
+            "synthesis.request",
+            provider="openrouter",
+            model=self._model,
+            language=input.language,
+            source_count=len(input.context),
+            source_references=[source.reference for source in input.context],
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+        )
         payload = {
             "model": self._model,
             "temperature": 0,
@@ -328,6 +355,13 @@ class OpenRouterSynthesisProvider:
             "synthesis.response",
             provider="openrouter",
             text=preview(result.text),
+            citations=list(result.citations),
+        )
+        emit_test_trace(
+            "synthesis.response",
+            provider="openrouter",
+            model=self._model,
+            text=result.text,
             citations=list(result.citations),
         )
         return result

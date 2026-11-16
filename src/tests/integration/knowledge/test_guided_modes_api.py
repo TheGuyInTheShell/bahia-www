@@ -335,6 +335,119 @@ def test_quota_exhaustion_synthesizes_separately_with_citations(guided_api_clien
     assert {source.path.split("/")[0] for source in sources} == {"decisions"}
 
 
+def test_trace_header_is_rejected_before_the_service_when_disabled(
+    guided_api_client, monkeypatch
+):
+    from core.config.settings import settings
+    from src.modules.knowledge.search.services import KnowledgeSearchService
+
+    monkeypatch.setattr(settings, "KNOWLEDGE_TEST_TRACE_ENABLED", False)
+    spy = pytest.importorskip("unittest.mock").AsyncMock()
+    monkeypatch.setattr(KnowledgeSearchService, "guided_search", spy)
+
+    response = guided_api_client.client.post(
+        "/api/v1/knowledge/search",
+        json={"query": "vectoriales"},
+        headers={
+            **guided_api_client.headers,
+            "X-Bahia-Trace-Run": str(uuid.uuid4()),
+        },
+    )
+
+    assert response.status_code == 403, response.text
+    spy.assert_not_awaited()
+
+
+def test_trace_header_rejects_a_malformed_run_id_before_the_service(
+    guided_api_client, monkeypatch
+):
+    from core.config.settings import settings
+    from src.modules.knowledge.search.services import KnowledgeSearchService
+
+    monkeypatch.setattr(settings, "KNOWLEDGE_TEST_TRACE_ENABLED", True)
+    spy = pytest.importorskip("unittest.mock").AsyncMock()
+    monkeypatch.setattr(KnowledgeSearchService, "guided_search", spy)
+
+    response = guided_api_client.client.post(
+        "/api/v1/knowledge/search",
+        json={"query": "vectoriales"},
+        headers={**guided_api_client.headers, "X-Bahia-Trace-Run": "not-a-uuid"},
+    )
+
+    assert response.status_code == 422, response.text
+    spy.assert_not_awaited()
+
+
+def test_trace_header_binds_the_authenticated_user_and_run(
+    guided_api_client, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from core.config.settings import settings
+    from core.lib.debug import session_trace
+    from src.modules.knowledge.search.services import KnowledgeSearchService
+
+    monkeypatch.setattr(settings, "KNOWLEDGE_TEST_TRACE_ENABLED", True)
+    captured = {}
+    run = str(uuid.uuid4())
+
+    async def fake_search(self, mode, query, area=None, limit=None, db=None, locale=None):
+        captured["trace"] = session_trace.current_test_trace()
+        return (
+            SimpleNamespace(
+                hits=[], retrieval="lexical", clarification=None, partial_coverage=False
+            ),
+            None,
+        )
+
+    monkeypatch.setattr(KnowledgeSearchService, "guided_search", fake_search)
+
+    response = guided_api_client.client.post(
+        "/api/v1/knowledge/search",
+        json={"query": "vectoriales"},
+        headers={**guided_api_client.headers, "X-Bahia-Trace-Run": run},
+    )
+
+    assert response.status_code == 200, response.text
+    assert captured["trace"] is not None
+    assert captured["trace"].user_id == 1
+    assert captured["trace"].run_id == run
+    assert session_trace.current_test_trace() is None
+
+
+def test_a_request_without_the_header_keeps_normal_behavior(
+    guided_api_client, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from core.config.settings import settings
+    from core.lib.debug import session_trace
+    from src.modules.knowledge.search.services import KnowledgeSearchService
+
+    monkeypatch.setattr(settings, "KNOWLEDGE_TEST_TRACE_ENABLED", True)
+    captured = {}
+
+    async def fake_search(self, mode, query, area=None, limit=None, db=None, locale=None):
+        captured["trace"] = session_trace.current_test_trace()
+        return (
+            SimpleNamespace(
+                hits=[], retrieval="lexical", clarification=None, partial_coverage=False
+            ),
+            None,
+        )
+
+    monkeypatch.setattr(KnowledgeSearchService, "guided_search", fake_search)
+
+    response = guided_api_client.client.post(
+        "/api/v1/knowledge/search",
+        json={"query": "vectoriales"},
+        headers=guided_api_client.headers,
+    )
+
+    assert response.status_code == 200, response.text
+    assert captured["trace"] is None
+
+
 def test_find_reports_partial_when_retrieval_ends_with_rounds_left(
     guided_api_client,
 ):
@@ -357,3 +470,78 @@ def test_find_reports_partial_when_retrieval_ends_with_rounds_left(
     assert body["partial_coverage"] is True
     assert body["summary"]
     assert body["citations"]
+
+
+def test_search_one_traces_the_selected_reference_and_ambiguity(
+    guided_api_client, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from core.config.settings import settings
+    from core.lib.debug import session_trace
+    from src.modules.documents.search.schemas import SearchHit
+    from src.modules.knowledge.search.services import KnowledgeSearchService
+
+    monkeypatch.setattr(settings, "KNOWLEDGE_TEST_TRACE_ENABLED", True)
+    captured: list[dict] = []
+    monkeypatch.setattr(
+        session_trace,
+        "_publish",
+        lambda payload: captured.append(payload["data"]),
+    )
+
+    def hit(reference: str, score: float) -> SearchHit:
+        return SearchHit(
+            reference=reference,
+            path=reference.split("@", 1)[0],
+            commit="c" * 40,
+            excerpt=f"Extracto de {reference}",
+            score=score,
+            source_kind="document",
+        )
+
+    runs = [str(uuid.uuid4()), str(uuid.uuid4())]
+    hits_by_run = {
+        runs[0]: [hit("decisions/sistemas/uno.md@a", 0.95), hit("decisions/sistemas/dos.md@b", 0.90)],
+        runs[1]: [hit("decisions/sistemas/uno.md@a", 0.95)],
+    }
+
+    async def fake_search(self, mode, query, area=None, limit=None, db=None, locale=None):
+        run_id = session_trace.current_test_trace().run_id
+        return (
+            SimpleNamespace(
+                hits=hits_by_run[run_id],
+                retrieval="semantic",
+                clarification=None,
+                partial_coverage=False,
+            ),
+            None,
+        )
+
+    monkeypatch.setattr(KnowledgeSearchService, "guided_search", fake_search)
+
+    for run_id in runs:
+        response = guided_api_client.client.post(
+            "/api/v1/knowledge/search",
+            json={"content": "$[search:one]\n<query>vectoriales</query>"},
+            headers={**guided_api_client.headers, "X-Bahia-Trace-Run": run_id},
+        )
+        assert response.status_code == 200, response.text
+
+    events = [
+        event for event in captured if event["event"] == "search.one.selection"
+    ]
+    assert len(events) == 2
+    ambiguous, selected = events
+    assert ambiguous["run_id"] == runs[0]
+    assert ambiguous["data"]["ambiguous"] is True
+    assert ambiguous["data"]["hit_count"] == 2
+    assert ambiguous["data"]["selected_reference"] is None
+    assert ambiguous["data"]["references"] == [
+        "decisions/sistemas/uno.md@a",
+        "decisions/sistemas/dos.md@b",
+    ]
+    assert selected["run_id"] == runs[1]
+    assert selected["data"]["ambiguous"] is False
+    assert selected["data"]["hit_count"] == 1
+    assert selected["data"]["selected_reference"] == "decisions/sistemas/uno.md@a"

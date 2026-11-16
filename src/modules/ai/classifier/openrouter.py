@@ -5,7 +5,7 @@ import time
 from typing import Any
 
 from core.config.settings import settings
-from core.lib.debug import preview, trace
+from core.lib.debug import emit_test_trace, preview, trace
 from ..constants import DEFAULT_OPENROUTER_BASE_URL
 from loguru import logger
 
@@ -331,6 +331,18 @@ class OpenRouterClassifierProvider:
 
         started = time.perf_counter()
         logger.debug("[ai-command-provider] request started provider=openrouter_classifier")
+        user_prompt = json.dumps(
+            {"reply": content, "problem": problem, "locale": locale},
+            ensure_ascii=False,
+        )
+        emit_test_trace(
+            "command.normalize.provider_request",
+            provider="openrouter",
+            model=self._model,
+            system_prompt=COMMAND_REFINER_SYSTEM_PROMPT,
+            user_prompt=user_prompt,
+            response_format=COMMAND_REFINER_RESPONSE_FORMAT,
+        )
         try:
             client = self._build_client()
             response = await client.chat.completions.create(
@@ -339,16 +351,17 @@ class OpenRouterClassifierProvider:
                 response_format=COMMAND_REFINER_RESPONSE_FORMAT,
                 messages=[
                     {"role": "system", "content": COMMAND_REFINER_SYSTEM_PROMPT},
-                    {
-                        "role": "user",
-                        "content": json.dumps(
-                            {"reply": content, "problem": problem, "locale": locale},
-                            ensure_ascii=False,
-                        ),
-                    },
+                    {"role": "user", "content": user_prompt},
                 ],
             )
-            result = self._parse_command(response.choices[0].message.content)
+            raw_content = response.choices[0].message.content
+            emit_test_trace(
+                "command.normalize.provider_response",
+                provider="openrouter",
+                model=self._model,
+                content=raw_content,
+            )
+            result = self._parse_command(raw_content)
         except (
             InvalidProviderOutputError,
             ProviderTimeoutError,
@@ -423,6 +436,13 @@ class OpenRouterClassifierProvider:
         client = self._build_client()
         descriptions = dict(input.descriptions)
         allowed = ", ".join(input.choices)
+        system_prompt = (
+            f"{input.system_instructions} "
+            "Return only one JSON object with a \"choice\" field "
+            "and a numeric \"confidence\" between 0 and 1. "
+            f"Choose exactly one of: {allowed}. "
+            "Never invent a choice."
+        ).strip()
         user_payload = json.dumps(
             {
                 "instruction": input.instruction,
@@ -433,6 +453,14 @@ class OpenRouterClassifierProvider:
             },
             ensure_ascii=False,
         )
+        emit_test_trace(
+            "commit.classifier.provider_request",
+            provider="openrouter",
+            model=self._model,
+            system_prompt=system_prompt,
+            user_prompt=user_payload,
+            response_format={"type": "json_object"},
+        )
 
         async def call() -> ChoiceClassificationResult:
             try:
@@ -441,21 +469,21 @@ class OpenRouterClassifierProvider:
                     temperature=0,
                     response_format={"type": "json_object"},
                     messages=[
-                        {
-                            "role": "system",
-                            "content": (
-                                f"{input.system_instructions} "
-                                "Return only one JSON object with a \"choice\" field "
-                                "and a numeric \"confidence\" between 0 and 1. "
-                                f"Choose exactly one of: {allowed}. "
-                                "Never invent a choice."
-                            ).strip(),
-                        },
+                        {"role": "system", "content": system_prompt},
                         {"role": "user", "content": user_payload},
                     ],
                 )
                 content = response.choices[0].message.content
-                return self._parse_choice(content, input.choices)
+                result = self._parse_choice(content, input.choices)
+                emit_test_trace(
+                    "commit.classifier.provider_response",
+                    provider="openrouter",
+                    model=self._model,
+                    content=content,
+                    choice=result.choice,
+                    confidence=result.confidence,
+                )
+                return result
             except (InvalidProviderOutputError, ProviderTimeoutError, ProviderUnavailableError, RateLimitedError):
                 raise
             except Exception as exc:  # noqa: BLE001 - SDK errors mapped to domain errors
@@ -535,6 +563,14 @@ class OpenRouterClassifierProvider:
             destination_count=len(input.destinations),
             memory_count=len(input.memory),
         )
+        emit_test_trace(
+            "research.plan.provider_request",
+            provider="openrouter",
+            model=self._model,
+            system_prompt=RESEARCH_PLANNER_SYSTEM_PROMPT,
+            user_prompt=user_payload,
+            response_format=RESEARCH_PLANNER_RESPONSE_FORMAT,
+        )
 
         async def call() -> ResearchPlanningResult:
             try:
@@ -552,6 +588,21 @@ class OpenRouterClassifierProvider:
                 )
                 content = response.choices[0].message.content
                 result = self._parse_research(content, input.destinations)
+                emit_test_trace(
+                    "research.plan.provider_response",
+                    provider="openrouter",
+                    model=self._model,
+                    content=content,
+                    actions=[
+                        {
+                            "destination_id": action.destination_id,
+                            "query": action.query,
+                        }
+                        for action in result.actions
+                    ],
+                    clarification=result.clarification,
+                    research_questions=list(result.research_questions),
+                )
                 trace(
                     "research.planner.response",
                     action_count=len(result.actions),
@@ -628,6 +679,14 @@ class OpenRouterClassifierProvider:
             remaining_retrieval_budget=input.remaining_retrieval_budget,
             evidence_count=len(input.evidence),
         )
+        emit_test_trace(
+            "research.jury.provider_request",
+            provider="openrouter",
+            model=self._model,
+            system_prompt=RESEARCH_TOOL_REVIEW_SYSTEM_PROMPT,
+            user_prompt=user_payload,
+            response_format=RESEARCH_TOOL_REVIEW_RESPONSE_FORMAT,
+        )
 
         async def call() -> ResearchToolReviewResult:
             try:
@@ -645,6 +704,14 @@ class OpenRouterClassifierProvider:
                 )
                 content = response.choices[0].message.content
                 result = self._parse_tool_review(content)
+                emit_test_trace(
+                    "research.jury.provider_response",
+                    provider="openrouter",
+                    model=self._model,
+                    content=content,
+                    approved=result.approved,
+                    reason=result.reason,
+                )
                 trace(
                     "research.jury.response",
                     approved=result.approved,
@@ -714,6 +781,14 @@ class OpenRouterClassifierProvider:
             evidence_count=len(input.evidence),
             references=[evidence.reference for evidence in input.evidence],
         )
+        emit_test_trace(
+            "research.verification.provider_request",
+            provider="openrouter",
+            model=self._model,
+            system_prompt=RESEARCH_VERIFICATION_SYSTEM_PROMPT,
+            user_prompt=user_payload,
+            response_format=RESEARCH_VERIFICATION_RESPONSE_FORMAT,
+        )
 
         async def call() -> ResearchVerificationResult:
             try:
@@ -731,6 +806,14 @@ class OpenRouterClassifierProvider:
                 )
                 content = response.choices[0].message.content
                 result = self._parse_verification(content)
+                emit_test_trace(
+                    "research.verification.provider_response",
+                    provider="openrouter",
+                    model=self._model,
+                    content=content,
+                    status=result.status,
+                    reason=result.reason,
+                )
                 trace(
                     "research.verification.response",
                     status=result.status,
@@ -806,6 +889,14 @@ class OpenRouterClassifierProvider:
             references=[evidence.reference for evidence in input.evidence],
             excerpts=[preview(evidence.excerpt) for evidence in input.evidence],
         )
+        emit_test_trace(
+            "research.specialist.provider_request",
+            provider="openrouter",
+            model=self._model,
+            system_prompt=RESEARCH_SPECIALIST_SYSTEM_PROMPT,
+            user_prompt=user_payload,
+            response_format=RESEARCH_SPECIALIST_RESPONSE_FORMAT,
+        )
 
         async def call() -> ResearchSpecialistResult:
             try:
@@ -823,6 +914,23 @@ class OpenRouterClassifierProvider:
                 )
                 content = response.choices[0].message.content
                 result = self._parse_specialist(content)
+                emit_test_trace(
+                    "research.specialist.provider_response",
+                    provider="openrouter",
+                    model=self._model,
+                    content=content,
+                    findings=result.findings,
+                    references=list(result.references),
+                    proposed_actions=[
+                        {
+                            "tool": action.tool,
+                            "destination_id": action.destination_id,
+                            "query": action.query,
+                            "reference": action.reference,
+                        }
+                        for action in result.proposed_actions
+                    ],
+                )
                 trace(
                     "research.specialist.response",
                     findings=preview(result.findings),

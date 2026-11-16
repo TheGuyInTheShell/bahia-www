@@ -5,9 +5,13 @@ backend ya construyó: tipos OKF promocionables y áreas existentes de la
 categoría. No decide permisos ni rutas, y nunca inventa un destino.
 """
 
+import json
+from unittest.mock import AsyncMock
+
 import pytest
 
 from src.modules.ai.configuration import OpenRouterSettings
+from src.modules.ai.classifier.openrouter import OpenRouterClassifierProvider
 from src.modules.ai.constants import DEFAULT_OPENROUTER_BASE_URL
 from src.modules.ai.errors import ProviderUnavailableError
 from src.modules.ai.providers.contracts import (
@@ -177,3 +181,77 @@ class TestAreaClassification:
 
         with pytest.raises(ValueError):
             await classifier.classify_area(DOCUMENT, category="decisions", areas=())
+
+@pytest.mark.asyncio
+async def test_trace_records_the_full_classifier_prompt_and_consumed_choice(
+    trace_run,
+):
+    content = '{"choice":"decision","confidence":0.82}'
+    client = AsyncMock()
+    client.chat.completions.create.return_value = AsyncMock(
+        choices=[AsyncMock(message=AsyncMock(content=content))]
+    )
+    provider = OpenRouterClassifierProvider(
+        api_key="test-key", model="vendor/classifier", client=client
+    )
+
+    result = await provider.classify_choice(
+        ChoiceClassificationInput(
+            instruction=DOCUMENT,
+            choices=("decision", "report"),
+            descriptions=(("decision", "Decisiones de arquitectura."),),
+            system_instructions="You classify one OKF document into one type.",
+            locale="es",
+            operation_id="op-1",
+        )
+    )
+
+    assert result.choice == "decision"
+    request = next(
+        event
+        for event in trace_run
+        if event["event"] == "commit.classifier.provider_request"
+    )
+    assert request["data"]["provider"] == "openrouter"
+    assert request["data"]["model"] == "vendor/classifier"
+    assert request["data"]["system_prompt"].startswith(
+        "You classify one OKF document into one type."
+    )
+    sent = json.loads(request["data"]["user_prompt"])
+    assert sent["instruction"] == DOCUMENT
+    assert sent["choices"]["decision"] == "Decisiones de arquitectura."
+    assert sent["locale"] == "es"
+    response = next(
+        event
+        for event in trace_run
+        if event["event"] == "commit.classifier.provider_response"
+    )
+    assert response["data"]["content"] == content
+    assert response["data"]["choice"] == "decision"
+    assert response["data"]["confidence"] == 0.82
+    assert "test-key" not in json.dumps(trace_run)
+
+
+@pytest.mark.asyncio
+async def test_no_trace_events_without_a_bound_context(trace_events):
+    content = '{"choice":"decision","confidence":0.9}'
+    client = AsyncMock()
+    client.chat.completions.create.return_value = AsyncMock(
+        choices=[AsyncMock(message=AsyncMock(content=content))]
+    )
+    provider = OpenRouterClassifierProvider(
+        api_key="test-key", model="vendor/classifier", client=client
+    )
+
+    await provider.classify_choice(
+        ChoiceClassificationInput(
+            instruction=DOCUMENT,
+            choices=("decision",),
+            descriptions=(),
+            system_instructions="Classify.",
+            locale="es",
+            operation_id="op-1",
+        )
+    )
+
+    assert trace_events == []
