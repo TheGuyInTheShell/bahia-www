@@ -1,0 +1,366 @@
+{% extends "layouts/bahia.html" %}
+
+{% block content %}
+<div x-data="laboratoryPage()" x-init="init()" class="space-y-4">
+  <div class="flex flex-wrap items-start justify-between gap-4">
+    <div>
+      <div class="flex flex-wrap items-center gap-2">
+        <h1 class="text-xl font-black tracking-tight">Laboratorio de comandos</h1>
+        <span class="badge badge-warning badge-outline badge-sm">Entorno de prueba</span>
+      </div>
+      <p class="text-sm text-base-content/60">
+        Sesión de prueba en memoria · Knowledge global
+      </p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="badge badge-ghost badge-sm" :class="traceClass" x-text="traceLabel"></span>
+    </div>
+  </div>
+
+  <template x-if="error">
+    <p role="alert" class="alert alert-error alert-sm" x-text="error"></p>
+  </template>
+
+  <section class="card bg-base-100 border border-base-300 shadow-sm" aria-label="Sesión y exportación">
+    <div class="card-body p-3 flex flex-wrap items-center justify-between gap-3">
+      <label class="flex items-start gap-2">
+        <input
+          type="checkbox"
+          x-model="exportAcknowledged"
+          aria-label="Acepto el aviso de exportación"
+          class="checkbox checkbox-sm"
+        />
+        <span>
+          <span class="text-xs">Acepto el aviso de exportación</span>
+          <span class="block max-w-3xl text-[11px] text-base-content/50">
+            La exportación puede contener prompts, respuestas y fragmentos recuperados sensibles. Revísala antes de compartirla.
+          </span>
+        </span>
+      </label>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <span x-show="exported" class="text-xs text-success">Sesión exportada.</span>
+        <button
+          type="button"
+          class="btn btn-sm btn-outline"
+          :disabled="!exportAcknowledged || chats.length === 0 || busy"
+          @click="exportSnapshot()"
+        >
+          Exportar JSON
+        </button>
+
+        <template x-if="confirmingClear">
+          <span class="flex flex-wrap items-center gap-2">
+            <span class="text-[11px] text-warning">Se descartarán todos los chats, ejecuciones y trazas de esta sesión.</span>
+            <button type="button" class="btn btn-sm btn-error" @click="clear()">Confirmar limpieza</button>
+            <button type="button" class="btn btn-sm btn-ghost" @click="confirmingClear = false">Cancelar</button>
+          </span>
+        </template>
+        <button
+          x-show="!confirmingClear"
+          type="button"
+          class="btn btn-sm btn-ghost"
+          :disabled="busy"
+          @click="confirmingClear = true"
+        >
+          Limpiar sesión
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <div class="grid gap-4 xl:grid-cols-[16rem_minmax(0,1fr)_22rem]">
+    <aside class="card bg-base-100 border border-base-300 shadow-sm" aria-labelledby="test-chats-heading">
+      <div class="card-body p-3 space-y-3">
+        <h2 id="test-chats-heading" class="text-sm font-semibold">Chats de prueba</h2>
+
+        <form class="space-y-2" @submit.prevent="createChat()">
+          <label for="lab-chat-title" class="label-text text-xs">Nombre del chat de prueba</label>
+          <input
+            id="lab-chat-title"
+            x-model="newChatTitle"
+            type="text"
+            aria-label="Nombre del chat de prueba"
+            class="input input-bordered input-sm w-full"
+            :disabled="busy"
+          />
+          <button
+            type="submit"
+            class="btn btn-sm btn-outline w-full"
+            :disabled="!newChatTitle.trim() || busy"
+          >
+            Crear chat
+          </button>
+        </form>
+
+        <p x-show="chats.length === 0" class="text-xs text-base-content/50">
+          Crea un chat para empezar.
+        </p>
+        <ul class="menu menu-sm w-full p-0" aria-label="Chats de prueba">
+          <template x-for="chat in chats" :key="chat.id">
+            <li>
+              <button
+                type="button"
+                :class="chat.id === activeChatId ? 'menu-active' : ''"
+                @click="selectChat(chat.id)"
+              >
+                <span x-text="chat.title"></span>
+              </button>
+            </li>
+          </template>
+        </ul>
+
+        <template x-if="otherChats.length">
+          <section class="space-y-2 border-t border-base-300 pt-3" aria-labelledby="handoff-heading">
+            <h3 id="handoff-heading" class="text-xs font-medium uppercase tracking-wide text-base-content/50">
+              Handoff local
+            </h3>
+            <p class="text-[11px] text-base-content/50">
+              Solo se añade al chat de destino. No contacta Actores ni Workspaces.
+            </p>
+            <form class="space-y-2" @submit.prevent="sendHandoff()">
+              <select
+                x-model="handoffDestination"
+                aria-label="Chat destino"
+                class="select select-bordered select-sm w-full"
+                :disabled="busy"
+              >
+                <template x-for="chat in otherChats" :key="chat.id">
+                  <option :value="chat.id" x-text="chat.title"></option>
+                </template>
+              </select>
+              <textarea
+                x-model="handoffText"
+                aria-label="Mensaje simulado"
+                rows="2"
+                class="textarea textarea-bordered textarea-sm w-full"
+                :disabled="busy"
+              ></textarea>
+              <button
+                type="submit"
+                class="btn btn-sm btn-outline w-full"
+                :disabled="!canHandoff"
+              >
+                Enviar al chat de prueba
+              </button>
+            </form>
+          </section>
+        </template>
+      </div>
+    </aside>
+
+    <section class="card bg-base-100 border border-base-300 shadow-sm" aria-labelledby="test-chat-heading">
+      <div class="card-body p-3 space-y-3">
+        <template x-if="!activeChat">
+          <p class="text-sm text-base-content/50">Elige un chat de prueba.</p>
+        </template>
+
+        <template x-if="activeChat">
+          <div class="space-y-3">
+            <div class="flex items-start justify-between gap-3 border-b border-base-300 pb-2">
+              <h2 id="test-chat-heading" class="text-base font-semibold truncate" x-text="activeChat.title"></h2>
+              <span class="badge badge-ghost badge-sm" x-text="`${activeChat.messages.length} mensajes`"></span>
+            </div>
+
+            <form class="space-y-3 rounded-box border border-base-300 p-3" @submit.prevent="run()">
+              <div class="grid gap-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
+                <label class="form-control">
+                  <span class="label-text text-xs mb-1">Comando</span>
+                  <select
+                    x-model="kind"
+                    aria-label="Comando"
+                    class="select select-bordered select-sm"
+                    :disabled="busy"
+                  >
+                    <option value="search">Búsqueda</option>
+                    <option value="search:one">Búsqueda puntual</option>
+                    <option value="find">Búsqueda y síntesis</option>
+                    <option value="query">Consulta</option>
+                    <option value="commit">Commit</option>
+                  </select>
+                </label>
+                <label class="form-control">
+                  <span class="label-text text-xs mb-1">Instrucción</span>
+                  <textarea
+                    x-model="input"
+                    aria-label="Instrucción"
+                    rows="3"
+                    class="textarea textarea-bordered textarea-sm"
+                    :disabled="busy"
+                  ></textarea>
+                </label>
+              </div>
+
+              <div class="space-y-1">
+                <p class="text-[11px] uppercase tracking-wide text-base-content/50">Comando formateado</p>
+                <pre x-show="preview.instruction" class="overflow-x-auto rounded-box border border-base-300 bg-base-200/40 px-2 py-1.5 text-[11px] whitespace-pre-wrap" x-text="preview.instruction"></pre>
+                <p x-show="preview.error" class="text-xs text-base-content/50" x-text="preview.error"></p>
+              </div>
+
+              <button
+                type="submit"
+                class="btn btn-sm btn-primary"
+                :disabled="!canRun"
+              >
+                Ejecutar comando
+              </button>
+            </form>
+
+            <div class="space-y-2">
+              <p x-show="activeChat.messages.length === 0" class="text-xs text-base-content/50">
+                El chat está vacío.
+              </p>
+              <ul class="space-y-2">
+                <template x-for="message in activeChat.messages" :key="message.id">
+                  <li
+                    class="rounded-box border px-3 py-2"
+                    :class="message.role === 'user'
+                      ? 'border-primary/30 bg-primary/5'
+                      : message.role === 'handoff'
+                        ? 'border-warning/40 bg-warning/5'
+                        : 'border-base-300 bg-base-200/30'"
+                  >
+                    <p class="text-[11px] uppercase tracking-wide text-base-content/50">
+                      <span x-text="roleLabel(message.role)"></span>
+                      <template x-if="message.role === 'handoff'">
+                        <span> · Handoff local desde <span x-text="sourceTitle(message)"></span></span>
+                      </template>
+                    </p>
+                    <p class="mt-1 whitespace-pre-wrap text-sm" x-text="message.text"></p>
+                  </li>
+                </template>
+              </ul>
+            </div>
+
+            <section class="space-y-2" aria-labelledby="lab-runs-heading">
+              <h3 id="lab-runs-heading" class="text-xs font-medium uppercase tracking-wide text-base-content/50">
+                Ejecuciones
+              </h3>
+              <p x-show="activeRuns.length === 0" class="text-xs text-base-content/50">—</p>
+              <ul class="space-y-2">
+                <template x-for="run in activeRuns" :key="run.id">
+                  <li class="rounded-box border border-base-300 bg-base-200/20 px-3 py-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <p class="text-xs">
+                        <span class="font-medium" x-text="kindLabel(run.kind)"></span>
+                        <span class="ml-2 font-mono text-base-content/50" x-text="shortId(run.id)"></span>
+                      </p>
+                      <span
+                        class="badge badge-sm"
+                        :class="run.status === 'partial'
+                          ? 'badge-warning'
+                          : run.status === 'failed'
+                            ? 'badge-error'
+                            : run.status === 'running'
+                              ? 'badge-info'
+                              : 'badge-success'"
+                        x-text="statusLabel(run.status)"
+                      ></span>
+                    </div>
+                    <p x-show="run.errorCode" class="mt-1 font-mono text-[11px] text-warning" x-text="run.errorCode"></p>
+                    <p x-show="run.status === 'partial'" class="mt-1 text-[11px] text-warning">
+                      La traza quedó incompleta; la ejecución no se marca como completa.
+                    </p>
+                    <p x-show="resultPreview(run)" class="mt-2 whitespace-pre-wrap text-sm" x-text="resultPreview(run)"></p>
+
+                    <template x-if="resultObject(run)?.status === 'ready' && run.kind === 'commit'">
+                      <div class="mt-2 rounded-box border border-success/40 bg-success/5 p-2">
+                        <p class="text-xs text-success">Listo para confirmar</p>
+                        <div class="mt-2 flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            class="btn btn-xs btn-success"
+                            :disabled="busy"
+                            @click="approve(run.id)"
+                          >
+                            Confirmar commit
+                          </button>
+                          <button
+                            type="button"
+                            class="btn btn-xs btn-outline"
+                            :disabled="busy"
+                            @click="reject(run.id)"
+                          >
+                            Rechazar preparación
+                          </button>
+                        </div>
+                      </div>
+                    </template>
+
+                    <template x-if="run.result">
+                      <details class="mt-2">
+                        <summary class="cursor-pointer text-[11px] text-base-content/50">Resultado</summary>
+                        <pre class="mt-1 overflow-x-auto rounded-box border border-base-300 bg-base-200/40 px-2 py-1.5 text-[11px]" x-text="formatResult(run.result)"></pre>
+                      </details>
+                    </template>
+                  </li>
+                </template>
+              </ul>
+            </section>
+          </div>
+        </template>
+      </div>
+    </section>
+
+    <aside class="card bg-base-100 border border-base-300 shadow-sm" aria-labelledby="trace-heading">
+      <div class="card-body p-3 space-y-3">
+        <div>
+          <h2 id="trace-heading" class="text-sm font-semibold">Traza de la ejecución</h2>
+          <p class="mt-1 text-[11px] text-base-content/50">
+            Solo en memoria. Puede contener prompts, salidas y fragmentos recuperados sensibles.
+          </p>
+        </div>
+
+        <p x-show="activeRuns.length === 0" class="text-sm text-base-content/50">
+          Ejecuta un comando para ver su traza.
+        </p>
+
+        <div class="flex flex-wrap gap-1" role="tablist" aria-label="Ejecuciones">
+          <template x-for="run in activeRuns" :key="run.id">
+            <button
+              type="button"
+              role="tab"
+              class="btn btn-xs font-mono"
+              :class="run.id === selectedRunId ? 'btn-primary' : 'btn-ghost'"
+              :aria-selected="run.id === selectedRunId"
+              @click="selectedRunId = run.id"
+              x-text="shortId(run.id)"
+            ></button>
+          </template>
+        </div>
+
+        <template x-if="selectedRun">
+          <section class="space-y-3">
+            <div class="rounded-box border border-base-300 bg-base-200/20 px-3 py-2">
+              <div class="flex items-center justify-between gap-2">
+                <p class="font-mono text-[11px] text-base-content/50" x-text="selectedRun.id"></p>
+                <span class="badge badge-sm" x-text="statusLabel(selectedRun.status)"></span>
+              </div>
+              <p class="mt-1 text-[11px] text-base-content/50" x-text="`${orderedEvents.length} eventos`"></p>
+              <p x-show="selectedRun.errorCode" class="mt-1 font-mono text-[11px] text-warning" x-text="selectedRun.errorCode"></p>
+            </div>
+
+            <p x-show="orderedEvents.length === 0" class="text-sm text-base-content/50">
+              Los eventos aparecerán aquí mientras se ejecuta el comando.
+            </p>
+
+            <ol class="space-y-2">
+              <template x-for="event in orderedEvents" :key="`${event.sequence}-${event.event}`">
+                <li>
+                  <details class="rounded-box border border-base-300 bg-base-200/20" open>
+                    <summary class="cursor-pointer px-3 py-2 text-xs">
+                      <span class="font-mono text-base-content/50" x-text="`#${event.sequence}`"></span>
+                      <span class="ml-2 font-mono" x-text="event.event"></span>
+                    </summary>
+                    <pre class="overflow-x-auto border-t border-base-300 px-3 py-2 text-[11px]" x-text="formatData(event.data)"></pre>
+                  </details>
+                </li>
+              </template>
+            </ol>
+          </section>
+        </template>
+      </div>
+    </aside>
+  </div>
+</div>
+{% endblock %}

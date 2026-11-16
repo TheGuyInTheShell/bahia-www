@@ -107,6 +107,7 @@ class TestMenu:
             "overview",
             "workspaces",
             "commands",
+            "laboratory",
             "users",
             "files",
             "areas",

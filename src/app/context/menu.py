@@ -133,6 +133,17 @@ class BahiaChildren:
             ("name", "Comandos"),
         ],
     )
+    laboratory = Shield.can(
+        "bahia.laboratory",
+        "read",
+        "ui",
+        description="Laboratorio de prueba de los comandos de Knowledge",
+        meta=[
+            ("icon", "flask-conical"),
+            ("route", "/bahia/laboratory"),
+            ("name", "Laboratorio"),
+        ],
+    )
     users = Shield.can(
         "bahia.users",
         "read",
