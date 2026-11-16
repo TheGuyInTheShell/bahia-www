@@ -14,21 +14,23 @@ from core.lib.decorators import Get, Post
 from core.lib.decorators.services import Services
 from core.lib.register import Template
 from core.security.shield import Shield
-from core.services.ui.enqueue_css import CssSite, Style, enqueue_css
 from core.services.ui.enqueue_js import Script, Site, enqueue_js
 
+from src.app.context.page_assets import page_assets
+from src.domain.services.menu import MenuService
 from src.modules.documents.constants import CATEGORY_TYPES
 from src.modules.knowledge.area.schemas import KnowledgeAreaWrite
 from src.modules.knowledge.area.services import KnowledgeAreaService
 
-from ..template import BAHIA_PERMISSION
+from ..template import BAHIA_PERMISSION, bahia_menu
 
 
-@Services(KnowledgeAreaService)
+@Services(MenuService, KnowledgeAreaService)
 @Shield.register(context="Bahia WEB")
 class BahiaAreasTemplate(Template):
     """Catálogo de áreas de Knowledge y su ``index.md``."""
 
+    MenuService: MenuService
     KnowledgeAreaService: KnowledgeAreaService
 
     @Get("/", response_class=HTMLResponse)
@@ -38,16 +40,7 @@ class BahiaAreasTemplate(Template):
         type="template",
         description="Lista las áreas de Knowledge y su índice.",
     )
-    @enqueue_css(
-        css_tag=str(
-            Style(href="/app-static/css/app.css", type="text/css", media="all")
-        ),
-        position=CssSite.HEAD,
-    )
-    @enqueue_js(
-        js_tag=str(Script(src="/app-static/ts/icons.js", type="module", defer=True)),
-        position=Site.HEAD,
-    )
+    @page_assets
     @enqueue_js(
         js_tag=str(
             Script(
@@ -199,7 +192,7 @@ class BahiaAreasTemplate(Template):
             name="pages/bahia/areas.html",
             context={
                 "request": request,
-                "nav_active": "bahia.areas",
+                "menu": await bahia_menu(request, self.MenuService),
                 "areas": areas or [],
                 "message": message,
                 "error_message": error_message,

@@ -14,19 +14,20 @@ from core.lib.decorators import Get
 from core.lib.decorators.services import Services
 from core.lib.register import Template
 from core.security.shield import Shield
-from core.services.ui.enqueue_css import CssSite, Style, enqueue_css
-from core.services.ui.enqueue_js import Script, Site, enqueue_js
 
+from src.app.context.page_assets import page_assets
 from src.domain.services.bahia_observability import BahiaObservabilityService
+from src.domain.services.menu import MenuService
 
-from ..template import BAHIA_PERMISSION
+from ..template import BAHIA_PERMISSION, bahia_menu
 
 
-@Services(BahiaObservabilityService)
+@Services(MenuService, BahiaObservabilityService)
 @Shield.register(context="Bahia WEB")
 class BahiaCommandsTemplate(Template):
     """Log de comandos entrantes."""
 
+    MenuService: MenuService
     BahiaObservabilityService: BahiaObservabilityService
 
     @Get("/", response_class=HTMLResponse)
@@ -36,16 +37,7 @@ class BahiaCommandsTemplate(Template):
         type="template",
         description="Log de los comandos que han entrado en el sistema.",
     )
-    @enqueue_css(
-        css_tag=str(
-            Style(href="/app-static/css/app.css", type="text/css", media="all")
-        ),
-        position=CssSite.HEAD,
-    )
-    @enqueue_js(
-        js_tag=str(Script(src="/app-static/ts/icons.js", type="module", defer=True)),
-        position=Site.HEAD,
-    )
+    @page_assets
     async def bahia_commands(self, request: Request) -> HTMLResponse:
         """Log filtrado por comando, estado, origen y ventana temporal."""
         params = request.query_params
@@ -69,7 +61,7 @@ class BahiaCommandsTemplate(Template):
             name="pages/bahia/commands.html",
             context={
                 "request": request,
-                "nav_active": "bahia.commands",
+                "menu": await bahia_menu(request, self.MenuService),
                 "commands": page.items if page else [],
                 "total": page.total if page else 0,
                 "command_names": names or [],

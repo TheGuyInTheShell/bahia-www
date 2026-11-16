@@ -7,5 +7,17 @@
   "menu.settings.permissions": "Permissions",
   "menu.settings.profile": "Profile",
   "menu.settings.roles": "Roles",
-  "menu.settings.users": "Users"
+  "menu.settings.users": "Users",
+  "menu.bahia": "Bahia",
+  "menu.bahia.overview": "Overview",
+  "menu.bahia.workspaces": "Workspaces",
+  "menu.bahia.commands": "Commands",
+  "menu.bahia.laboratory": "Laboratory",
+  "menu.bahia.users": "Users",
+  "menu.bahia.files": "Files",
+  "menu.bahia.areas": "Areas",
+  "menu.options.ai_models": "AI models",
+  "menu.options.personalization": "Personalization",
+  "menu.platforms": "Platforms",
+  "menu.platforms.manifests": "Chat platforms"
 }

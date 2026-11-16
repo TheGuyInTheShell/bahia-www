@@ -183,6 +183,10 @@ class MenuService(Service):
 
         # 3. Construir nodos FastCore
         translator = get_translator(request)
+        current_path = request.url.path.rstrip("/") or "/"
+        # Cuando se sirve una app concreta, `source` son sus hijos: sus claves
+        # de traducción conservan el prefijo de la app (`menu.bahia.*`).
+        translation_prefix = f"{app}." if app is not None else ""
         items = []
 
         # Opcional: Quick Search fijo al principio de la barra
@@ -200,14 +204,23 @@ class MenuService(Service):
         )
 
         for key, node in source.items():
-            items.append(self._build_menu_node(key, node, translator))
+            items.append(
+                self._build_menu_node(
+                    key, node, translator, current_path, translation_prefix
+                )
+            )
 
         # 4. Retornar contenedor principal HTML
         content = to_xml(Ul(*items, cls="menu p-0 w-full gap-1"))
         return content
 
     def _build_menu_node(
-        self, key: str, node: dict, translator: Callable[..., str]
+        self,
+        key: str,
+        node: dict,
+        translator: Callable[..., str],
+        current_path: str = "/",
+        translation_prefix: str = "",
     ) -> Any:
         # Extraer icono, ruta y nombre del meta si existe
         meta_list = node.get("meta", [])
@@ -229,7 +242,9 @@ class MenuService(Service):
         # Limpiamos prefijo mdi- por compatibilidad si es necesario,
         # pero se usará el valor directo que viene de base de datos
         lucide_icon = icon.replace("mdi-", "") if icon.startswith("mdi-") else icon
-        display_name = translator(f"menu.{key}", display_name, area="menu")
+        display_name = translator(
+            f"menu.{translation_prefix}{key}", display_name, area="menu"
+        )
 
         icon_elem = I(
             data_lucide=lucide_icon,
@@ -245,7 +260,12 @@ class MenuService(Service):
                     href=route,
                     cls="flex-1 text-left is-drawer-close:hidden font-medium hover:text-white transition-colors",
                 ),
-                cls="sidebar-item hover:scale-[1.02] hover:text-white is-drawer-close:justify-center is-drawer-close:tooltip is-drawer-close:tooltip-right",
+                cls=(
+                    "sidebar-item hover:scale-[1.02] hover:text-white "
+                    "is-drawer-close:justify-center is-drawer-close:tooltip "
+                    "is-drawer-close:tooltip-right"
+                    + (" menu-active" if route.rstrip("/") == current_path else "")
+                ),
                 data_tip=display_name,
             )
 
@@ -270,7 +290,9 @@ class MenuService(Service):
                             child_icon = cast(str, chv)
 
                 child_display = translator(
-                    f"menu.{key}.{child_key}", child_display, area="menu"
+                    f"menu.{translation_prefix}{key}.{child_key}",
+                    child_display,
+                    area="menu",
                 )
 
                 lucide_child_icon = (
@@ -289,7 +311,16 @@ class MenuService(Service):
                             child_icon_elem,
                             Span(child_display),
                             href=child_route,
-                            cls="group/child flex items-center gap-2 text-xs py-1.5 transition-premium hover:text-white hover:translate-x-1 text-base-content/70",
+                            cls=(
+                                "group/child flex items-center gap-2 text-xs py-1.5 "
+                                "transition-premium hover:text-white hover:translate-x-1 "
+                                "text-base-content/70"
+                                + (
+                                    " menu-active"
+                                    if child_route.rstrip("/") == current_path
+                                    else ""
+                                )
+                            ),
                         )
                     )
                 )
@@ -321,7 +352,11 @@ class MenuService(Service):
                 icon_elem,
                 Span(display_name, cls="is-drawer-close:hidden font-medium"),
                 href=route,
-                cls="sidebar-item hover:scale-[1.02] is-drawer-close:justify-center is-drawer-close:tooltip is-drawer-close:tooltip-right hover:text-white",
+                cls=(
+                    "sidebar-item hover:scale-[1.02] is-drawer-close:justify-center "
+                    "is-drawer-close:tooltip is-drawer-close:tooltip-right hover:text-white"
+                    + (" menu-active" if route.rstrip("/") == current_path else "")
+                ),
                 data_tip=display_name,
             )
             return Li(link, cls="group")

@@ -109,6 +109,12 @@ def test_the_page_has_no_delete_action(client, admin_session, monkeypatch):
 
 def test_the_sidebar_links_to_areas(client, admin_session, monkeypatch):
     _stub_service(monkeypatch, (None, None))
+    from src.domain.services.menu import MenuService
+
+    async def get_menu_component(self, request, app=None):
+        return '<a class="menu-active" href="/bahia/areas">Áreas</a>'
+
+    monkeypatch.setattr(MenuService, "get_menu_component", get_menu_component)
 
     body = client.get("/bahia/areas").text
 

@@ -3,6 +3,7 @@ import inspect
 import secrets
 import hmac
 import hashlib
+from html import escape
 from typing import Callable, Any, Optional, List, TypeVar, ParamSpec, cast
 
 from fastapi import FastAPI, Request
@@ -94,6 +95,7 @@ def CSRF(
                 from starlette.requests import Request
 
                 injectable = None
+                injectable_context = None
                 template_provider = None
                 request_obj: Request | None = None
 
@@ -120,7 +122,13 @@ def CSRF(
                     ):
                         injectable = template_provider.env.globals
                         if hasattr(request_obj.state, "csrf_token"):
-                            injectable["csrf_token"] = request_obj.state.csrf_token
+                            token = request_obj.state.csrf_token
+                            injectable["csrf_token"] = token
+                            injectable_context = injectable.get("_injectable")
+                            if injectable_context is not None:
+                                injectable_context["head"][
+                                    "metas"
+                                ] += f'\n<meta name="csrf-token" content="{escape(str(token))}">'
 
                     import typing
 
@@ -129,6 +137,8 @@ def CSRF(
                     )
                     return await _async_callable(*args, **kwargs)
                 finally:
+                    if injectable_context is not None:
+                        injectable_context["head"]["metas"] = ""
                     if injectable and "csrf_token" in injectable:
                         del injectable["csrf_token"]
 
@@ -141,6 +151,7 @@ def CSRF(
                 from starlette.requests import Request
 
                 injectable = None
+                injectable_context = None
                 template_provider = None
                 request_obj: Request | None = None
 
@@ -166,10 +177,18 @@ def CSRF(
                     ):
                         injectable = template_provider.env.globals
                         if hasattr(request_obj.state, "csrf_token"):
-                            injectable["csrf_token"] = request_obj.state.csrf_token
+                            token = request_obj.state.csrf_token
+                            injectable["csrf_token"] = token
+                            injectable_context = injectable.get("_injectable")
+                            if injectable_context is not None:
+                                injectable_context["head"][
+                                    "metas"
+                                ] += f'\n<meta name="csrf-token" content="{escape(str(token))}">'
 
                     return class_method(*args, **kwargs)
                 finally:
+                    if injectable_context is not None:
+                        injectable_context["head"]["metas"] = ""
                     if injectable and "csrf_token" in injectable:
                         del injectable["csrf_token"]
 

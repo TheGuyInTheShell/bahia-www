@@ -12,19 +12,20 @@ from core.lib.decorators import Get
 from core.lib.decorators.services import Services
 from core.lib.register import Template
 from core.security.shield import Shield
-from core.services.ui.enqueue_css import CssSite, Style, enqueue_css
-from core.services.ui.enqueue_js import Script, Site, enqueue_js
 
+from src.app.context.page_assets import page_assets
 from src.domain.services.bahia_observability import BahiaObservabilityService
+from src.domain.services.menu import MenuService
 
-from ..template import BAHIA_PERMISSION
+from ..template import BAHIA_PERMISSION, bahia_menu
 
 
-@Services(BahiaObservabilityService)
+@Services(MenuService, BahiaObservabilityService)
 @Shield.register(context="Bahia WEB")
 class BahiaFilesTemplate(Template):
     """Explorador del corpus canónico."""
 
+    MenuService: MenuService
     BahiaObservabilityService: BahiaObservabilityService
 
     @Get("/", response_class=HTMLResponse)
@@ -34,16 +35,7 @@ class BahiaFilesTemplate(Template):
         type="template",
         description="Documentos del corpus de un workspace o del global.",
     )
-    @enqueue_css(
-        css_tag=str(
-            Style(href="/app-static/css/app.css", type="text/css", media="all")
-        ),
-        position=CssSite.HEAD,
-    )
-    @enqueue_js(
-        js_tag=str(Script(src="/app-static/ts/icons.js", type="module", defer=True)),
-        position=Site.HEAD,
-    )
+    @page_assets
     async def bahia_files(self, request: Request) -> HTMLResponse:
         """Listado de documentos y, si se pide, la vista de uno."""
         params = request.query_params
@@ -71,7 +63,7 @@ class BahiaFilesTemplate(Template):
             name="pages/bahia/files.html",
             context={
                 "request": request,
-                "nav_active": "bahia.files",
+                "menu": await bahia_menu(request, self.MenuService),
                 "tree": tree,
                 "entries": tree.entries if tree else [],
                 "workspaces": workspaces.items if workspaces else [],

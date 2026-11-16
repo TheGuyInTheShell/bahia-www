@@ -8,6 +8,7 @@ from core.security.shield import Shield
 from core.services.ui.enqueue_css import CssSite, Style, enqueue_css
 from core.services.ui.enqueue_js import Script, Site, enqueue_js
 from src.domain.services.menu import MenuService
+from ...context.page_assets import page_assets
 
 
 @Services(MenuService)
@@ -22,27 +23,11 @@ class OptionsTemplate(Template):
         type="template",
         description="Manage system options.",
     )
-    @enqueue_css(
-        css_tag=str(Style(href="/app-static/css/app.css", type="text/css", media="all")),
-        position=CssSite.HEAD,
-    )
-    @enqueue_js(
-        js_tag=str(Script(src="/app-static/ts/icons.js", type="module", defer=True)),
-        position=Site.HEAD,
-    )
-    @enqueue_js(
-        js_tag=str(Script(src="/app-static/ts/includes/toast.js", type="module", defer=True)),
-        position=Site.HEAD,
-    )
     @enqueue_js(
         js_tag=str(Script(src="/app-static/ts/pages/options.js", type="module", defer=True)),
         position=Site.HEAD,
     )
-    # Load the app's single Alpine runtime last so panel directives are initialized.
-    @enqueue_js(
-        js_tag=str(Script(src="/app-static/ts/index.js", type="module", defer=True)),
-        position=Site.BODY_AFTER,
-    )
+    @page_assets
     @CSRF()
     async def index(self, request: Request) -> HTMLResponse:
         return self.templates.TemplateResponse(
