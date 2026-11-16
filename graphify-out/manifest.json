@@ -40,8 +40,8 @@
     "semantic_hash": ""
   },
   "core/config/settings.py": {
-    "mtime": 1794783393.608125,
-    "ast_hash": "cf4cfdb8de75c7e9ae64d830b608bd67",
+    "mtime": 1794852776.4334557,
+    "ast_hash": "2e207eccee95cb8f39c02fbcc484f3e6",
     "semantic_hash": ""
   },
   "core/database/__init__.py": {
@@ -565,8 +565,8 @@
     "semantic_hash": ""
   },
   "main.py": {
-    "mtime": 1793886858.1729636,
-    "ast_hash": "bb464fcc42017edb8efedf14f1c8ed68",
+    "mtime": 1794852761.800802,
+    "ast_hash": "689eaaa7cdf831cf74dddeb2433dfdac",
     "semantic_hash": ""
   },
   "nodemon.json": {
@@ -1400,8 +1400,8 @@
     "semantic_hash": ""
   },
   "src/app/assets/ts/pages/settings/profile.ts": {
-    "mtime": 1791330418.072652,
-    "ast_hash": "095e93d420bd4eab73bf2af5dacbb1a1",
+    "mtime": 1794792929.4493895,
+    "ast_hash": "f3e0e15219924322d596f4ddafc55987",
     "semantic_hash": ""
   },
   "src/app/assets/ts/pages/settings/roles.ts": {
@@ -1515,8 +1515,8 @@
     "semantic_hash": ""
   },
   "src/app/templates/settings/template.py": {
-    "mtime": 1791378962.716676,
-    "ast_hash": "06a28a290bea1b53f9a4d0c1d3565e94",
+    "mtime": 1794852364.9501562,
+    "ast_hash": "1ced04fd87a8baa01a4cdaa21950d889",
     "semantic_hash": ""
   },
   "src/app/templates/sign/template.py": {
@@ -3820,8 +3820,8 @@
     "semantic_hash": ""
   },
   "src/app/templates/options/template.py": {
-    "mtime": 1793063391.2243013,
-    "ast_hash": "9ad340617b40655403bac9ab829646be",
+    "mtime": 1794792772.0902076,
+    "ast_hash": "aaa12e7dd6a7bd7541f34ea3eadc68e1",
     "semantic_hash": ""
   },
   "src/modules/ai/catalog.py": {
@@ -4515,8 +4515,8 @@
     "semantic_hash": ""
   },
   "core/tests/test_socket_cors_origins.py": {
-    "mtime": 1793886888.9753964,
-    "ast_hash": "21760eede0b5f8edd095625ea2f8e09f",
+    "mtime": 1794852838.8989687,
+    "ast_hash": "cdeb9a30b5cd2454142fe0f2ba80b85f",
     "semantic_hash": ""
   },
   "src/tests/integration/workspaces/test_actor_api.py": {
