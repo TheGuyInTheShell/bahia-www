@@ -1,11 +1,11 @@
 ---
 type: Frontend
 title: Frontend server-rendered
-description: UI server-rendered de bah-ia con 11 templates, 4 partials, 14 páginas HTML y assets TypeScript por página.
+description: UI server-rendered de bah-ia con 13 templates, 4 partials, 16 páginas HTML y assets TypeScript por página.
 resource: src/app/
 tags: [frontend, jinja, htmx, tailwind, typescript]
 status: stable
-generated: { by: cline/cline, at: 2026-10-21T00:00:00Z }
+generated: { by: opencode/deepseek-v4.1-flash-free, at: 2026-11-15T21:15:00Z }
 sources:
   - id: app-tree
     resource: src/app/
@@ -36,8 +36,10 @@ que los contiene.
 | `/bahia/commands` | `BahiaCommandsTemplate` | 1 | OK |
 | `/bahia/users` | `BahiaUsersTemplate` | 1 | OK |
 | `/bahia/files` | `BahiaFilesTemplate` | 1 | OK |
+| `/bahia/areas` | `BahiaAreasTemplate` | 1 | OK |
+| `/bahia/laboratory` | `BahiaLaboratoryTemplate` | 1 | OK |
 
-**Total: 11 templates, 15 rutas.** El addon `automations` añade un template más
+**Total: 13 templates, 16 rutas.** El addon `automations` añade un template más
 bajo `/automations`.
 
 ## La app bahía
@@ -46,7 +48,7 @@ bajo `/automations`.
 es un apartado de administración: el acceso lo resuelve el RBAC y un rol con
 el permiso `bahia.read` ve la app entera. No hay una vista por rol.
 
-Sus cinco vistas son de **solo lectura**: ninguna crea workspaces, no edita
+Sus siete vistas son de **solo lectura**: ninguna crea workspaces, no edita
 documentos y no toca permisos.
 
 | Vista | Qué muestra |
@@ -56,6 +58,8 @@ documentos y no toca permisos.
 | `/bahia/commands` | Log de los comandos entrantes, filtrable por comando, estado, origen y ventana temporal. |
 | `/bahia/users` | Una fila por sesión abierta, con su usuario, su workspace y el Actor seleccionado. |
 | `/bahia/files` | Explorador del corpus: listado, vista previa, historial de revisiones y diff. |
+| `/bahia/areas` | Áreas de Knowledge y su `index.md`, con alta y edición. |
+| `/bahia/laboratory` | Laboratorio de comandos: chats de prueba, ejecución real y traza efímera. |
 
 ### El Actor en la vista de usuarios
 
@@ -105,7 +109,7 @@ edición, modal de borrado, editor de permisos y asignación de usuarios.
 | home | `home/index.html` |
 | settings | `index`, `personalization`, `profile`, `roles`, `users` |
 | sign / sys | `sign/in`, `sys/init` |
-| bahia | `overview`, `workspaces`, `commands`, `users`, `files` |
+| bahia | `overview`, `workspaces`, `commands`, `users`, `files`, `areas`, `laboratory` |
 
 ## Layouts
 
@@ -113,8 +117,25 @@ edición, modal de borrado, editor de permisos y asignación de usuarios.
   `personalization.palette_colors`.
 - `src/app/web/layouts/`: `home.html`, `panel.html`, `settings.html`,
   `bahia.html`.
-- `src/app/web/layouts/bahia.html` es autónomo: no hereda de `base.html` y por
-  tanto no depende de la personalización del sistema.
+- Todos los layouts heredan de `base.html`. `bahia.html` **compone**
+  `panel.html`: no redeclara `<html>`, `<head>` ni `<body>` y no tiene un menú
+  propio.
+
+## Invariantes de templates
+
+- Cada página hereda de `base.html` a través de un layout compartido y
+  sobrescribe solo bloques (`content`, `toolbar`, `scripts`).
+- Un layout nunca se convierte en un documento HTML autónomo ni se duplica
+  para añadir un asset o una entrada de menú.
+- Los cambios de `<head>` se hacen desde Python (`@enqueue_css`,
+  `@enqueue_js`, `@CSRF`, `_injectable.head.metas`), nunca con etiquetas
+  escritas a mano en el contenido. Los assets compartidos se importan de
+  `src/app/context/page_assets.py` (`page_assets`).
+- El menú se renderiza con `MenuService.get_menu_component(request, app=...)`;
+  las etiquetas viven en `src/app/translates/<locale>/menu.json`. No hay listas
+  de navegación hardcodeadas en layouts ni páginas.
+- Una vista que necesite otro shell extiende el layout más cercano; no copia el
+  documento.
 
 ## Assets
 
@@ -136,6 +157,15 @@ edición, modal de borrado, editor de permisos y asignación de usuarios.
 
 El build genera `src/app/web/out/`. `@enqueue_js` y `@enqueue_css` permiten
 incluir assets por ruta.
+
+## Menú y traducciones
+
+`MenuService.get_menu_component(request, app=...)` construye el HTML del menú
+lateral filtrado por los permisos del rol. Cada etiqueta se resuelve con
+`translator("menu.<app>.<nodo>", fallback, area="menu")`, de modo que los
+catálogos `src/app/translates/<locale>/menu.json` son la única fuente de texto.
+El servicio marca con `menu-active` la ruta actual. Los layouts solo insertan
+`{{ menu | safe }}`; no conocen rutas ni etiquetas.
 
 ## Internacionalización
 

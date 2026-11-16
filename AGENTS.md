@@ -157,6 +157,16 @@ Reglas:
 - Layouts: `base.html` (shell), `panel.html` (dashboard con sidebar drawer).
 - Copy de interfaz: no uses textos visuales genéricos, ornamentales o innecesarios para rellenar estados; prioriza la señal visual, la jerarquía y la accesibilidad. Los estados de carga deben usar un indicador visual con `aria-label` o texto accesible no visible cuando no aporte información al usuario.
 
+### Template architecture (non-negotiable)
+
+- **Toda página hereda de `base.html` a través de un layout compartido** (`layouts/panel.html`, `layouts/home.html`, `layouts/settings.html`, `layouts/bahia.html`). Un template de página o de layout **NUNCA** redeclara `<html>`, `<head>` ni `<body>`; solo sobrescribe bloques (`content`, `toolbar`, `scripts`).
+- `layouts/bahia.html` **compone** `layouts/panel.html`; no es un documento HTML autónomo. No reintroduzcas un shell HTML propio en ningún layout.
+- Los cambios de `<head>` (CSS, JS, meta, CSRF) se hacen **desde Python**: `@enqueue_css`, `@enqueue_js`, `@CSRF`, `_injectable.head.metas` o un servicio equivalente. Nunca escribas etiquetas de `<head>` a mano en el contenido de una página ni dupliques el shell para “añadir algo al head”.
+- Los assets compartidos del panel viven en `src/app/context/page_assets.py` (`page_assets`). Bahía y sus subtemplates lo importan; cada página añade solo sus assets específicos con `@enqueue_js`.
+- **El menú no se hardcodea** en layouts ni páginas. Se renderiza desde `MenuService.get_menu_component(request, app=...)`; las etiquetas salen de `src/app/translates/<locale>/menu.json`. Los layouts compartidos solo insertan `{{ menu | safe }}`.
+- Si una vista necesita un shell distinto, **extiende el layout más cercano y sobrescribe bloques**. No copies el documento HTML ni mezcles dos shells.
+- Las pruebas de una vista deben verificar que hay un solo `<html>`, que se hereda el shell compartido, que el menú viene del servicio traducido y que los assets/meta se inyectan desde Python.
+
 ### NEVER
 
 NUNCA, bajo ninguna circunstancia:
