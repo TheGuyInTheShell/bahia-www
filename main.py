@@ -150,7 +150,7 @@ auto_router_sockets(
     app=app,
     sockets_path="src/sockets",
     async_mode="asgi",
-    cors_allowed_origins=settings.socket_allowed_origins(),
+    cors_allowed_origins=settings.socket_origin_allowed,
     path="/sio",
     logger=True,
     engineio_logger=True,

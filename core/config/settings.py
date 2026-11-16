@@ -1,12 +1,15 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 import os
 from pathlib import Path
+from urllib.parse import urlparse
 
 #get port from env uvicorn command
 PORT = os.getenv("PORT", 8000)
 
 # Raíz del proyecto (core/config/settings.py → parents[2])
 BASE_DIR = Path(__file__).resolve().parents[2]
+
+_LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 class Settings(BaseSettings):
 
@@ -36,6 +39,29 @@ class Settings(BaseSettings):
             if origin.strip()
         ]
         return list(dict.fromkeys([self.URL, *extension_origins]))
+
+    def socket_origin_allowed(self, origin: str | None) -> bool:
+        """Decide si un origen puede abrir el socket.
+
+        Además de la lista configurada, un despliegue local acepta el mismo
+        loopback en otro puerto: `URL` puede quedar en el puerto por defecto
+        mientras el servidor de desarrollo se levanta en otro. En un
+        despliegue público no se relaja nada.
+        """
+        if not origin:
+            return False
+        if origin in self.socket_allowed_origins():
+            return True
+
+        configured = urlparse(self.URL)
+        if configured.hostname not in _LOOPBACK_HOSTS:
+            return False
+
+        candidate = urlparse(origin)
+        return (
+            candidate.scheme in {"http", "https"}
+            and candidate.hostname in _LOOPBACK_HOSTS
+        )
 
     # Shared encryption secret for automation and bank integration credentials.
     API_KEY_ENC_SECRET: str = "change_me_encryption_secret"
