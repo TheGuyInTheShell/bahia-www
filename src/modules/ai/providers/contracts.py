@@ -77,10 +77,16 @@ def detect_language(text: str, fallback: str = DEFAULT_LANGUAGE) -> str:
     if not scores:
         return fallback
 
-    best = max(scores.items(), key=lambda item: item[1])
-    if best[1] < 2:
+    # Una frase corta tiene pocas palabras marcadoras: basta una si no hay
+    # empate. Un texto largo sigue exigiendo dos para no adivinar.
+    minimum = 2 if len(words) > 6 else 1
+    ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)
+    best_language, best_score = ranked[0]
+    if best_score < minimum:
         return fallback
-    return best[0]
+    if len(ranked) > 1 and ranked[1][1] == best_score:
+        return fallback
+    return best_language
 
 
 def resolve_language(

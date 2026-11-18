@@ -135,6 +135,16 @@ class TestLanguageResolution:
         text = "El informe menciona el pipeline de los datos del reporte"
         assert detect_language(text) == "es"
 
+    def test_detect_language_recognizes_a_short_spanish_phrase(self):
+        from src.modules.ai.providers.contracts import detect_language
+
+        assert detect_language("documentos de prueba") == "es"
+
+    def test_detect_language_does_not_decide_on_a_tie(self):
+        from src.modules.ai.providers.contracts import detect_language
+
+        assert detect_language("the de") == "en"
+
     def test_an_english_text_is_detected(self):
         from src.modules.ai.providers.contracts import detect_language
 

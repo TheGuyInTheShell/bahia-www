@@ -313,6 +313,19 @@ async def test_trace_records_planner_jury_and_verifier_prompts(trace_run):
 
 
 @pytest.mark.asyncio
+async def test_the_specialist_must_vary_the_destination_or_the_query():
+    provider, client = _provider(
+        '{"findings":"","references":[],"proposed_actions":[]}'
+    )
+
+    await provider.run_research_specialist(_input())
+
+    call = client.chat.completions.create.call_args.kwargs
+    system_prompt = call["messages"][0]["content"]
+    assert "different destination or a different query" in system_prompt
+
+
+@pytest.mark.asyncio
 async def test_no_trace_events_without_a_bound_context(trace_events):
     provider, _client = _provider(
         '{"findings":"","references":[],"proposed_actions":[]}'
@@ -321,3 +334,27 @@ async def test_no_trace_events_without_a_bound_context(trace_events):
     await provider.run_research_specialist(_input())
 
     assert trace_events == []
+
+
+def test_research_prompts_prefer_retrieval_over_clarification():
+    from src.modules.ai.classifier.openrouter import (
+        RESEARCH_PLANNER_SYSTEM_PROMPT,
+        RESEARCH_SPECIALIST_SYSTEM_PROMPT,
+        RESEARCH_TOOL_REVIEW_SYSTEM_PROMPT,
+        RESEARCH_VERIFICATION_SYSTEM_PROMPT,
+    )
+
+    assert "short instruction is a keyword" in RESEARCH_PLANNER_SYSTEM_PROMPT
+    assert "already declared the area" in RESEARCH_PLANNER_SYSTEM_PROMPT
+    assert (
+        "different destination or a different query"
+        in RESEARCH_SPECIALIST_SYSTEM_PROMPT
+    )
+    assert (
+        "add new evidence about the instruction"
+        in RESEARCH_TOOL_REVIEW_SYSTEM_PROMPT
+    )
+    assert (
+        "no destination or a different query remains"
+        in RESEARCH_VERIFICATION_SYSTEM_PROMPT
+    )
