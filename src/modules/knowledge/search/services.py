@@ -7,8 +7,10 @@ resultados de commit (memo y diff) se mezclan con los documentos por score.
 
 import hashlib
 from pathlib import Path
+from typing import Sequence
 
 from core.config.settings import settings
+from core.lib.debug import emit_test_trace
 from core.lib.decorators.exceptions import ServiceResult, handle_service_errors
 from core.lib.decorators.repositories import Repositories
 from core.lib.decorators.services import Services
@@ -17,6 +19,7 @@ from core.lib.register.service import Service
 from ...ai.configuration import AIConfigurationService
 from ...ai.embedding.services import configured_embedding_provider, cosine_similarity
 from ...ai.providers.contracts import (
+    AuthorizedDestination,
     EmbeddingInput,
 )
 from ...documents.commit_index.search_repository import CommitIndexSearchRepository
@@ -198,6 +201,46 @@ class KnowledgeSearchService(Service):
             None,
         )
 
+    @handle_service_errors
+    async def lexical_sweep(
+        self,
+        query: str,
+        destinations: Sequence[AuthorizedDestination],
+        *,
+        limit: int = 10,
+        db=None,
+    ) -> ServiceResult[KnowledgeSearchResultSet]:
+        """Barrido léxico de todo el catálogo autorizado en una sola pasada.
+
+        Es el piso determinista de ``$[find]``: no elige destinos ni inventa
+        ámbitos, solo recorre las carpetas ``{category}/{area}`` que el
+        llamador ya autorizó. Sin términos de contenido o sin repositorio no
+        hay error: el conjunto vacío lo declara explícitamente.
+        """
+        prefixes = tuple(
+            dict.fromkeys(
+                f"{destination.category}/{destination.area}"
+                for destination in destinations
+            )
+        )
+        if not prefixes or not query.strip():
+            return KnowledgeSearchResultSet(hits=[], retrieval="lexical"), None
+        git = self._git()
+        if not git.is_repository():
+            return KnowledgeSearchResultSet(hits=[], retrieval="lexical"), None
+        hits = DocumentService(git).search_lexical(
+            query,
+            prefixes=prefixes,
+            limit=max(1, min(limit, 50)),
+        )
+        return (
+            KnowledgeSearchResultSet(
+                hits=self._label(hits, git.repo_id),
+                retrieval="lexical",
+            ),
+            None,
+        )
+
     def read_content(self, path: str) -> str:
         """Contenido íntegro de una ruta ya autorizada por el backend."""
         return DocumentService(self._git()).read_content(path)
@@ -213,9 +256,11 @@ class KnowledgeSearchService(Service):
         category: str | None = None,
     ) -> ServiceResult[KnowledgeSearchResultSet]:
         if not query.strip():
+            self._trace_fusion(query, "lexical", 0, 0, 0, 0)
             return KnowledgeSearchResultSet(hits=[], retrieval="lexical"), None
         git = self._git()
         if not git.is_repository():
+            self._trace_fusion(query, "lexical", 0, 0, 0, 0)
             return KnowledgeSearchResultSet(hits=[], retrieval="lexical"), None
 
         area_slug = (area or "").strip()
@@ -232,6 +277,9 @@ class KnowledgeSearchService(Service):
 
         provider = await self._semantic_provider()
         if provider is None or db is None:
+            self._trace_fusion(
+                query, "lexical", len(lexical_hits), 0, 0, len(lexical_hits)
+            )
             return KnowledgeSearchResultSet(hits=lexical_hits, retrieval="lexical"), None
 
         try:
@@ -258,14 +306,50 @@ class KnowledgeSearchService(Service):
                 db=db,
             )
         except Exception:  # noqa: BLE001 — sin índice compatible se degrada
+            self._trace_fusion(
+                query, "lexical", len(lexical_hits), 0, 0, len(lexical_hits)
+            )
             return KnowledgeSearchResultSet(hits=lexical_hits, retrieval="lexical"), None
 
         if not chunks and not commit_hits:
+            self._trace_fusion(
+                query, "lexical", len(lexical_hits), 0, 0, len(lexical_hits)
+            )
             return KnowledgeSearchResultSet(hits=lexical_hits, retrieval="lexical"), None
 
         document_hits = self._document_hits(git, query, query_vector, chunks)
-        merged = self._merge(document_hits + commit_hits, limit)
+        # La coincidencia léxica nunca se descarta por haber resultados
+        # vectoriales: ``_merge`` deduplica por referencia y ordena una sola vez.
+        merged = self._merge(lexical_hits + document_hits + commit_hits, limit)
+        self._trace_fusion(
+            query,
+            "semantic",
+            len(lexical_hits),
+            len(document_hits),
+            len(commit_hits),
+            len(merged),
+        )
         return KnowledgeSearchResultSet(hits=merged, retrieval="semantic"), None
+
+    def _trace_fusion(
+        self,
+        query: str,
+        retrieval: str,
+        lexical: int,
+        semantic: int,
+        commits: int,
+        merged: int,
+    ) -> None:
+        """Registra en la traza cuántos resultados aportó cada vía."""
+        emit_test_trace(
+            "knowledge.search.fusion",
+            query=query,
+            retrieval=retrieval,
+            lexical=lexical,
+            semantic=semantic,
+            commits=commits,
+            merged=merged,
+        )
 
     async def _embed_query(self, provider, query: str) -> tuple[float, ...]:
         digest = hashlib.sha256(query.encode("utf-8")).hexdigest()

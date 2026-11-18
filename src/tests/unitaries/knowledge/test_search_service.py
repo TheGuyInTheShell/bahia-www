@@ -31,6 +31,20 @@ class _ClarificationPlanner:
         )
 
 
+def _destination(category: str, area: str):
+    from src.modules.ai.providers.contracts import AuthorizedDestination
+
+    return AuthorizedDestination(
+        id=f"knowledge:{category}:{area}",
+        scope="knowledge",
+        repo_ref="knowledge-test",
+        workspace_id=None,
+        category=category,
+        area=area,
+        description=f"{category} de {area}",
+    )
+
+
 def _git(root: Path) -> GitService:
     git = GitService(root, repo_id="knowledge-test")
     git.ensure_repository()
@@ -665,6 +679,106 @@ async def test_semantic_search_merges_markdown_and_commit_hits(tmp_path, knowled
 
 
 @pytest.mark.asyncio
+async def test_semantic_search_keeps_lexical_matches(tmp_path, knowledge_db):
+    git = _git(tmp_path / "repos" / "knowledge")
+    # documento sin chunks vectoriales, con el término exacto en el cuerpo
+    git.write_atomic("definitions/tests/documento.md", "Documento de prueba del sistema.\n")
+    # Vector deliberadamente no alineado con la consulta: su coseno queda por
+    # debajo de 1.0, así la coincidencia léxica supera al registro de commit.
+    await _seed_commit(knowledge_db, "memo", vector=(0.6, 0.8))
+    service = KnowledgeSearchService(
+        locator=RepositoryLocator(root=tmp_path / "repos", knowledge_ref="knowledge"),
+        provider=FakeEmbeddingProvider(),
+    )
+
+    result, error = await service.search("documento de prueba", db=knowledge_db)
+
+    assert error is None
+    assert result.retrieval == "semantic"
+    assert any(hit.path == "definitions/tests/documento.md" for hit in result.hits)
+    assert result.hits[0].path == "definitions/tests/documento.md"
+
+
+@pytest.mark.asyncio
+async def test_search_trace_records_the_fusion_breakdown(
+    tmp_path, knowledge_db, monkeypatch
+):
+    import uuid
+
+    from core.config.settings import settings
+    from core.lib.debug import session_trace
+
+    published: list[dict] = []
+    monkeypatch.setattr(settings, "KNOWLEDGE_TEST_TRACE_ENABLED", True)
+    monkeypatch.setattr(session_trace, "_publish", published.append)
+    git = _git(tmp_path / "repos" / "knowledge")
+    git.write_atomic("definitions/tests/documento.md", "Documento de prueba del sistema.\n")
+    await _seed_commit(knowledge_db, "memo")
+    service = KnowledgeSearchService(
+        locator=RepositoryLocator(root=tmp_path / "repos", knowledge_ref="knowledge"),
+        provider=FakeEmbeddingProvider(),
+    )
+
+    token = session_trace.bind_test_trace(1, str(uuid.uuid4()))
+    try:
+        result, error = await service.search("documento de prueba", db=knowledge_db)
+    finally:
+        session_trace.reset_test_trace(token)
+
+    assert error is None
+    event = next(
+        item["data"]["data"]
+        for item in published
+        if item["data"]["event"] == "knowledge.search.fusion"
+    )
+    assert event["retrieval"] == "semantic"
+    assert event["lexical"] == 1
+    assert event["semantic"] == 0
+    assert event["commits"] == 1
+    assert event["merged"] == len(result.hits) == 2
+
+
+@pytest.mark.asyncio
+async def test_lexical_trace_zeroes_the_paths_that_did_not_run(
+    tmp_path, monkeypatch
+):
+    import uuid
+
+    from core.config.settings import settings
+    from core.lib.debug import session_trace
+
+    published: list[dict] = []
+    monkeypatch.setattr(settings, "KNOWLEDGE_TEST_TRACE_ENABLED", True)
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "")
+    monkeypatch.setattr(session_trace, "_publish", published.append)
+    _git(tmp_path / "repos" / "knowledge")
+    service = KnowledgeSearchService(
+        locator=RepositoryLocator(root=tmp_path / "repos", knowledge_ref="knowledge")
+    )
+
+    token = session_trace.bind_test_trace(1, str(uuid.uuid4()))
+    try:
+        result, error = await service.search("train expense")
+    finally:
+        session_trace.reset_test_trace(token)
+
+    assert error is None
+    event = next(
+        item["data"]["data"]
+        for item in published
+        if item["data"]["event"] == "knowledge.search.fusion"
+    )
+    assert event == {
+        "query": "train expense",
+        "retrieval": "lexical",
+        "lexical": 1,
+        "semantic": 0,
+        "commits": 0,
+        "merged": len(result.hits),
+    }
+
+
+@pytest.mark.asyncio
 async def test_stale_artifacts_are_not_returned_as_semantic_results(
     tmp_path, knowledge_db
 ):
@@ -755,3 +869,21 @@ async def test_explicit_lexical_search_and_read_stay_in_the_authorized_area(
     assert error is None
     assert [hit.path for hit in payload.hits] == ["definitions/sistemas/rag.md"]
     assert "embeddings" in service.read_content("definitions/sistemas/rag.md")
+
+
+async def test_lexical_sweep_covers_every_authorized_category(tmp_path):
+    git = _git(tmp_path / "repos" / "knowledge")
+    git.write_atomic("definitions/tests/documento.md", "Documento de prueba del sistema.\n")
+    git.write_atomic("artifacts/tests/otro.md", "Otro contenido.\n")
+    service = KnowledgeSearchService(
+        locator=RepositoryLocator(root=tmp_path / "repos", knowledge_ref="knowledge"),
+    )
+    destinations = (
+        _destination("artifacts", "tests"),
+        _destination("definitions", "tests"),
+    )
+
+    result, error = await service.lexical_sweep("documento de prueba", destinations)
+
+    assert error is None
+    assert [hit.path for hit in result.hits] == ["definitions/tests/documento.md"]
