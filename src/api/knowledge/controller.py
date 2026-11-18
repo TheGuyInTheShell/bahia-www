@@ -678,7 +678,7 @@ class KnowledgeController(Controller):
         name="knowledge.documents.read",
         action="read",
         type="endpoint",
-        description="Busca y sintetiza los tres primeros resultados de Knowledge.",
+        description="Investiga en rondas acotadas y sintetiza toda la evidencia recuperada.",
     )
     async def find(
         self,

@@ -29,8 +29,8 @@ de migraciones unificadas con Workspaces e identidad.
 | `document` | `KnowledgeDocumentRef` | Referencia a un documento Markdown del corpus global. |
 | `relation` | `KnowledgeRelation` | Procedencia y derivación entre documentos. Referencia el historial de Git, no lo sustituye. |
 | `embedding` | `KnowledgeEmbedding` | Vector de un fragmento indexado del corpus global. |
-| `search` | — | Búsqueda léxica o semántica con procedencia; mezcla documentos y artefactos de commit memo/diff y devuelve rutas. |
-| `find` | — | Búsqueda semántica o léxica de una sola pasada y síntesis de sus tres primeros resultados. |
+| `search` | — | Búsqueda léxica y semántica con procedencia; fusiona por referencia documentos y registros de commit memo/diff y devuelve rutas. Un acierto léxico nunca se descarta porque existan resultados vectoriales; `retrieval` conserva sus valores públicos `semantic` y `lexical`. |
+| `find` | — | Investigación acotada en rondas: suelo léxico determinista, semilla semántica cuando el suelo es parcial, jurado y verificación por ronda, y síntesis sobre toda la evidencia recuperada. |
 | `command` | `KnowledgeCommand` | Valida la burbuja que abre con `$[search]`, `$[search:one]` o `$[find]` y la refina si no es parseable. |
 | `promotion` | — | Propuesta y confirmación de promociones desde un workspace. |
 
@@ -59,9 +59,74 @@ y cada intento se revalida con las mismas reglas deterministas, hasta
 `LLM_MAX_ATTEMPTS` llamadas en total. Un comando que no se valida nunca ejecuta
 una búsqueda: la respuesta trae `clarification` y cero resultados. `/search`
 solo admite `$[search]` y `$[search:one]` y devuelve las rutas correspondientes.
-`/find` solo admite `$[find]`, limita la síntesis a los tres primeros resultados
-y devuelve resumen y citas, sin la lista de hits. La recuperación posterior
-sigue siendo de una sola pasada.
+`/find` solo admite `$[find]`: investiga hasta el máximo de rondas (`find_budget`)
+dentro de un presupuesto de recuperación (`search_budget`), ambos configurados en
+AI Options, y devuelve resumen y citas, sin la lista de hits. La síntesis recibe
+toda la evidencia recuperada, no solo los primeros resultados; el ciclo se
+detalla en «Recuperación de `$[find]`».
+
+## Recuperación de `$[find]`
+
+Una operación recorre un ciclo acotado —suelo léxico, planificación, rondas de
+especialista, jurado y verificación— antes de una única síntesis final.
+
+### Suelo léxico
+
+Antes del planner, el backend ejecuta una pasada léxica determinista sobre todas
+las carpetas `{categoría}/{área}` del catálogo ya autorizado; sin área explícita
+cubre todas las categorías, no solo `shared`. Es una garantía del backend: no
+elige destinos, no consume el presupuesto de recuperación y no se repite en
+cada ronda.
+
+- Un resultado **concluyente** —un documento que no es `index.md` y contiene
+  todos los términos de contenido de la consulta, con puntuación 1.0— resuelve
+  la semilla: no se gasta una búsqueda semántica.
+- Un resultado **parcial** no sustituye a la semántica: la semilla del planner se
+  ejecuta igual y el suelo queda como evidencia acumulada.
+- Un suelo **sustantivo** impide que una aclaración del planner cierre la
+  operación: el backend continúa con la evidencia ya recuperada.
+- Las palabras vacías no puntúan, así que una consulta con preposiciones no
+  devuelve el corpus entero; si no queda ningún término de contenido, decide el
+  planner.
+
+### Registros de commit
+
+Los registros `commit_memo` y `commit_diff` son rastro de auditoría derivado de
+Git, no contenido canónico. Solo se añaden a la evidencia cuando la búsqueda no
+devolvió ningún documento sustantivo, y su extracto es el cuerpo del memo o del
+diff, nunca el frontmatter. Un documento cuenta como sustantivo únicamente si es
+semántico (trae fragmento vectorial) o si su acierto léxico es concluyente; un
+acierto léxico parcial no suprime el rastro de auditoría. Un `read` sobre una
+referencia `commit:` se rechaza en la validación con un motivo explícito: en esta
+fase la evidencia de commit queda limitada a su extracto. Cuando son la única
+evidencia, sí pueden satisfacer la verificación.
+
+### Presupuesto y cierre
+
+El presupuesto de recuperación se cobra por acción ejecutada, no por propuesta. La
+semilla semántica consume cuando se ejecuta, después de validarse contra el
+catálogo y de no repetir una firma. Una propuesta del especialista consume solo
+cuando se valida, es única por firma y el jurado la aprueba. Una propuesta
+rechazada o repetida no descuenta: se descarta y la ronda continúa con la
+siguiente propuesta del mismo lote; el especialista solo se invoca de nuevo en la
+ronda siguiente. Cada ronda procesa como máximo tres propuestas, y el ciclo queda
+acotado por rondas, propuestas por ronda y presupuesto.
+
+El cierre distingue tres casos: con rondas y presupuesto disponibles, un
+`no_progress` del verificador se trata como `continue`; si solo queda uno de los
+dos límites, la operación cierra como `budget_exhausted` con cobertura parcial;
+sin ronda ni presupuesto, cierra como `no_progress`. La guarda de salida repetida
+sigue la misma regla.
+
+### Traza
+
+La traza sigue siendo opt-in (`KNOWLEDGE_TEST_TRACE_ENABLED`) y efímera. Registra
+`knowledge.search.fusion` con el desglose léxico, semántico y de commit de cada
+búsqueda híbrida; `research.floor.result` con la cobertura que hizo concluyente
+al suelo; `research.proposals.truncated` cuando una ronda descarta propuestas por
+el tope; y `research.verification.overridden` o `research.no_progress.overridden`
+cuando el backend continúa pese a un cierre prematuro. No incluye credenciales ni
+razonamiento privado del modelo.
 
 ## Promoción
 
@@ -94,7 +159,7 @@ referencias del corpus global con su procedencia. `POST
 /api/v1/knowledge/search` acepta los modos `search` y `search:one` y devuelve
 rutas; `POST /api/v1/knowledge/find` recibe el comando completo, normaliza el
 contenido posterior a `$[find]` si hace falta y devuelve únicamente una síntesis
-y sus citas de hasta tres fuentes. `POST
+y sus citas de la evidencia recuperada. `POST
 /api/v1/knowledge/commit` es un único flujo con estados: normaliza el documento
 con el modelo de lenguaje configurado —sin alterar su significado— y clasifica
 el destino con el modelo clasificador guardado en Options: primero el tipo OKF
