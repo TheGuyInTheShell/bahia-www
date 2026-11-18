@@ -29,6 +29,7 @@ from ...documents.search.schemas import SearchHit
 from ...documents.search.services import document_title
 from ..exceptions import ValidationFailedError
 from ..search.guided import (
+    MAX_PROPOSALS_PER_ROUND,
     ResearchPlanInput,
     TERMINATION_BUDGET_EXHAUSTED,
     TERMINATION_CLARIFICATION,
@@ -39,6 +40,14 @@ from ..search.guided import (
 from ..search.planner import resolve_clarification
 
 TERMINATION_NO_EVIDENCE = "no_evidence"
+
+SUBSTANTIVE_SUFFIX = "/index.md"
+COMMIT_SOURCE_KINDS = frozenset({"commit_memo", "commit_diff"})
+
+
+def _is_index_path(path: str) -> bool:
+    """Un ``index.md`` describe la carpeta, no el contenido sustantivo."""
+    return path == "index.md" or path.endswith(SUBSTANTIVE_SUFFIX)
 
 
 @dataclass(frozen=True)
@@ -109,6 +118,39 @@ class KnowledgeFindResearchService:
             rounds=rounds,
             retrieval_budget=retrieval_budget,
         )
+        evidence: dict[str, ResearchEvidence] = {}
+        signatures: set[str] = set()
+        findings: list[str] = []
+        retrievals: set[str] = set()
+        searches_used = 0
+        rounds_used = 0
+
+        floor, floor_error = await self._search.lexical_sweep(
+            instruction, catalog, db=db
+        )
+        if floor_error:
+            raise floor_error
+        floor_hits = list(getattr(floor, "hits", floor) or [])
+        floor_substantive = any(
+            not _is_index_path(hit.path) for hit in floor_hits
+        )
+        floor_conclusive = any(
+            hit.score >= 1.0 and not _is_index_path(hit.path)
+            for hit in floor_hits
+        )
+        for hit in floor_hits:
+            self._add_hit(evidence, hit)
+        emit_test_trace(
+            "research.floor.result",
+            mode="find",
+            query=instruction,
+            hit_count=len(floor_hits),
+            references=[hit.reference for hit in floor_hits],
+            max_score=max((hit.score for hit in floor_hits), default=0.0),
+            conclusive=floor_conclusive,
+            substantive=floor_substantive,
+        )
+
         emit_test_trace(
             "research.plan.request",
             mode="find",
@@ -150,7 +192,7 @@ class KnowledgeFindResearchService:
             clarification=plan.clarification,
             research_questions=list(plan.research_questions),
         )
-        if plan.clarification:
+        if plan.clarification and not floor_substantive:
             clarification = resolve_clarification(plan.clarification, locale)
             trace("find.research.clarification", reason=clarification or "")
             emit_test_trace(
@@ -177,20 +219,13 @@ class KnowledgeFindResearchService:
                 None,
             )
 
-        evidence: dict[str, ResearchEvidence] = {}
-        signatures: set[str] = set()
-        findings: list[str] = []
-        selected_references: set[str] = set()
-        retrievals: set[str] = set()
         research_questions = tuple(plan.research_questions)
-        searches_used = 0
-        rounds_used = 0
         plan_text = instruction
+        seed_actions = () if floor_conclusive else plan.actions[:1]
 
-        for action in plan.actions[:1]:
+        for action in seed_actions:
             if searches_used >= retrieval_budget:
                 break
-            searches_used += 1
             seed = ResearchToolAction(
                 tool=RESEARCH_TOOL_SEARCH,
                 destination_id=action.destination_id,
@@ -222,6 +257,7 @@ class KnowledgeFindResearchService:
                 )
                 continue
             signatures.add(signature)
+            searches_used += 1
             await self._run_tool(
                 seed,
                 evidence=evidence,
@@ -325,16 +361,21 @@ class KnowledgeFindResearchService:
             )
             if specialist_result.findings.strip():
                 findings.append(specialist_result.findings.strip())
-            selected_references.update(
-                reference
-                for reference in specialist_result.references
-                if reference in evidence
-            )
 
             traversed = False
             content_changed = False
             blocked_by_budget = False
-            for proposed in specialist_result.proposed_actions:
+            proposals = tuple(specialist_result.proposed_actions)
+            processed = min(MAX_PROPOSALS_PER_ROUND, len(proposals))
+            if processed < len(proposals):
+                emit_test_trace(
+                    "research.proposals.truncated",
+                    round=rounds_used,
+                    total=len(proposals),
+                    processed=processed,
+                    discarded=len(proposals) - processed,
+                )
+            for proposed in proposals[:processed]:
                 if searches_used >= retrieval_budget:
                     blocked_by_budget = True
                     trace(
@@ -343,7 +384,6 @@ class KnowledgeFindResearchService:
                         round=rounds_used,
                     )
                     break
-                searches_used += 1
                 ok, reason = validate_research_tool_action(
                     proposed,
                     destinations=catalog,
@@ -365,15 +405,6 @@ class KnowledgeFindResearchService:
                         phase="specialist",
                     )
                     continue
-                emit_test_trace(
-                    "research.tool.validated",
-                    tool=proposed.tool,
-                    destination_id=proposed.destination_id,
-                    query=proposed.query,
-                    reference=proposed.reference,
-                    remaining_rounds=rounds - rounds_used,
-                    remaining_retrieval_budget=retrieval_budget - searches_used,
-                )
                 signature = self._signature(proposed)
                 if signature in signatures:
                     trace(
@@ -389,6 +420,18 @@ class KnowledgeFindResearchService:
                         phase="specialist",
                     )
                     continue
+                remaining_after_action = max(
+                    0, retrieval_budget - searches_used - 1
+                )
+                emit_test_trace(
+                    "research.tool.validated",
+                    tool=proposed.tool,
+                    destination_id=proposed.destination_id,
+                    query=proposed.query,
+                    reference=proposed.reference,
+                    remaining_rounds=rounds - rounds_used,
+                    remaining_after_action=remaining_after_action,
+                )
                 review = await self._planner.review_tool_action(
                     ResearchToolReviewInput(
                         instruction=instruction,
@@ -420,6 +463,7 @@ class KnowledgeFindResearchService:
                     )
                     continue
                 signatures.add(signature)
+                searches_used += 1
                 before = set(evidence)
                 changed = await self._run_tool(
                     proposed,
@@ -468,12 +512,31 @@ class KnowledgeFindResearchService:
                 and not traversed
                 and not content_changed
             ):
-                termination = TERMINATION_NO_PROGRESS
-                partial = False
                 trace(
                     "find.research.repeated_output",
                     round=rounds_used,
                 )
+                rounds_left = rounds_used < rounds
+                budget_left = searches_used < retrieval_budget
+                if rounds_left and budget_left:
+                    emit_test_trace(
+                        "research.no_progress.overridden",
+                        round=rounds_used,
+                        reason="repeated_output",
+                        remaining_rounds=rounds - rounds_used,
+                        remaining_retrieval_budget=(
+                            retrieval_budget - searches_used
+                        ),
+                    )
+                    continue
+                # Misma regla que la verificación: `no_progress` solo
+                # cierra cuando no queda ronda ni presupuesto.
+                if not rounds_left and not budget_left:
+                    termination = TERMINATION_NO_PROGRESS
+                    partial = False
+                else:
+                    termination = TERMINATION_BUDGET_EXHAUSTED
+                    partial = True
                 break
             specialist_signatures.add(round_signature)
 
@@ -522,19 +585,33 @@ class KnowledgeFindResearchService:
                 )
                 break
             if verification.status == "no_progress":
-                exhausted = (
-                    blocked_by_budget
-                    or (
-                        searches_used >= retrieval_budget
-                        and rounds_used < rounds
+                rounds_left = rounds_used < rounds
+                budget_left = searches_used < retrieval_budget
+                if rounds_left and budget_left:
+                    emit_test_trace(
+                        "research.verification.overridden",
+                        round=rounds_used,
+                        status=verification.status,
+                        reason=verification.reason,
+                        remaining_rounds=rounds - rounds_used,
+                        remaining_retrieval_budget=(
+                            retrieval_budget - searches_used
+                        ),
                     )
+                    plan_text = verification.reason or plan_text
+                    continue
+                # `no_progress` solo cierra cuando no queda ronda ni
+                # presupuesto; si queda alguno, la cobertura es parcial.
+                # `blocked_by_budget` marca la ronda que topó con el techo.
+                budget_exhausted = (
+                    blocked_by_budget or searches_used >= retrieval_budget
                 )
-                termination = (
-                    TERMINATION_BUDGET_EXHAUSTED
-                    if exhausted
-                    else TERMINATION_NO_PROGRESS
-                )
-                partial = bool(evidence) and exhausted
+                if not rounds_left and budget_exhausted:
+                    termination = TERMINATION_NO_PROGRESS
+                    partial = False
+                else:
+                    termination = TERMINATION_BUDGET_EXHAUSTED
+                    partial = True
                 break
             if verification.status != "continue":
                 raise ValidationFailedError(
@@ -546,15 +623,11 @@ class KnowledgeFindResearchService:
                 break
             plan_text = verification.reason or plan_text
 
-        final_evidence = tuple(
-            item
-            for reference, item in evidence.items()
-            if not selected_references or reference in selected_references
-        )
+        final_evidence = tuple(evidence.values())
         substantive = tuple(
             item
             for item in final_evidence
-            if not item.path.endswith("/index.md")
+            if not _is_index_path(item.path)
         )
         if substantive:
             final_evidence = substantive
@@ -613,6 +686,38 @@ class KnowledgeFindResearchService:
         if action.tool == RESEARCH_TOOL_READ:
             return f"read|{action.reference}"
         return f"{action.tool}|{action.destination_id}|{action.query.strip().casefold()}"
+
+    @staticmethod
+    def _substantive_hits(hits: Sequence[SearchHit]) -> list[SearchHit]:
+        """Documentos que responden por sí solos; un índice no lo hace.
+
+        Un documento cuenta solo si es semántico (trae ``chunk_id``) o si su
+        acierto léxico es concluyente (``score >= 1.0``). Un vecino léxico
+        parcial no responde a la pregunta.
+        """
+        return [
+            hit
+            for hit in hits
+            if hit.source_kind == "document"
+            and not _is_index_path(hit.path)
+            and (hit.chunk_id or hit.score >= 1.0)
+        ]
+
+    @staticmethod
+    def _demote_commit_hits(hits: Sequence[SearchHit]) -> list[SearchHit]:
+        """Un memo o diff solo entra si no hubo un documento sustantivo.
+
+        Sustantivo significa semántico o léxico concluyente; un acierto
+        léxico parcial no desplaza el rastro de auditoría del commit.
+        """
+        ordered = list(hits)
+        if not KnowledgeFindResearchService._substantive_hits(ordered):
+            return ordered
+        return [
+            hit
+            for hit in ordered
+            if hit.source_kind not in COMMIT_SOURCE_KINDS
+        ]
 
     async def _run_tool(
         self,
@@ -682,7 +787,7 @@ class KnowledgeFindResearchService:
                 excerpts=[hit.excerpt for hit in hits],
             )
             before = set(evidence)
-            for hit in hits:
+            for hit in self._demote_commit_hits(hits):
                 self._add_hit(evidence, hit)
             return set(evidence) != before
 

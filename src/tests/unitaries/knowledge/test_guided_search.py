@@ -482,6 +482,20 @@ class TestJevResearchPlanner:
                 )
             )
 
+    def test_the_planner_prefers_a_search_over_a_clarification(self):
+        from src.modules.ai.classifier.openrouter import (
+            RESEARCH_PLANNER_SYSTEM_PROMPT,
+        )
+
+        assert "short instruction is a keyword" in RESEARCH_PLANNER_SYSTEM_PROMPT
+
+    def test_the_planner_does_not_ask_for_a_category_when_the_area_is_known(self):
+        from src.modules.ai.classifier.openrouter import (
+            RESEARCH_PLANNER_SYSTEM_PROMPT,
+        )
+
+        assert "already declared the area" in RESEARCH_PLANNER_SYSTEM_PROMPT
+
     @pytest.mark.asyncio
     async def test_planner_does_not_fall_back_to_lexical_selection(
         self, monkeypatch
@@ -583,6 +597,17 @@ class TestResearchToolContracts:
         assert missing == (False, "reference_required")
         assert unauthorized == (False, "reference_not_authorized")
         assert accepted == (True, "")
+
+    def test_read_rejects_a_commit_record_reference(self):
+        commit = "commit:knowledge:knowledge:abc:memo"
+
+        rejected = validate_research_tool_action(
+            self._action(tool="read", query="", reference=commit),
+            destinations=self._destinations(),
+            references=(commit,),
+        )
+
+        assert rejected == (False, "Commit records cannot be read as documents.")
 
     def test_search_requires_a_destination_and_read_requires_a_reference(self):
         destinations = self._destinations()

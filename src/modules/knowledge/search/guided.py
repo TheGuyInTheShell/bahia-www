@@ -39,6 +39,8 @@ TERMINATION_NO_PROGRESS = "no_progress"
 
 DEFAULT_CLARIFICATION = "Which knowledge area would you like to research?"
 
+MAX_PROPOSALS_PER_ROUND: int = 3
+
 _NON_WORD = re.compile(r"[^\w]+", re.UNICODE)
 _SPACES = re.compile(r"\s+")
 
@@ -90,6 +92,8 @@ def validate_research_tool_action(
     if tool == RESEARCH_TOOL_READ:
         if not (action.reference or "").strip():
             return False, "reference_required"
+        if action.reference.startswith("commit:"):
+            return False, "Commit records cannot be read as documents."
         if action.reference not in set(references):
             return False, "reference_not_authorized"
         if action.destination_id:
