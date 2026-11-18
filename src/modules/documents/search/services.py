@@ -8,6 +8,7 @@ sea reconstruible.
 
 import hashlib
 import re
+import unicodedata
 from pathlib import Path
 from typing import Iterable, Sequence
 
@@ -20,6 +21,65 @@ from .schemas import DocumentSummary, SearchHit
 OKF_REQUIRED_FIELDS = ("type", "title", "description")
 
 _FRONTMATTER_PATTERN = re.compile(r"^---\s*\n(.*?)\n---[ \t]*(?:\n|$)", re.DOTALL)
+
+#: Palabras vacías (español e inglés). No distinguen un documento de otro:
+#: filtrarlas evita que ``"de la"`` devuelva el corpus entero.
+_STOPWORDS = frozenset(
+    {
+        "a",
+        "al",
+        "and",
+        "are",
+        "con",
+        "de",
+        "del",
+        "el",
+        "en",
+        "es",
+        "for",
+        "in",
+        "is",
+        "la",
+        "las",
+        "los",
+        "of",
+        "on",
+        "para",
+        "por",
+        "que",
+        "se",
+        "su",
+        "the",
+        "to",
+        "un",
+        "una",
+        "with",
+        "y",
+    }
+)
+
+#: Token de palabra: caracteres de palabra Unicode (letras y dígitos) sin
+#: guion bajo, de modo que la puntuación no cree términos fantasma ni los
+#: números —versiones, normas, años— desaparezcan de la consulta.
+_WORD_PATTERN = re.compile(r"[^\W_]+", re.UNICODE)
+
+
+def _normalize(text: str) -> str:
+    """Texto sin acentos y en minúsculas, para comparar sin ambigüedad."""
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(
+        character for character in decomposed if not unicodedata.combining(character)
+    ).lower()
+
+
+def _words(text: str) -> list[str]:
+    """Palabras normalizadas de un texto."""
+    return _WORD_PATTERN.findall(_normalize(text))
+
+
+def _content_terms(query: str) -> list[str]:
+    """Términos de contenido de una consulta, sin palabras vacías."""
+    return [word for word in _words(query) if word not in _STOPWORDS]
 
 
 def read_frontmatter(content: str) -> dict[str, str]:
@@ -34,6 +94,18 @@ def read_frontmatter(content: str) -> dict[str, str]:
         key, _, value = line.partition(":")
         fields[key.strip()] = value.strip().strip('"').strip("'")
     return fields
+
+
+def body_of(content: str) -> str:
+    """Markdown sin el bloque de frontmatter.
+
+    Un documento sin frontmatter se devuelve íntegro: el cuerpo es el
+    contenido tal cual, sin recortes.
+    """
+    match = _FRONTMATTER_PATTERN.match(content)
+    if not match:
+        return content
+    return content[match.end() :]
 
 
 def document_title(content: str, fallback: str = "") -> str:
@@ -58,10 +130,15 @@ def stable_reference(path: str, content_hash: str) -> str:
 
 
 def excerpt_of(content: str, query: str, window: int = 240) -> str:
-    """Fragmento alrededor de la primera aparición de la consulta."""
+    """Fragmento alrededor de la primera aparición de la consulta.
+
+    La comparación ignora mayúsculas y acentos, y el corte se hace sobre el
+    contenido original: el fragmento se centra en la aparición real aunque la
+    consulta llegue normalizada.
+    """
     if not query:
         return content[:window]
-    position = content.lower().find(query.lower())
+    position = _normalize(content).find(_normalize(query))
     if position < 0:
         return content[:window]
     start = max(0, position - window // 3)
@@ -145,8 +222,12 @@ class DocumentService:
         Los resultados conservan su procedencia y nunca se presentan como
         semánticos. ``prefixes`` permite buscar en varias carpetas de área
         a la vez; ``prefix`` se conserva para los llamadores existentes.
+
+        La comparación ignora mayúsculas y acentos y descarta las palabras
+        vacías: la puntuación es la cobertura de términos de contenido, así
+        que ``score == 1.0`` significa que el documento los contiene todos.
         """
-        terms = [term for term in (query or "").lower().split() if term]
+        terms = _content_terms(query or "")
         if not terms:
             return []
 
@@ -166,8 +247,8 @@ class DocumentService:
             except DocumentNotFoundError:
                 continue
 
-            lowered = content.lower()
-            matched = sum(1 for term in terms if term in lowered)
+            document_terms = set(_words(content))
+            matched = sum(1 for term in terms if term in document_terms)
             if not matched:
                 continue
 
@@ -184,6 +265,8 @@ class DocumentService:
                 )
             )
 
+        # ``-total_matched`` es redundante con ``-score``: el denominador es el
+        # mismo para todos los documentos de una misma consulta.
         hits.sort(key=lambda hit: (-hit.score, hit.path))
         return hits[:limit]
 

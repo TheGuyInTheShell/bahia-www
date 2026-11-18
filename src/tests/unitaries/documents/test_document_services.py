@@ -21,6 +21,7 @@ from src.modules.documents.proposal.services import ProposalService
 from src.modules.documents.proposal.validation import ValidationService
 from src.modules.documents.search.services import (
     DocumentService,
+    body_of,
     read_frontmatter,
     stable_reference,
 )
@@ -141,6 +142,77 @@ class TestSearch:
         git.write_atomic("reports/daily.md", "Contenido.\n")
 
         assert documents.search_lexical("palabra-inexistente") == []
+
+    def test_stopwords_do_not_match_the_whole_corpus(self, git, documents):
+        git.write_atomic("reports/daily.md", "El resumen diario.\n")
+        git.write_atomic("reports/pliego.md", "Documento de prueba del sistema.\n")
+
+        hits = documents.search_lexical("de la")
+
+        assert hits == []
+
+    def test_a_conclusive_match_scores_one_and_outranks_a_partial_one(
+        self, git, documents
+    ):
+        git.write_atomic("reports/pliego.md", "Documento de prueba del sistema.\n")
+        git.write_atomic("reports/daily.md", "El informe menciona una prueba aislada.\n")
+
+        hits = documents.search_lexical("documento de prueba")
+
+        assert hits[0].path == "reports/pliego.md"
+        assert hits[0].score == 1.0
+        assert all(hit.score < 1.0 for hit in hits[1:])
+
+        # Una palabra vacía que el documento no contiene no rebaja la cobertura.
+        conclusive = documents.search_lexical("documento para prueba")
+
+        assert conclusive[0].path == "reports/pliego.md"
+        assert conclusive[0].score == 1.0
+
+    def test_the_match_ignores_case_and_accents(self, git, documents):
+        git.write_atomic("reports/pliego.md", "Documentación de prueba del sistema.\n")
+
+        hits = documents.search_lexical("documentacion de Prueba")
+
+        assert hits and hits[0].path == "reports/pliego.md"
+        assert hits[0].score == 1.0
+
+    def test_the_excerpt_centers_on_an_accented_match(self, git, documents):
+        prefix = "Relleno inicial. " * 30
+        git.write_atomic(
+            "reports/pliego.md",
+            prefix + "Documentación de prueba del sistema.\n",
+        )
+
+        hit = documents.search_lexical("documentacion")[0]
+
+        assert "Documentación de prueba" in hit.excerpt
+
+    def test_numeric_terms_are_content(self, git, documents):
+        git.write_atomic("reports/iso.md", "La norma ISO 27001 define el alcance.\n")
+
+        hits = documents.search_lexical("27001")
+
+        assert hits and hits[0].path == "reports/iso.md"
+        assert hits[0].score == 1.0
+
+    def test_a_term_present_only_in_the_frontmatter_counts(self, git, documents):
+        git.write_atomic(
+            "definitions/tests/doc.md",
+            "---\ntype: definition\ntitle: Documento de prueba\n"
+            "description: x\n---\n\nCuerpo.\n",
+        )
+
+        hits = documents.search_lexical("documento de prueba")
+
+        assert hits and hits[0].path == "definitions/tests/doc.md"
+
+    def test_body_of_drops_the_frontmatter(self):
+        content = "---\ntype: report\ntitle: Informe\n---\n\nContenido real.\n"
+        assert body_of(content).strip() == "Contenido real."
+
+    def test_body_of_keeps_content_without_frontmatter(self):
+        assert body_of("Contenido real.\n") == "Contenido real.\n"
 
 
 class TestProposal:

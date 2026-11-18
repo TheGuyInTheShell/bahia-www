@@ -17,6 +17,7 @@ from core.lib.register.repository import Repository
 
 from ...ai.embedding.services import cosine_similarity
 from ..search.schemas import SearchHit
+from ..search.services import body_of
 from .constants import COMMIT_KIND_DIFF, COMMIT_KIND_MEMO
 from .repository import CommitIndexRepository
 
@@ -74,7 +75,7 @@ class CommitIndexSearchRepository(Repository):
                 reference=reference,
                 path=reference,
                 commit=embedding.commit_sha,
-                excerpt=embedding.content_md[:240],
+                excerpt=body_of(embedding.content_md)[:240],
                 score=score,
                 document_id=reference,
                 chunk_id=embedding.chunk_id,

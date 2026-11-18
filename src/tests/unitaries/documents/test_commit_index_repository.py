@@ -12,6 +12,9 @@ from src.modules.documents.commit_index.models import (
     CommitIndexRecord,
 )
 from src.modules.documents.commit_index.repository import CommitIndexRepository
+from src.modules.documents.commit_index.search_repository import (
+    CommitIndexSearchRepository,
+)
 
 
 @pytest.fixture
@@ -137,3 +140,47 @@ async def test_ready_embeddings_require_the_exact_model_identity(commit_index_db
 
     assert mismatched == []
     assert foreign_workspace == []
+
+
+@pytest.mark.asyncio
+async def test_commit_excerpt_excludes_the_frontmatter(commit_index_db):
+    records = CommitIndexRepository()
+    content = (
+        "---\n"
+        "type: reports\n"
+        "title: Informe de cierre\n"
+        "---\n"
+        "El cuerpo describe el cambio aplicado.\n"
+    )
+    record = await records.upsert_record(
+        repo_ref="knowledge", commit_sha="d" * 40, scope="knowledge",
+        kind="memo", content_md=content, content_hash="hash",
+        operation_id="op-4", db=commit_index_db,
+    )
+    await records.replace_embeddings(
+        record.id,
+        content_hash="hash",
+        chunks=[{"chunk_id": "0", "chunk_text_hash": "t0", "vector": [1.0]}],
+        model_id="baai/bge-m3",
+        model_version="1",
+        dimensions=1,
+        db=commit_index_db,
+    )
+    search = CommitIndexSearchRepository()
+    search.CommitIndexRepository = records
+
+    hits = await search.search_similar(
+        query_vector=[1.0],
+        scope="knowledge",
+        repo_ref="knowledge",
+        workspace_id=None,
+        model_id="baai/bge-m3",
+        model_version="1",
+        dimensions=1,
+        db=commit_index_db,
+    )
+
+    assert [hit.source_kind for hit in hits] == ["commit_memo"]
+    assert hits[0].excerpt.strip() == "El cuerpo describe el cambio aplicado."
+    assert "type:" not in hits[0].excerpt
+    assert "title:" not in hits[0].excerpt
