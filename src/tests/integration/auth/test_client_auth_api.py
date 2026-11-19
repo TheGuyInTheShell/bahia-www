@@ -24,12 +24,14 @@ def test_public_client_auth_routes_are_registered(client):
 
 
 def test_extension_cors_does_not_trust_every_chrome_extension(client):
+    from fastapi.middleware.cors import CORSMiddleware
+
     from main import app
 
     cors_middlewares = [
         middleware
         for middleware in app.user_middleware
-        if middleware.cls.__name__ == "CORSMiddleware"
+        if middleware.cls is CORSMiddleware
     ]
 
     assert all(middleware.kwargs.get("allow_origins") != ["*"] for middleware in cors_middlewares)
@@ -38,7 +40,9 @@ def test_extension_cors_does_not_trust_every_chrome_extension(client):
         for middleware in cors_middlewares
         if "allow_origin_regex" in middleware.kwargs
     )
-    assert "chrome-extension" not in extension_cors.kwargs["allow_origin_regex"]
+    allow_origin_regex = extension_cors.kwargs["allow_origin_regex"]
+    assert isinstance(allow_origin_regex, str)
+    assert "chrome-extension" not in allow_origin_regex
 
 
 def test_device_code_rejects_unregistered_client(client):

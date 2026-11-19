@@ -58,11 +58,11 @@ def session_read(
 class TestSessionCreationContract:
     def test_actor_profile_id_is_required_by_the_create_contract(self):
         with pytest.raises(ValidationError):
-            ChatSessionCreate()
+            ChatSessionCreate.model_validate({})
 
     def test_kind_alone_does_not_satisfy_the_actor_requirement(self):
         with pytest.raises(ValidationError):
-            ChatSessionCreate(kind="user")
+            ChatSessionCreate.model_validate({"kind": "user"})
 
     def test_the_create_contract_keeps_the_selected_actor(self):
         payload = ChatSessionCreate(actor_profile_id=11, kind="user")
@@ -90,10 +90,12 @@ class TestCreateSession:
         assert result.actor_profile_id == 11
         service.AuthorizationService.resolve_capabilities.assert_awaited_once()
         service.AuthorizationService.require_actor_ownership.assert_awaited_once()
+        assert service.AuthorizationService.require_actor_ownership.await_args is not None
         ownership_args = (
             service.AuthorizationService.require_actor_ownership.await_args.args
         )
         assert ownership_args[0:3] == (11, USER_ID, WORKSPACE_ID)
+        assert service.SessionRepository.create_session.await_args is not None
         assert (
             service.SessionRepository.create_session.await_args.kwargs[
                 "actor_profile_id"
@@ -220,6 +222,7 @@ class TestOwnSessions:
 
         assert error is None
         assert result == []
+        assert service.SessionRepository.list_sessions.await_args is not None
         assert (
             service.SessionRepository.list_sessions.await_args.kwargs["user_id"]
             == USER_ID
@@ -287,6 +290,7 @@ class TestRecipientCatalogService:
             "Analiza operaciones y sus incidencias.",
             "Revisa el conocimiento compartido.",
         ]
+        assert service.SessionRepository.list_recipient_sessions.await_args is not None
         assert (
             service.SessionRepository.list_recipient_sessions.await_args.args[0]
             == WORKSPACE_ID

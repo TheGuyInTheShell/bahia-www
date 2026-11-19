@@ -128,6 +128,7 @@ async def test_selector_only_sees_authorized_destinations():
 
     await service.execute(user_id=1, instruction="consulta", operation_id="op-1")
 
+    assert selector.received is not None
     assert [d.id for d in selector.received.destinations] == [
         "knowledge:decisions:sistemas",
         "knowledge:reports:ventas",
@@ -227,6 +228,7 @@ async def test_workspace_query_uses_the_same_service_with_workspace_scope():
     assert error is None
     assert result.status == "completed"
     assert search.calls == [(7, 3, "consulta", "sistemas")]
+    assert selector.received is not None
     assert "workspace:decisions:sistemas" in selector.received.destinations[0].id
 
 

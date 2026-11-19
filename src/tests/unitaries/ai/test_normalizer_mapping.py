@@ -185,8 +185,14 @@ class FakeConfiguration:
 
 
 def probe_service(monkeypatch, probe):
+    from typing import cast
+
+    from src.modules.ai.configuration import AIConfigurationService
+
     service = CommitNormalizerService()
-    service.AIConfigurationService = FakeConfiguration()
+    service.AIConfigurationService = cast(
+        AIConfigurationService, FakeConfiguration()
+    )
 
     class FakeProvider:
         def __init__(self, **kwargs):

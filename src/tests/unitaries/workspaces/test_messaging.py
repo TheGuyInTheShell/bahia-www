@@ -12,11 +12,13 @@ no fija una sesión.
 """
 
 from datetime import datetime, timedelta
+from typing import cast
 from unittest.mock import AsyncMock, patch
 from uuid import UUID
 
 import pytest
 from pydantic import ValidationError
+from sqlalchemy import Table
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src.modules.workspaces.actor.schemas import ActorProfileRead
@@ -178,12 +180,14 @@ def payload(
 class TestMessageCreateContract:
     def test_both_sessions_are_required(self):
         with pytest.raises(ValidationError):
-            MessageCreate(text="hola")
+            MessageCreate.model_validate({"text": "hola"})
 
     def test_an_actor_id_alone_does_not_satisfy_the_contract(self):
         """El contrato ya no acepta un Actor suelto como destinatario."""
         with pytest.raises(ValidationError):
-            MessageCreate(recipient_actor_id=RECIPIENT_ACTOR, text="hola")
+            MessageCreate.model_validate(
+                {"recipient_actor_id": RECIPIENT_ACTOR, "text": "hola"}
+            )
 
     def test_the_payload_carries_the_explicit_sessions(self):
         created = payload()
@@ -205,6 +209,7 @@ class TestSendMessage:
 
         assert error is None
         assert result.body == "hola"
+        assert service.MessageRepository.create_message.await_args is not None
         stored = service.MessageRepository.create_message.await_args.kwargs
         assert stored["session_id"] == SENDER_SESSION
         assert stored["recipient_session_id"] == RECIPIENT_SESSION
@@ -237,6 +242,7 @@ class TestSendMessage:
 
         assert result is None
         assert isinstance(error, CapabilityDeniedError)
+        assert service.SessionService.require_participant_session.await_args is not None
         assert service.SessionService.require_participant_session.await_args.args == (
             WORKSPACE_ID,
             SENDER_USER,
@@ -588,6 +594,7 @@ class TestCorrelation:
         assert captured["recipient_session_id"] == SENDER_SESSION
         assert result.kind == MESSAGE_RESPONSE
         assert result.correlation_id == "corr-1"
+        assert service.MessageRepository.get_request_by_correlation.await_args is not None
         assert service.MessageRepository.get_request_by_correlation.await_args.args == (
             WORKSPACE_ID,
             "corr-1",
@@ -828,6 +835,7 @@ class TestHistory:
 
         assert error is None
         assert result.next_cursor is not None
+        assert service.MessageRepository.list_messages.await_args is not None
         assert (
             service.MessageRepository.list_messages.await_args.kwargs[
                 "participant_session_ids"
@@ -851,6 +859,7 @@ class TestHistory:
 
         assert error is None
         assert result.items == []
+        assert service.SessionRepository.list_sessions.await_args is not None
         assert (
             service.SessionRepository.list_sessions.await_args.kwargs["user_id"]
             == SENDER_USER
@@ -902,7 +911,7 @@ class TestHistory:
 async def message_db():
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as connection:
-        await connection.run_sync(Message.__table__.create)
+        await connection.run_sync(cast(Table, Message.__table__).create)
     factory = async_sessionmaker(engine, expire_on_commit=False)
     async with factory() as db:
         yield db

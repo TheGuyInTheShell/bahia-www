@@ -5,9 +5,11 @@ determinista. No depende del corpus ni de la base local.
 """
 
 import sqlite3
+from typing import Any, cast
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import Table
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from main import app
@@ -178,7 +180,7 @@ def knowledge_api_client(tmp_path, monkeypatch):
     async def prepare_database():
         async with engine.begin() as connection:
             for table in tables:
-                await connection.run_sync(table.create)
+                await connection.run_sync(cast(Table, table).create)
 
     import asyncio
 
@@ -309,6 +311,7 @@ def test_prepare_repairs_the_document_before_reporting_it(
     assert body["status"] == "ready"
     assert body["content"] == CONTENT
     assert normalize.await_count == 2
+    assert normalize.await_args is not None
     fields = [issue["field"] for issue in normalize.await_args.kwargs["issues"]]
     assert fields == ["description"]
     assert knowledge_api_client.git.head_commit() == head
@@ -614,7 +617,7 @@ def _stub_rectifying_perspectives(monkeypatch):
         CommitPerspectiveDraft,
     )
 
-    state = {"calls": {}, "order": [], "in_flight": 0, "max_in_flight": 0}
+    state: dict[str, Any] = {"calls": {}, "order": [], "in_flight": 0, "max_in_flight": 0}
 
     async def perspective_provider(self, db=None, cache=None):
         return object(), None

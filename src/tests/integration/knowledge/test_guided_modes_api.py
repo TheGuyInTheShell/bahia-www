@@ -7,9 +7,11 @@ resto de pruebas de integración de Knowledge.
 import json
 import sqlite3
 import uuid
+from typing import cast
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import Table
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from main import app
@@ -60,7 +62,7 @@ def guided_api_client(tmp_path, monkeypatch):
 
     async def prepare_database():
         async with engine.begin() as connection:
-            await connection.run_sync(Options.__table__.create)
+            await connection.run_sync(cast(Table, Options.__table__).create)
 
     import asyncio
 
@@ -507,7 +509,9 @@ def test_search_one_traces_the_selected_reference_and_ambiguity(
     }
 
     async def fake_search(self, mode, query, area=None, limit=None, db=None, locale=None):
-        run_id = session_trace.current_test_trace().run_id
+        trace = session_trace.current_test_trace()
+        assert trace is not None
+        run_id = trace.run_id
         return (
             SimpleNamespace(
                 hits=hits_by_run[run_id],

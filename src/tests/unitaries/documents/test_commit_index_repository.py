@@ -4,7 +4,10 @@ La clave de unicidad es ``(repo_ref, commit_sha, kind)``: el mismo SHA en
 Knowledge y en un Workspace son registros distintos y nunca se mezclan.
 """
 
+from typing import cast
+
 import pytest
+from sqlalchemy import Table
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src.modules.documents.commit_index.models import (
@@ -21,8 +24,8 @@ from src.modules.documents.commit_index.search_repository import (
 async def commit_index_db():
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as connection:
-        await connection.run_sync(CommitIndexRecord.__table__.create)
-        await connection.run_sync(CommitIndexEmbedding.__table__.create)
+        await connection.run_sync(cast(Table, CommitIndexRecord.__table__).create)
+        await connection.run_sync(cast(Table, CommitIndexEmbedding.__table__).create)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
     async with session_factory() as db:
         yield db

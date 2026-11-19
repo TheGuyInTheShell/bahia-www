@@ -6,7 +6,10 @@ Un fallo de embeddings no revierte el commit; un fallo de Git no deja
 vectores preparados.
 """
 
+from typing import cast
+
 import pytest
+from sqlalchemy import Table
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src.modules.ai.embedding.services import LocalEmbeddingProvider
@@ -43,8 +46,8 @@ CTX = CommitContext(user_id=7, user_label="Test", operation_id="op-1")
 async def commit_index_db():
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as connection:
-        await connection.run_sync(CommitIndexRecord.__table__.create)
-        await connection.run_sync(CommitIndexEmbedding.__table__.create)
+        await connection.run_sync(cast(Table, CommitIndexRecord.__table__).create)
+        await connection.run_sync(cast(Table, CommitIndexEmbedding.__table__).create)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
     async with session_factory() as db:
         yield db
@@ -137,8 +140,6 @@ def flow(knowledge_git):
         commit_indexer=commit_index,
         events=events,
     )
-    coordinator.markdown = markdown
-    coordinator.commit_index = commit_index
     return coordinator
 
 
@@ -226,6 +227,7 @@ async def test_markdown_embedding_failure_keeps_git_commit_and_document_stale(
     )
 
     assert error is None
+    assert result is not None
     assert knowledge_git.exists("decisions/sistemas/local.md")
     assert result.document_index_status == INDEX_STALE
     assert result.commit_artifact_status == INDEX_READY
@@ -301,6 +303,7 @@ async def test_large_diff_is_one_record_with_multiple_embedding_chunks(
     )
 
     assert error is None
+    assert result is not None
     by_kind = await records.list_by_commit(
         "knowledge", result.commit_sha, db=commit_index_db
     )
@@ -347,6 +350,7 @@ async def test_workspace_commit_record_keeps_workspace_scope(
     )
 
     assert error is None
+    assert result is not None
     bundle = workspace_git.commit_bundle(result.commit_sha)
     await service.index_commit(
         bundle, scope="knowledge", repo_ref="knowledge",

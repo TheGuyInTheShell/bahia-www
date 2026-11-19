@@ -15,7 +15,7 @@ from src.api.knowledge.types import (
 
 def test_search_request_rejects_find_mode():
     with pytest.raises(ValidationError):
-        KnowledgeSearchRequest(content="$[find] question", mode="find")
+        KnowledgeSearchRequest.model_validate({"content": "$[find] question", "mode": "find"})
 
 
 def test_find_response_contains_synthesis_without_search_hits():

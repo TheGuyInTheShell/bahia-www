@@ -201,6 +201,7 @@ async def test_research_scopes_each_destination_search_by_category():
     )
 
     assert error is None
+    assert result is not None
     assert len(search.calls) == 2
     assert [(call["area"], call["category"]) for call in search.calls] == [
         ("sistemas", "decisions"),

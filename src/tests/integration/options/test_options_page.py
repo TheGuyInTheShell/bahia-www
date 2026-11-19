@@ -164,6 +164,7 @@ def test_openrouter_settings_api_passes_only_the_typed_update_fields(
     )
 
     assert response.status_code == 200
+    assert update.await_args is not None
     assert update.await_args.args == ({"embedding_dimensions": 768},)
     assert "cache" in update.await_args.kwargs
 
@@ -186,6 +187,7 @@ def test_openrouter_settings_api_accepts_explicit_classifier_clear(
     )
 
     assert response.status_code == 200
+    assert update.await_args is not None
     assert update.await_args.args == ({"clear_classifier_model": True},)
 
 

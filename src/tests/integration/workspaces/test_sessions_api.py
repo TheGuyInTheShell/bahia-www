@@ -111,6 +111,7 @@ class TestCreateSession:
 
         assert response.status_code == 200
         assert response.json()["actor_profile_id"] == 11
+        assert create.await_args is not None
         assert create.await_args.args[0:2] == (7, 1)
         assert create.await_args.args[2].actor_profile_id == 11
 
@@ -144,6 +145,7 @@ class TestOwnSessions:
             response = client.get("/api/v1/workspaces/7/sessions")
 
         assert response.status_code == 200
+        assert list_sessions.await_args is not None
         assert list_sessions.await_args.args[0:2] == (7, 1)
 
 
@@ -171,6 +173,7 @@ class TestRecipientCatalog:
             "user_id",
             "created_at",
         }
+        assert list_recipients.await_args is not None
         assert list_recipients.await_args.args[0:2] == (7, 1)
 
     def test_a_non_member_cannot_read_the_catalog(self, client, authenticated_user):

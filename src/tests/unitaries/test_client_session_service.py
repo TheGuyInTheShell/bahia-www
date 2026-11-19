@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from types import SimpleNamespace
+from typing import cast
 from unittest.mock import AsyncMock
 
 import pytest
@@ -20,7 +21,7 @@ async def test_issue_tokens_stores_only_refresh_hash_and_returns_bearer_pair():
     )
     repository = AsyncMock()
     service = ClientSessionService()
-    service.AuthService = auth
+    service.AuthService = cast(AuthService, auth)
     service.ClientSessionRepository = repository
     user = SimpleNamespace(
         id=17,
@@ -70,11 +71,12 @@ async def test_rotate_tokens_requires_active_refresh_session_and_rotates_hash():
     repository.rotate.return_value = True
     repository.revoke.return_value = True
     service = ClientSessionService()
-    service.AuthService = auth
+    service.AuthService = cast(AuthService, auth)
     service.ClientSessionRepository = repository
 
     response = await service.rotate_tokens("old-refresh", "bahia-extension")
 
+    assert response is not None
     assert response.refresh_token == "new-refresh"
     repository.rotate.assert_awaited_once()
     assert repository.rotate.await_args.kwargs["old_refresh_hash"] != "old-refresh"
@@ -94,6 +96,7 @@ async def test_real_jwt_refresh_rotation_preserves_client_id_claim():
     }
     refresh_token, error = auth.create_refresh_token(claims)
     assert error is None
+    assert refresh_token is not None
 
     now = int(datetime.now(timezone.utc).timestamp())
     repository = AsyncMock()

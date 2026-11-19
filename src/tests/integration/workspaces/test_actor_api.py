@@ -98,6 +98,7 @@ class TestCreateActor:
 
         assert response.status_code == 200
         assert response.json()["id"] == 11
+        assert create.await_args is not None
         assert create.await_args.args[0:2] == (7, 1)
 
     def test_create_actor_returns_the_created_actor(self, client, authenticated_user):
@@ -126,6 +127,7 @@ class TestListOwnActors:
 
         assert response.status_code == 200
         assert response.json() == [ACTOR.model_dump(mode="json")]
+        assert list_own.await_args is not None
         assert list_own.await_args.args[0:2] == (7, 1)
 
 
@@ -145,6 +147,7 @@ class TestUpdateActor:
 
         assert response.status_code == 403
         assert response.json()["error"]["code"] == "ACTOR_IMPERSONATION_DENIED"
+        assert update.await_args is not None
         assert update.await_args.args[0:3] == (10, 1, 7)
 
     def test_update_actor_returns_the_updated_actor(self, client, authenticated_user):
@@ -167,6 +170,7 @@ class TestUpdateActor:
 
         assert response.status_code == 200
         assert response.json()["id"] == 10
+        assert update.await_args is not None
         assert update.await_args.args[0:3] == (10, 1, 7)
 
     def test_update_actor_accepts_a_partial_payload(self, client, authenticated_user):
@@ -182,6 +186,7 @@ class TestUpdateActor:
             )
 
         assert response.status_code == 200
+        assert update.await_args is not None
         payload = update.await_args.args[3]
         assert payload.title == "Revisor"
         assert payload.knowledge_description is None
@@ -210,4 +215,5 @@ class TestMemberVisibleSummaries:
                 "title": "Analista de operaciones",
             }
         ]
+        assert list_actors.await_args is not None
         assert list_actors.await_args.args[0:2] == (7, 1)

@@ -1,8 +1,10 @@
 import json
+from typing import cast
 from unittest.mock import AsyncMock, patch
 
 import pytest
 from pydantic import ValidationError
+from sqlalchemy import Table
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src.api.options.types import (
@@ -40,7 +42,7 @@ def test_rejects_invalid_research_and_synthesis_budgets():
             with pytest.raises(ValidationError):
                 OpenRouterSettings.model_validate({field: value})
             with pytest.raises(ValidationError):
-                OpenRouterSettingsUpdate(**{field: value})
+                OpenRouterSettingsUpdate.model_validate({field: value})
 
 
 def test_defaults_preserve_mode_budget_order():
@@ -312,7 +314,7 @@ async def test_partial_update_never_writes_a_stale_cached_snapshot():
 async def test_repository_get_or_create_is_idempotent_for_the_unique_context_name():
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as connection:
-        await connection.run_sync(Options.__table__.create)
+        await connection.run_sync(cast(Table, Options.__table__).create)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
     repository = OptionsRepository()
 
@@ -390,6 +392,7 @@ async def test_update_accepts_a_compatible_commit_normalizer_model():
 
     assert error is None
     assert result.commit_normalizer_model == "vendor/chat-model"
+    assert service.list_models.await_args is not None
     assert service.list_models.await_args.args[0] == "commit-normalizer"
 
 

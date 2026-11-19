@@ -433,6 +433,7 @@ class TestAuthSocketShieldHandshakeAuth:
                             context="P2pSockets", scopes=None, sid=SID,
                             namespace="/p2p", environ={}, auth={"token": tok})
         assert await shield.resolve_socket(ctx) is True
+        assert ctx.claims is not None
         assert ctx.claims["sub"] == "u9"
 
     async def test_connection_auth_access_token_key(self, shield, token_factory):
@@ -463,6 +464,7 @@ class TestAuthSocketShieldHandshakeAuth:
                             namespace="/p2p",
                             environ={"HTTP_COOKIE": "access_token=" + tok}, auth=None)
         assert await shield.resolve_socket(ctx) is True
+        assert ctx.claims is not None
         assert ctx.claims["sub"] == "uc"
 
     async def test_malformed_auth_never_raises(self, shield):

@@ -4,9 +4,12 @@ La ruta canónica ``{categoría}/{área}/archivo.md`` identifica el área; la
 publicación debe guardar esa referencia y no dejarla vacía.
 """
 
+from typing import cast
+
 import pytest
 
 from src.modules.documents.commit_index.pipeline import KnowledgeMarkdownIndexer
+from src.modules.documents.index.services import IndexService
 
 
 class FakeIndex:
@@ -47,7 +50,7 @@ def build_indexer(area_for_path=None):
     documents = FakeDocuments()
     embeddings = FakeEmbeddings()
     indexer = KnowledgeMarkdownIndexer(
-        FakeIndex(), documents, embeddings, area_for_path
+        cast(IndexService, FakeIndex()), documents, embeddings, area_for_path
     )
     return indexer, documents, embeddings
 

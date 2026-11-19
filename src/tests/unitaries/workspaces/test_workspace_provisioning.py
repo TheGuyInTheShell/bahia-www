@@ -4,11 +4,14 @@ La carpeta debe existir antes de anunciar el workspace. Si la provisión
 falla, no se crea la fila del workspace.
 """
 
+from typing import cast
 from unittest.mock import AsyncMock
 
 import pytest
 
 from core.lib.decorators.exceptions import BaseError
+from src.modules.workspaces.membership.repository import MembershipRepository
+from src.modules.workspaces.workspace.repository import WorkspaceRepository
 from src.modules.workspaces.workspace.schemas import WorkspaceRead
 from src.modules.workspaces.workspace.services import WorkspaceService
 
@@ -75,8 +78,10 @@ class FakeError(BaseError):
 
 def build_service(provisioner):
     service = WorkspaceService()
-    service.WorkspaceRepository = FakeWorkspaceRepository()
-    service.MembershipRepository = FakeMembershipRepository()
+    service.WorkspaceRepository = cast(WorkspaceRepository, FakeWorkspaceRepository())
+    service.MembershipRepository = cast(
+        MembershipRepository, FakeMembershipRepository()
+    )
     service.WorkspaceCorpusProvisioner = provisioner
     service.AuthorizationService = AsyncMock()
     return service

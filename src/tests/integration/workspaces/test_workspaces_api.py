@@ -139,6 +139,7 @@ class TestKnowledgeActorProfile:
 
         assert response.status_code == 200
         assert response.json()["user_id"] == 1
+        assert get_profile.await_args is not None
         assert get_profile.await_args.args[0] == 1
 
     def test_write_does_not_accept_user_id_from_client(self, client, authenticated_user):
@@ -168,6 +169,7 @@ class TestKnowledgeActorProfile:
             )
 
         assert response.status_code == 200
+        assert upsert_profile.await_args is not None
         assert upsert_profile.await_args.args[0] == 1
 
 
@@ -182,6 +184,7 @@ class TestWorkspaceLifecycle:
 
         assert response.status_code == 200
         assert response.json() == []
+        assert list_workspaces.await_args is not None
         _, kwargs = list_workspaces.await_args
         assert "db" not in kwargs
 
@@ -225,6 +228,7 @@ class TestWorkspaceLifecycle:
             )
 
         assert response.status_code == 200
+        assert join_workspace.await_args is not None
         assert join_workspace.await_args.args[0:2] == (7, 1)
         payload = join_workspace.await_args.args[2]
         assert payload.title == "Analista"
@@ -309,4 +313,5 @@ class TestIdempotencyHeader:
             )
 
         assert response.status_code == 200
+        assert send_message.await_args is not None
         assert send_message.await_args.kwargs["idempotency_key"] == "clave-1"

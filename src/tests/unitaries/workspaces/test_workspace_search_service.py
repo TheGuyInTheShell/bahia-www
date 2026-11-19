@@ -1,6 +1,9 @@
 """Búsqueda semántica del Workspace y aislamiento entre workspaces."""
 
+from typing import cast
+
 import pytest
+from sqlalchemy import Table
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src.modules.documents.commit_index.models import (
@@ -9,6 +12,7 @@ from src.modules.documents.commit_index.models import (
 )
 from src.modules.documents.commit_index.repository import CommitIndexRepository
 from src.modules.documents.git.locator import RepositoryLocator
+from src.modules.workspaces.authorization.services import AuthorizationService
 from src.modules.workspaces.document.models import DocumentRef
 from src.modules.workspaces.embedding.models import Embedding
 from src.modules.workspaces.embedding.repository import EmbeddingRepository
@@ -57,7 +61,7 @@ async def workspace_db():
             DocumentRef.__table__,
             Embedding.__table__,
         ):
-            await connection.run_sync(table.create)
+            await connection.run_sync(cast(Table, table).create)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
     async with session_factory() as db:
         yield db
@@ -119,7 +123,7 @@ def _build_service(tmp_path, provider):
         provider=provider,
         locator=RepositoryLocator(root=tmp_path / "repos"),
     )
-    service.AuthorizationService = FakeAuthorization()
+    service.AuthorizationService = cast(AuthorizationService, FakeAuthorization())
     return service
 
 

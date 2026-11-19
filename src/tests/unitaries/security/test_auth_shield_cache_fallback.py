@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 from fastapi import FastAPI, HTTPException
@@ -68,10 +69,11 @@ async def test_auth_shield_checks_permission_when_cache_is_missing(monkeypatch):
 
     assert result is True
     assert isinstance(app.state.CACHE, NoOpCacheProvider)
-    assert resolver.PermissionsService.get_calls == [
+    permissions = cast(Any, resolver.PermissionsService)
+    assert permissions.get_calls == [
         ("reports:read", "API", "read", "endpoint")
     ]
-    assert resolver.PermissionsService.check_calls == [(7, 23)]
+    assert permissions.check_calls == [(7, 23)]
 
 
 @pytest.mark.asyncio
@@ -91,4 +93,5 @@ async def test_auth_shield_still_denies_when_permission_service_denies(monkeypat
         )
 
     assert exc_info.value.status_code == 403
-    assert resolver.PermissionsService.check_calls == [(7, 23)]
+    permissions = cast(Any, resolver.PermissionsService)
+    assert permissions.check_calls == [(7, 23)]

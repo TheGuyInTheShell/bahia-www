@@ -1,3 +1,4 @@
+from typing import Any, cast
 from unittest.mock import AsyncMock
 
 import pytest
@@ -74,11 +75,12 @@ class TestJoinWithActor:
             "auto_commit"
         ] is False
         service.ActorRepository.upsert_actor_profile.assert_awaited_once()
+        assert service.ActorRepository.upsert_actor_profile.await_args is not None
         assert "entry_requirements" not in service.ActorRepository.upsert_actor_profile.await_args.kwargs
         assert service.ActorRepository.upsert_actor_profile.await_args.kwargs[
             "auto_commit"
         ] is False
-        service.MembershipRepository.commit.assert_awaited_once_with(db)
+        cast(Any, service.MembershipRepository).commit.assert_awaited_once_with(db)
 
     @pytest.mark.asyncio
     async def test_actor_failure_rolls_back_new_membership(self):
@@ -95,5 +97,6 @@ class TestJoinWithActor:
 
         assert result is None
         assert error is not None
-        service.MembershipRepository.rollback.assert_awaited_once_with(db)
-        service.MembershipRepository.commit.assert_not_awaited()
+        membership_repository = cast(Any, service.MembershipRepository)
+        membership_repository.rollback.assert_awaited_once_with(db)
+        membership_repository.commit.assert_not_awaited()

@@ -33,10 +33,12 @@ class TestKnowledgeActorWrite:
 
     def test_user_id_is_not_client_controlled(self):
         with pytest.raises(ValidationError):
-            KnowledgeActorWrite(
-                title="Investigadora",
-                knowledge_description="Descripción",
-                user_id=999,
+            KnowledgeActorWrite.model_validate(
+                {
+                    "title": "Investigadora",
+                    "knowledge_description": "Descripción",
+                    "user_id": 999,
+                }
             )
 
 

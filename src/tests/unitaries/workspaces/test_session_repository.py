@@ -5,7 +5,10 @@ sesiones activas, no borradas, cuyo dueño conserva la membresía y cuyo Actor
 sigue siendo válido para ese Workspace y ese dueño.
 """
 
+from typing import cast
+
 import pytest
+from sqlalchemy import Table
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src.modules.workspaces.actor.models import ActorProfile
@@ -23,9 +26,9 @@ OTHER_USER_ID = 2
 async def session_db():
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as connection:
-        await connection.run_sync(ActorProfile.__table__.create)
-        await connection.run_sync(WorkspaceMembership.__table__.create)
-        await connection.run_sync(ChatSession.__table__.create)
+        await connection.run_sync(cast(Table, ActorProfile.__table__).create)
+        await connection.run_sync(cast(Table, WorkspaceMembership.__table__).create)
+        await connection.run_sync(cast(Table, ChatSession.__table__).create)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
     async with session_factory() as db:
         yield db

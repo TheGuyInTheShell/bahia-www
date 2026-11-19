@@ -124,6 +124,7 @@ async def test_find_synthesizes_all_verified_evidence_once():
 
     assert error is None
     assert result is not None
+    assert synthesis.received is not None
     assert len(synthesis.received.context) == 5
     assert [source.path for source in synthesis.received.context] == [
         f"definitions/area/{index}.md" for index in range(5)
@@ -155,6 +156,7 @@ async def test_find_uses_the_configured_synthesis_provider(monkeypatch):
 
     assert error is None
     assert result is not None
+    assert synthesis.received is not None
     assert synthesis.received.context[0].path == "definitions/area/0.md"
 
 
@@ -254,6 +256,7 @@ async def test_find_surfaces_citations_and_partial_coverage():
     assert error is None
     assert result is not None
     assert result.partial_coverage is True
+    assert result.synthesis is not None
     assert result.synthesis.citations == (
         "definitions/area/0.md@abc",
         "definitions/area/1.md@abc",
@@ -330,6 +333,7 @@ async def test_find_prefers_the_query_language_over_a_different_request_locale()
     assert error is None
     assert result is not None
     assert research.calls[0]["locale"] == "es"
+    assert synthesis.received is not None
     assert synthesis.received.language == "es"
 
 

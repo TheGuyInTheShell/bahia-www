@@ -12,9 +12,10 @@ Real vs mocked (module docstring):
 
 import pytest
 from datetime import datetime
+from typing import cast
 from unittest.mock import AsyncMock, patch
 
-from sqlalchemy import func, select
+from sqlalchemy import Table, func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src.modules.workspaces.actor.models import ActorProfile
@@ -36,6 +37,7 @@ from src.modules.workspaces.session.repository import SessionRepository
 from src.modules.workspaces.session.schemas import ChatSessionCreate
 from src.modules.workspaces.session.services import SessionService
 from src.modules.workspaces.workspace.models import Workspace
+from src.modules.workspaces.workspace.repository import WorkspaceRepository
 
 WORKSPACE_ID = 7
 USER_A = 1
@@ -50,7 +52,7 @@ async def db():
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as connection:
         for model in (Workspace, WorkspaceMembership, ActorProfile, ChatSession, Message, Operation):
-            await connection.run_sync(model.__table__.create)
+            await connection.run_sync(cast(Table, model.__table__).create)
     factory = async_sessionmaker(engine, expire_on_commit=False)
     async with factory() as session:
         # seed workspace
@@ -81,7 +83,7 @@ def make_services(db):
     auth = AuthorizationService()
     auth.MembershipRepository = MembershipRepository()
     auth.ActorRepository = ActorRepository()
-    auth.WorkspaceRepository = None  # not used in message flow
+    auth.WorkspaceRepository = cast(WorkspaceRepository, None)  # not used in message flow
     # WorkspaceRepository not needed; patch get_workspace not called
     session_repo = SessionRepository()
     membership_repo = MembershipRepository()

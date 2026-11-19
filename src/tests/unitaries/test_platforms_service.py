@@ -40,6 +40,7 @@ async def test_edit_published_validates_manifest_and_delegates_atomic_snapshot()
     service.PlatformsRepository.edit_published.assert_awaited_once_with(
         "gemini-web", "1.0.0", ANY, 9, db=ANY,
     )
+    assert service.PlatformsRepository.edit_published.await_args is not None
     saved_manifest = service.PlatformsRepository.edit_published.await_args.args[2]
     assert saved_manifest["manifest_id"] == "gemini-web"
     assert saved_manifest["version"] == "1.0.1"

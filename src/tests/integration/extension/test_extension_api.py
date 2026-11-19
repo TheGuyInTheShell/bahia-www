@@ -66,7 +66,7 @@ MANIFEST_READ = DomainManifestRead(
         composer=".composer",
         send_control=".send-button",
     ),
-    role_values=RoleValues(user=["user"], assistant=["model"]),
+    role_values=RoleValues(user={"user"}, assistant={"model"}),
     composer_kind="textarea",
     submit_mode="click_control",
     issued_at=datetime(2026, 1, 1, 0, 0, 0),

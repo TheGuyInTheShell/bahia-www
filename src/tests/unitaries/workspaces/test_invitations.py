@@ -4,7 +4,8 @@ El token es de un solo canje, vence, se revoca y nunca se persiste en
 claro. Los errores de canje no revelan quién usó el token.
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+from typing import Any, cast
 from unittest.mock import AsyncMock
 
 import pytest
@@ -29,12 +30,16 @@ REDEEMER_USER = 2
 WORKSPACE_ID = 7
 
 
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
 def invitation(
     expires_in_seconds: int = 3600,
     revoked: bool = False,
     redeemed: bool = False,
 ) -> InvitationRead:
-    now = datetime.utcnow()
+    now = _utcnow()
     return InvitationRead(
         id=42,
         workspace_id=WORKSPACE_ID,
@@ -104,7 +109,7 @@ class TestCreateInvitation:
         )
 
         result, error = await service.create_invitation(
-            WORKSPACE_ID, OWNER_USER, datetime.utcnow() + timedelta(hours=1), db=AsyncMock()
+            WORKSPACE_ID, OWNER_USER, _utcnow() + timedelta(hours=1), db=AsyncMock()
         )
 
         assert error is None
@@ -123,7 +128,7 @@ class TestCreateInvitation:
         )
 
         result, error = await service.create_invitation(
-            WORKSPACE_ID, OTHER_USER := 2, datetime.utcnow() + timedelta(hours=1), db=AsyncMock()
+            WORKSPACE_ID, OTHER_USER := 2, _utcnow() + timedelta(hours=1), db=AsyncMock()
         )
 
         assert result is None
@@ -134,7 +139,7 @@ class TestCreateInvitation:
         service = build_service()
 
         result, error = await service.create_invitation(
-            WORKSPACE_ID, OWNER_USER, datetime.utcnow() - timedelta(hours=1), db=AsyncMock()
+            WORKSPACE_ID, OWNER_USER, _utcnow() - timedelta(hours=1), db=AsyncMock()
         )
 
         assert result is None
@@ -170,7 +175,7 @@ class TestRedeemInvitation:
         assert result.user_id == REDEEMER_USER
         service.InvitationRepository.claim_invitation.assert_awaited_once()
         service.ActorRepository.upsert_actor_profile.assert_awaited_once()
-        service.InvitationRepository.commit.assert_awaited_once_with(db)
+        cast(Any, service.InvitationRepository).commit.assert_awaited_once_with(db)
 
     @pytest.mark.asyncio
     async def test_unknown_token_is_rejected_without_details(self):
@@ -272,8 +277,9 @@ class TestRedeemInvitation:
 
         assert result is None
         assert error is not None
-        service.InvitationRepository.rollback.assert_awaited_once_with(db)
-        service.InvitationRepository.commit.assert_not_awaited()
+        invitation_repository = cast(Any, service.InvitationRepository)
+        invitation_repository.rollback.assert_awaited_once_with(db)
+        invitation_repository.commit.assert_not_awaited()
 
 
 class TestRevokeInvitation:

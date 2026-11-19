@@ -4,8 +4,10 @@ La unicidad por ``(workspace_id, user_id)`` ya no existe: un User puede
 definir varios Actors en el mismo Workspace y cada uno conserva su id.
 """
 
+from typing import cast
+
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import Table, func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src.modules.workspaces.actor.models import ActorProfile
@@ -19,7 +21,7 @@ USER_ID = 1
 async def actor_db():
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as connection:
-        await connection.run_sync(ActorProfile.__table__.create)
+        await connection.run_sync(cast(Table, ActorProfile.__table__).create)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
     async with session_factory() as db:
         yield db

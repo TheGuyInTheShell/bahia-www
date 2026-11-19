@@ -28,11 +28,13 @@ def test_device_code_response_uses_rfc8628_field_names_and_defaults():
 
 def test_token_response_never_allows_non_bearer_token_type():
     with pytest.raises(ValidationError):
-        TokenResponse(
-            access_token="access",
-            token_type="Basic",
-            expires_in=3600,
-            refresh_token="refresh",
+        TokenResponse.model_validate(
+            {
+                "access_token": "access",
+                "token_type": "Basic",
+                "expires_in": 3600,
+                "refresh_token": "refresh",
+            }
         )
 
 
@@ -43,7 +45,9 @@ def test_device_code_request_requires_a_first_party_client_id():
 
 def test_token_request_accepts_only_supported_grant_types():
     with pytest.raises(ValidationError):
-        TokenRequest(grant_type="password", client_id="bahia-extension")
+        TokenRequest.model_validate(
+            {"grant_type": "password", "client_id": "bahia-extension"}
+        )
 
 
 def test_client_grant_model_has_separate_secret_and_user_code_hashes():

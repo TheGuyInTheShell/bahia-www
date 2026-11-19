@@ -1,6 +1,8 @@
 from pathlib import Path
+from typing import cast
 
 import pytest
+from sqlalchemy import Table
 
 from src.modules.documents.git.schemas import CommitContext
 from src.modules.documents.git.services import GitService
@@ -78,6 +80,7 @@ class TestKnowledgeSearchService:
         result, error = await service.search("train expense")
 
         assert error is None
+        assert result is not None
         hits = result.hits
         assert len(hits) == 1
         assert hits[0].path == "policies/travel.md"
@@ -115,9 +118,10 @@ class TestKnowledgeSearchService:
         )
 
         result, error = await service.search("vectorial", area="sistemas")
-        hits = result.hits
 
         assert error is None
+        assert result is not None
+        hits = result.hits
         assert {hit.path for hit in hits} == {
             "definitions/sistemas/rag.md",
             "workflows/sistemas/deploy.md",
@@ -143,9 +147,10 @@ class TestKnowledgeSearchService:
         )
 
         result, error = await service.search("vectorial")
-        hits = result.hits
 
         assert error is None
+        assert result is not None
+        hits = result.hits
         assert {hit.path for hit in hits} == {
             "definitions/sistemas/rag.md",
             "reports/ventas/quarter.md",
@@ -158,9 +163,10 @@ class TestKnowledgeSearchService:
         )
 
         result, error = await service.search("  ")
-        hits = result.hits
 
         assert error is None
+        assert result is not None
+        hits = result.hits
         assert hits == []
 
 
@@ -236,6 +242,7 @@ class TestGuidedSearchModes:
         result, error = await service.guided_search("search", "vectoriales", db=None)
 
         assert error is None
+        assert result is not None
         assert len(spy.calls) == 2
         assert all(call["query"] == "vectoriales" for call in spy.calls)
         assert result.termination == "budget_exhausted"
@@ -251,6 +258,7 @@ class TestGuidedSearchModes:
         result, error = await service.guided_search("search:one", "vectoriales", db=None)
 
         assert error is None
+        assert result is not None
         assert len(spy.calls) == 1
         assert result.termination == "budget_exhausted"
         assert result.partial_coverage is True
@@ -265,6 +273,7 @@ class TestGuidedSearchModes:
         result, error = await service.guided_search("search", "vectoriales", db=None)
 
         assert error is None
+        assert result is not None
         assert spy.calls == []
         assert result.hits == []
         assert result.termination == "budget_exhausted"
@@ -305,6 +314,7 @@ class TestGuidedSearchModes:
         result, error = await service.guided_search("search", "vectoriales", db=None)
 
         assert error is None
+        assert result is not None
         assert len(spy.calls) == 1
         assert result.termination == "completed"
         assert result.partial_coverage is False
@@ -324,6 +334,7 @@ class TestGuidedSearchModes:
         result, error = await service.guided_search("search", "zzelqvist", db=None)
 
         assert error is None
+        assert result is not None
         assert spy.calls == []
         assert result.hits == []
         assert result.clarification
@@ -358,6 +369,7 @@ class TestGuidedSearchModes:
         )
 
         assert error is None
+        assert result is not None
         assert spy.calls
         assert {call["area"] for call in spy.calls} == {"sistemas"}
 
@@ -371,6 +383,7 @@ class TestGuidedSearchModes:
         result, error = await service.guided_search("search", "vectoriales", db=None)
 
         assert error is None
+        assert result is not None
         assert len(spy.calls) == 2
         assert {call["category"] for call in spy.calls} == {"decisions", "definitions"}
 
@@ -420,6 +433,7 @@ class TestGuidedSearchModes:
         result, error = await service.guided_search("search", "vectoriales", db=None)
 
         assert error is None
+        assert result is not None
         assert {call["area"] for call in spy.calls} == {"sistemas", "ventas"}
 
     @pytest.mark.asyncio
@@ -443,6 +457,7 @@ class TestGuidedSearchModes:
         result, error = await service.guided_search("search", "vectoriales", db=None)
 
         assert error is None
+        assert result is not None
         assert result.retrieval == "lexical"
 
 
@@ -500,10 +515,21 @@ class TestCommitIndexCategoryScope:
             ),
             provider=LocalEmbeddingProvider(dimensions=2),
         )
+        from src.modules.documents.commit_index.search_repository import (
+            CommitIndexSearchRepository,
+        )
+        from src.modules.knowledge.embedding.repository import (
+            KnowledgeEmbeddingRepository,
+        )
+
         embeddings = self._Embeddings()
         commits = self._CommitSearch()
-        service.KnowledgeEmbeddingRepository = embeddings
-        service.CommitIndexSearchRepository = commits
+        service.KnowledgeEmbeddingRepository = cast(
+            KnowledgeEmbeddingRepository, embeddings
+        )
+        service.CommitIndexSearchRepository = cast(
+            CommitIndexSearchRepository, commits
+        )
         return service, embeddings, commits
 
     @pytest.mark.asyncio
@@ -520,6 +546,7 @@ class TestCommitIndexCategoryScope:
         )
 
         assert error is None
+        assert result is not None
         assert [hit.path for hit in result.hits] == [
             "commit:definitions:sistemas"
         ]
@@ -538,6 +565,7 @@ class TestCommitIndexCategoryScope:
         )
 
         assert error is None
+        assert result is not None
         assert {hit.path for hit in result.hits} == {
             "commit:definitions:sistemas",
             "commit:reports:sistemas",
@@ -602,7 +630,7 @@ async def knowledge_db():
             KnowledgeDocumentRef.__table__,
             KnowledgeEmbedding.__table__,
         ):
-            await connection.run_sync(table.create)
+            await connection.run_sync(cast(Table, table).create)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
     async with session_factory() as db:
         yield db
@@ -639,6 +667,7 @@ async def test_semantic_search_returns_commit_diff_sources(tmp_path, knowledge_d
     result, error = await service.search("índice", db=knowledge_db)
 
     assert error is None
+    assert result is not None
     assert result.retrieval == "semantic"
     assert any(hit.source_kind == "commit_diff" for hit in result.hits)
     assert f"commit:knowledge:{record.repo_ref}:{record.commit_sha}:diff" in {
@@ -672,6 +701,7 @@ async def test_semantic_search_merges_markdown_and_commit_hits(tmp_path, knowled
     result, error = await service.search("travel", db=knowledge_db)
 
     assert error is None
+    assert result is not None
     assert result.retrieval == "semantic"
     assert {hit.source_kind for hit in result.hits} >= {
         "document", "commit_memo", "commit_diff"
@@ -694,6 +724,7 @@ async def test_semantic_search_keeps_lexical_matches(tmp_path, knowledge_db):
     result, error = await service.search("documento de prueba", db=knowledge_db)
 
     assert error is None
+    assert result is not None
     assert result.retrieval == "semantic"
     assert any(hit.path == "definitions/tests/documento.md" for hit in result.hits)
     assert result.hits[0].path == "definitions/tests/documento.md"
@@ -726,6 +757,7 @@ async def test_search_trace_records_the_fusion_breakdown(
         session_trace.reset_test_trace(token)
 
     assert error is None
+    assert result is not None
     event = next(
         item["data"]["data"]
         for item in published
@@ -763,6 +795,7 @@ async def test_lexical_trace_zeroes_the_paths_that_did_not_run(
         session_trace.reset_test_trace(token)
 
     assert error is None
+    assert result is not None
     event = next(
         item["data"]["data"]
         for item in published
@@ -792,6 +825,7 @@ async def test_stale_artifacts_are_not_returned_as_semantic_results(
     result, error = await service.search("índice", db=knowledge_db)
 
     assert error is None
+    assert result is not None
     assert all(
         hit.source_kind != "commit_diff" for hit in result.hits
     ), f"stale record {record.id} leaked into semantic results"
@@ -810,6 +844,7 @@ async def test_without_provider_search_falls_back_to_lexical(tmp_path, monkeypat
     result, error = await service.search("train expense")
 
     assert error is None
+    assert result is not None
     assert result.retrieval == "lexical"
     assert result.hits and all(hit.source_kind == "document" for hit in result.hits)
 
@@ -867,6 +902,7 @@ async def test_explicit_lexical_search_and_read_stay_in_the_authorized_area(
     )
 
     assert error is None
+    assert payload is not None
     assert [hit.path for hit in payload.hits] == ["definitions/sistemas/rag.md"]
     assert "embeddings" in service.read_content("definitions/sistemas/rag.md")
 
@@ -886,4 +922,5 @@ async def test_lexical_sweep_covers_every_authorized_category(tmp_path):
     result, error = await service.lexical_sweep("documento de prueba", destinations)
 
     assert error is None
+    assert result is not None
     assert [hit.path for hit in result.hits] == ["definitions/tests/documento.md"]

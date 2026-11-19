@@ -11,14 +11,19 @@ import asyncio
 import json
 import re
 from dataclasses import replace
+from typing import cast
 from unittest.mock import patch
 
 import pytest
+from sqlalchemy import Table
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from core.database.exceptions import DatabaseIntegrityError
 from src.modules.ai.errors import ProviderUnavailableError
-from src.modules.ai.normalizer.services import CommitPerspectiveDraft
+from src.modules.ai.normalizer.services import (
+    CommitNormalizerService,
+    CommitPerspectiveDraft,
+)
 from src.modules.ai.providers.contracts import KnowledgeEvidence
 from src.modules.documents.areas import area_index_content
 from src.modules.documents.commit_index.coordinator import ContentCommitResult
@@ -180,7 +185,7 @@ async def commit_sessions(tmp_path):
         f"sqlite+aiosqlite:///{(tmp_path / 'commit.db').as_posix()}"
     )
     async with engine.begin() as connection:
-        await connection.run_sync(KnowledgeCommitOperation.__table__.create)
+        await connection.run_sync(cast(Table, KnowledgeCommitOperation.__table__).create)
     factory = async_sessionmaker(engine, expire_on_commit=False)
     yield factory
     await engine.dispose()
@@ -358,6 +363,7 @@ class TestDecline:
             )
 
         assert error is None
+        assert declined is not None
         assert declined.status == COMMIT_REJECTED
         assert declined.operation_id == "op-1"
         assert declined.user_id == 7
@@ -406,6 +412,8 @@ class TestDecline:
 
         assert error is None
         assert second_error is None
+        assert first is not None
+        assert second is not None
         assert second.decision == first.decision
         assert second.status == COMMIT_REJECTED
 
@@ -846,7 +854,9 @@ def build_multi_document_service(
         coordinator=coordinator,
     )
     repository = repository or RecordingOperationRepository()
-    service.KnowledgeCommitOperationRepository = repository
+    service.KnowledgeCommitOperationRepository = cast(
+        KnowledgeCommitOperationRepository, repository
+    )
     return service, repository
 
 
@@ -1267,7 +1277,9 @@ class TestSpecialistPromotion:
                 )
 
         normalizer = FakeNormalizer()
-        specialist = CommitNormalizerSpecialist(normalizer)
+        specialist = CommitNormalizerSpecialist(
+            cast(CommitNormalizerService, normalizer)
+        )
         evidence = (
             KnowledgeEvidence(
                 reference="definitions/shared/indice.md",
@@ -1394,7 +1406,9 @@ class TestSpecialistPromotion:
         git = build_promotion_git(tmp_path)
         normalizer = FakeNormalizer()
         service, _repository = build_multi_document_service(
-            git, tmp_path, CommitNormalizerSpecialist(normalizer)
+            git,
+            tmp_path,
+            CommitNormalizerSpecialist(cast(CommitNormalizerService, normalizer)),
         )
 
         result, error = await service.prepare_documents(

@@ -4,10 +4,13 @@ El catálogo deriva de carpetas con ``index.md``. Crear un área exige
 validar categoría y slug, crear la carpeta y registrar la fila.
 """
 
+from typing import cast
 from unittest.mock import AsyncMock
 
 import pytest
 
+from src.modules.knowledge.area.folders import KnowledgeAreaFolderService
+from src.modules.knowledge.area.repository import KnowledgeAreaRepository
 from src.modules.knowledge.area.schemas import KnowledgeAreaRead, KnowledgeAreaWrite
 from src.modules.knowledge.area.services import KnowledgeAreaService
 
@@ -52,8 +55,12 @@ class FakeFolderService:
 
 def build_service(repository=None, folders=None) -> KnowledgeAreaService:
     service = KnowledgeAreaService()
-    service.KnowledgeAreaRepository = repository or FakeAreaRepository()
-    service.KnowledgeAreaFolderService = folders or FakeFolderService()
+    service.KnowledgeAreaRepository = cast(
+        KnowledgeAreaRepository, repository or FakeAreaRepository()
+    )
+    service.KnowledgeAreaFolderService = cast(
+        KnowledgeAreaFolderService, folders or FakeFolderService()
+    )
     return service
 
 
@@ -83,8 +90,10 @@ class TestAreaCreation:
             "Conceptos de sistemas.",
             7,
         )
+        assert repository.created is not None
         assert repository.created["category"] == "definitions"
         assert repository.created["index_path"] == "definitions/sistemas/index.md"
+        assert area is not None
         assert area.category == "definitions"
 
     @pytest.mark.asyncio

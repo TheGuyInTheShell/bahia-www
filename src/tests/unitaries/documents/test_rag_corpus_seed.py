@@ -40,6 +40,7 @@ AREAS = ("shared", "sistemas")
 
 def _seed_module():
     spec = importlib.util.spec_from_file_location("seed_rag_corpus", SEED_SCRIPT)
+    assert spec is not None
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
     spec.loader.exec_module(module)

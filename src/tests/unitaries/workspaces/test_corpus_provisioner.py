@@ -32,6 +32,7 @@ class TestWorkspaceProvisioning:
         )
 
         assert error is None
+        assert paths is not None
         assert len(paths) == len(WORKSPACE_CATEGORIES)
         git = GitService(tmp_path / "repos" / "equipo", repo_id="workspace/equipo")
         assert git.head_commit()

@@ -6,19 +6,25 @@ baja certeza no escribe: devuelve opciones para aclarar el destino.
 """
 
 from pathlib import Path
+from typing import cast
 
 import pytest
 
 from src.modules.ai.errors import ProviderUnavailableError
+from src.modules.ai.normalizer.services import CommitNormalizerService
 from src.modules.ai.providers.contracts import ChoiceClassificationResult
 from src.modules.documents.areas import area_index_content
 from src.modules.documents.git.locator import RepositoryLocator
 from src.modules.documents.git.schemas import CommitContext
 from src.modules.documents.git.services import GitService
+from src.modules.knowledge.commit.classifier import KnowledgeCommitClassifier
+from src.modules.knowledge.commit.repository import KnowledgeCommitOperationRepository
+from src.modules.knowledge.commit.schemas import CommitOperationState
 from src.modules.knowledge.commit.services import (
     PROMOTABLE_TYPES,
     KnowledgeCommitService,
 )
+from src.modules.knowledge.exceptions import ValidationFailedError
 
 
 DECISION = """---
@@ -116,9 +122,11 @@ def build_service(
     service = KnowledgeCommitService(
         git=git,
         locator=RepositoryLocator(root=tmp_path / "repos", knowledge_ref="knowledge"),
-        classifier=classifier or FakeClassifier(),
+        classifier=cast(KnowledgeCommitClassifier, classifier or FakeClassifier()),
     )
-    service.CommitNormalizerService = PassthroughNormalizer()
+    service.CommitNormalizerService = cast(
+        CommitNormalizerService, PassthroughNormalizer()
+    )
     return service
 
 
@@ -147,6 +155,7 @@ class TestPrepare:
         result, error = await service.prepare("texto del chat", db=None)
 
         assert error is None
+        assert result is not None
         assert result.status == "ready"
         assert result.document_type == "decision"
         assert result.category == "decisions"
@@ -165,6 +174,7 @@ class TestPrepare:
         result, error = await service.prepare("texto del chat", db=None)
 
         assert error is None
+        assert result is not None
         assert result.status == "ready"
         assert result.document_type == "decision"
         assert result.category == "decisions"
@@ -181,6 +191,7 @@ class TestPrepare:
         result, error = await service.prepare(DECISION, db=None)
 
         assert error is None
+        assert result is not None
         assert result.status == "needs_clarification"
         assert result.needs == "type"
         assert result.type_choices == tuple(
@@ -201,6 +212,7 @@ class TestPrepare:
         result, error = await service.prepare(DECISION, db=None)
 
         assert error is None
+        assert result is not None
         assert result.status == "ready"
 
     @pytest.mark.asyncio
@@ -216,6 +228,7 @@ class TestPrepare:
         result, error = await service.prepare(DECISION, db=None)
 
         assert error is None
+        assert result is not None
         assert result.status == "needs_clarification"
         assert result.needs == "area"
         assert result.category == "decisions"
@@ -235,6 +248,7 @@ class TestPrepare:
         )
 
         assert error is None
+        assert result is not None
         assert result.status == "ready"
         assert result.document_type == "decision"
         assert result.area == "shared"
@@ -249,6 +263,7 @@ class TestPrepare:
         result, error = await service.prepare(DECISION, area="shared", db=None)
 
         assert error is None
+        assert result is not None
         assert result.status == "ready"
         assert result.area == "shared"
         assert classifier.area_calls == []
@@ -320,6 +335,7 @@ class TestPrepare:
         result, error = await service.prepare(DECISION, db=None)
 
         assert error is None
+        assert result is not None
         assert result.status == "needs_clarification"
         assert result.needs == "area"
         assert result.type_confidence == 0.8
@@ -334,6 +350,7 @@ class TestPrepare:
         result, error = await service.prepare("texto del chat", db=None)
 
         assert error is None
+        assert result is not None
         assert result.status == "ready"
         assert result.document_type == "decision"
         assert "type: decision" in result.content
@@ -372,6 +389,7 @@ class TestPrepare:
         result, error = await service.prepare(DECISION, db=None)
 
         assert error is None
+        assert result is not None
         assert result.normalized is False
         assert result.status == "ready"
 
@@ -395,6 +413,7 @@ class TestPrepare:
         result, error = await service.prepare("texto del chat", db=None)
 
         assert error is None
+        assert result is not None
         assert result.status == "ready"
         calls = service.CommitNormalizerService.normalize.await_args_list
         assert len(calls) == 2
@@ -420,6 +439,7 @@ class TestPrepare:
 
         assert error is not None
         assert error.code == "VALIDATION_FAILED"
+        assert isinstance(error, ValidationFailedError)
         assert error.details["attempts"] == 3
         assert error.details["validation_errors"][0]["code"] == "okf_frontmatter_missing"
         assert service.CommitNormalizerService.normalize.await_count == 3
@@ -450,6 +470,7 @@ class TestPrepare:
 
         assert error is not None
         assert error.code == "VALIDATION_FAILED"
+        assert isinstance(error, ValidationFailedError)
         assert error.details["validation_errors"][0]["code"] == "okf_content_lost"
         assert service.CommitNormalizerService.normalize.await_count == 2
         assert git.head_commit() == head
@@ -481,6 +502,7 @@ class TestPrepare:
         result, error = await service.prepare("texto del chat", db=None)
 
         assert error is None
+        assert result is not None
         assert result.status == "ready"
         allowed = service.CommitNormalizerService.normalize.await_args.kwargs["allowed_types"]
         assert "decision" in allowed
@@ -504,6 +526,7 @@ class TestPrepare:
 
         assert error is not None
         assert error.code == "VALIDATION_FAILED"
+        assert isinstance(error, ValidationFailedError)
         assert error.details["attempts"] == 1
         assert service.CommitNormalizerService.normalize.await_count == 1
 
@@ -523,6 +546,7 @@ class TestCommit:
         )
 
         assert error is None
+        assert result is not None
         assert result.path == "decisions/sistemas/almacen-vectorial-local.md"
         assert result.commit
         assert git.exists(result.path)
@@ -543,6 +567,8 @@ class TestCommit:
 
         assert error is None
         assert second_error is None
+        assert first is not None
+        assert second is not None
         assert second.commit == first.commit
         assert git.head_commit() == head
 
@@ -720,7 +746,7 @@ class FakeOperationRepository:
     """Repositorio en memoria para observar la traza del flujo."""
 
     def __init__(self) -> None:
-        self.rows: dict[str, object] = {}
+        self.rows: dict[str, CommitOperationState] = {}
         self._next_id = 1
 
     async def get_by_operation_id(self, user_id, operation_id, db=None):
@@ -771,7 +797,9 @@ class FakeOperationRepository:
 def build_flow_service(git, tmp_path, classifier=None):
     service = build_service(git, tmp_path, classifier)
     repository = FakeOperationRepository()
-    service.KnowledgeCommitOperationRepository = repository
+    service.KnowledgeCommitOperationRepository = cast(
+        KnowledgeCommitOperationRepository, repository
+    )
     return service, repository
 
 
@@ -793,6 +821,7 @@ class TestCommitOperationFlow:
         )
 
         assert error is None
+        assert prepared is not None
         assert prepared.status == "ready"
         assert prepared.operation_id == "op-1"
         row = repository.rows["7:op-1"]
@@ -821,6 +850,7 @@ class TestCommitOperationFlow:
         )
 
         assert error is None
+        assert result is not None
         assert result.status == "committed"
         assert result.commit
         assert result.path.startswith("decisions/sistemas/")
@@ -851,6 +881,8 @@ class TestCommitOperationFlow:
         )
 
         assert error is None
+        assert first is not None
+        assert second is not None
         assert second.commit == first.commit
         assert git.head_commit() == head
 
@@ -876,6 +908,7 @@ class TestCommitOperationFlow:
         )
 
         assert error is None
+        assert rejected is not None
         assert rejected.status == "rejected"
         row = repository.rows["7:op-1"]
         assert row.status == "rejected"
@@ -985,6 +1018,8 @@ class TestCommitOperationFlow:
         text, _error = await text_service.prepare(DECISION, db=None)
 
         assert error is None
+        assert manifest is not None
+        assert text is not None
         assert "artifact" in manifest.type_choices
         assert "artifact" not in text.type_choices
 
@@ -1041,6 +1076,7 @@ async def test_trace_records_a_type_clarification_without_classifying_area(
     result, error = await service.prepare("texto del chat", db=None)
 
     assert error is None
+    assert result is not None
     assert result.status == "needs_clarification"
     assert git.head_commit() == head
     assert [event["event"] for event in trace_run] == [

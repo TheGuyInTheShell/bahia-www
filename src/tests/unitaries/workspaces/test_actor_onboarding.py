@@ -54,18 +54,20 @@ def actor_read(actor_id: int = 10, user_id: int = USER_ID) -> ActorProfileRead:
 class TestProfileDefinition:
     def test_title_is_required(self):
         with pytest.raises(ValidationError):
-            ActorProfileWrite(
-                title="",
-                knowledge_description="Contexto",
-                entry_requirements="Requisitos",
+            ActorProfileWrite.model_validate(
+                {
+                    "title": "",
+                    "knowledge_description": "Contexto",
+                }
             )
 
     def test_knowledge_description_is_required(self):
         with pytest.raises(ValidationError):
-            ActorProfileWrite(
-                title="Analista",
-                knowledge_description="",
-                entry_requirements="Requisitos",
+            ActorProfileWrite.model_validate(
+                {
+                    "title": "Analista",
+                    "knowledge_description": "",
+                }
             )
 
     def test_entry_requirements_are_not_part_of_the_write_contract(self):
@@ -77,10 +79,12 @@ class TestProfileDefinition:
 
     def test_legacy_entry_requirements_are_rejected_on_new_writes(self):
         with pytest.raises(ValidationError):
-            ActorProfileWrite(
-                title="Analista",
-                knowledge_description="Contexto",
-                entry_requirements="No pertenece al Actor",
+            ActorProfileWrite.model_validate(
+                {
+                    "title": "Analista",
+                    "knowledge_description": "Contexto",
+                    "entry_requirements": "No pertenece al Actor",
+                }
             )
 
 
@@ -100,9 +104,11 @@ class TestUpsert:
         assert error is None
         assert result.id == 10
         service.ActorRepository.upsert_actor_profile.assert_awaited_once()
+        assert service.AuthorizationService.resolve_capabilities.await_args is not None
         assert service.AuthorizationService.resolve_capabilities.await_args.kwargs[
             "require_actor"
         ] is False
+        assert service.ActorRepository.upsert_actor_profile.await_args is not None
         assert service.ActorRepository.upsert_actor_profile.await_args.kwargs == {
             "workspace_id": WORKSPACE_ID,
             "user_id": USER_ID,
@@ -189,9 +195,11 @@ class TestCreateActor:
         assert error is None
         assert result.id == 11
         service.ActorRepository.create_actor_profile.assert_awaited_once()
+        assert service.AuthorizationService.resolve_capabilities.await_args is not None
         assert service.AuthorizationService.resolve_capabilities.await_args.kwargs[
             "require_actor"
         ] is False
+        assert service.ActorRepository.create_actor_profile.await_args is not None
         assert service.ActorRepository.create_actor_profile.await_args.kwargs == {
             "workspace_id": WORKSPACE_ID,
             "user_id": USER_ID,
@@ -286,10 +294,12 @@ class TestUpdateActor:
 
         assert error is None
         assert result.id == 11
+        assert service.AuthorizationService.resolve_capabilities.await_args is not None
         assert service.AuthorizationService.resolve_capabilities.await_args.kwargs[
             "require_actor"
         ] is False
         service.ActorRepository.update_actor_profile.assert_awaited_once()
+        assert service.ActorRepository.update_actor_profile.await_args is not None
         assert service.ActorRepository.update_actor_profile.await_args.kwargs == {
             "actor_profile_id": 11,
             "title": "Analista de operaciones",
@@ -315,6 +325,7 @@ class TestUpdateActor:
             db=AsyncMock(),
         )
 
+        assert service.ActorRepository.update_actor_profile.await_args is not None
         assert service.ActorRepository.update_actor_profile.await_args.kwargs[
             "title"
         ] == "Revisor"
