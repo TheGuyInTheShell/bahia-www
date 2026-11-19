@@ -43,15 +43,12 @@ class ClientSessionService(Service):
                 client_id=client_id,
                 user_id=user.id,
                 refresh_hash=hash_secret(refresh_token),
-                expires_at=datetime.fromtimestamp(payload.exp, tz=timezone.utc),
+                expires_at=self._expiry(payload),
             )
         )
         return TokenResponse(
             access_token=access_token,
-            expires_in=max(
-                1,
-                int(access_payload.exp - datetime.now(timezone.utc).timestamp()),
-            ),
+            expires_in=self._seconds_until(access_payload),
             refresh_token=refresh_token,
         )
 
@@ -91,18 +88,31 @@ class ClientSessionService(Service):
         rotated = await self.ClientSessionRepository.rotate(
             old_refresh_hash=old_hash,
             new_refresh_hash=hash_secret(new_refresh_token),
-            expires_at=datetime.fromtimestamp(refresh_payload.exp, tz=timezone.utc),
+            expires_at=self._expiry(refresh_payload),
         )
         if not rotated:
             return None
         return TokenResponse(
             access_token=access_token,
-            expires_in=max(
-                1,
-                int(access_payload.exp - datetime.now(timezone.utc).timestamp()),
-            ),
+            expires_in=self._seconds_until(access_payload),
             refresh_token=new_refresh_token,
         )
+
+    @staticmethod
+    def _expiry(payload) -> datetime:
+        """Fecha de expiración declarada por el token."""
+        exp = getattr(payload, "exp", None)
+        if exp is None:
+            raise ValueError("The token has no expiration.")
+        return datetime.fromtimestamp(exp, tz=timezone.utc)
+
+    @staticmethod
+    def _seconds_until(payload) -> int:
+        """Segundos de vida restantes, nunca menos de uno."""
+        exp = getattr(payload, "exp", None)
+        if exp is None:
+            raise ValueError("The token has no expiration.")
+        return max(1, int(exp - datetime.now(timezone.utc).timestamp()))
 
     async def revoke(self, refresh_token: str, client_id: str) -> bool:
         payload, error = self.AuthService.decode_token(refresh_token)

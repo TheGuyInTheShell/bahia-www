@@ -18,6 +18,8 @@ from core.security.shield import Shield
 
 from src.api.utils.auth import correlation_id, current_user_id, extract_token
 from src.api.utils.errors import api_error
+from src.modules.auth.exceptions import AuthError
+from src.modules.platforms.exceptions import PlatformManifestNotFoundError
 from src.modules.users.services import UsersService
 
 from src.modules.platforms.services import PlatformsService
@@ -54,7 +56,7 @@ class ExtensionController(Controller):
         token = extract_token(request)
         if not token:
             return api_error(
-                type("AuthError", (), {"code": "UNAUTHENTICATED", "message": "Missing or invalid token"})(),
+                AuthError("Missing or invalid token", "UNAUTHENTICATED"),
                 correlation_id(request),
                 status_code=401,
             )
@@ -63,7 +65,7 @@ class ExtensionController(Controller):
             user_id = await current_user_id(request, self.UsersService, db)
         except Exception:
             return api_error(
-                type("AuthError", (), {"code": "UNAUTHENTICATED", "message": "Not authenticated"})(),
+                AuthError("Not authenticated", "UNAUTHENTICATED"),
                 correlation_id(request),
                 status_code=401,
             )
@@ -75,9 +77,9 @@ class ExtensionController(Controller):
             return api_error(error, correlation_id(request))
         if result is None:
             return api_error(
-                type("ManifestNotFoundError", (), {
-                    "code": "MANIFEST_NOT_FOUND", "message": "No compatible published manifest"
-                })(), correlation_id(request), status_code=404,
+                PlatformManifestNotFoundError(),
+                correlation_id(request),
+                status_code=404,
             )
         manifest = result.manifest
         etag = hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()

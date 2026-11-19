@@ -89,7 +89,7 @@ class OptionsController(Controller):
     )
     async def get_openrouter_settings(
         self, request: Request
-    ) -> OpenRouterSettingsResponse:
+    ) -> OpenRouterSettingsResponse | JSONResponse:
         result, error = await self.AIConfigurationService.get_openrouter_settings(
             cache=self._cache(request)
         )
@@ -131,7 +131,7 @@ class OptionsController(Controller):
         request: Request,
         capability: ModelCapability,
         q: str = "",
-    ) -> ModelCatalogResponse:
+    ) -> ModelCatalogResponse | JSONResponse:
         result, error = await self.AIConfigurationService.list_models(
             capability, query=q, cache=self._cache(request)
         )
@@ -149,7 +149,7 @@ class OptionsController(Controller):
         request: Request,
         capability: ModelCapability,
         q: str = "",
-    ) -> ModelCatalogResponse:
+    ) -> ModelCatalogResponse | JSONResponse:
         result, error = await self.AIConfigurationService.list_models(
             capability, query=q, refresh=True, cache=self._cache(request)
         )
@@ -170,7 +170,7 @@ class OptionsController(Controller):
         self,
         request: Request,
         payload: OpenRouterProbeRequest,
-    ) -> OpenRouterProbeResponse:
+    ) -> OpenRouterProbeResponse | JSONResponse:
         result, error = await self.CommitNormalizerService.probe(
             payload.model, cache=self._cache(request)
         )

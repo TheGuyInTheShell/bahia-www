@@ -5,6 +5,8 @@ contenido canónico vive en el repositorio Git de Knowledge; aquí solo hay
 referencias y procedencia.
 """
 
+from typing import cast
+
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,6 +30,9 @@ from core.security.shield import Shield
 from src.api.utils.auth import active_locale, correlation_id, current_user_id
 from src.api.utils.errors import api_error
 from src.api.knowledge.types import (
+    CommitNeed,
+    CommitStatus,
+    KnowledgeCommitAreaChoice,
     KnowledgeCommitClarification,
     KnowledgeCommitDecision,
     KnowledgeCommitDocumentLink,
@@ -40,7 +45,17 @@ from src.api.knowledge.types import (
     KnowledgeSearchRequest,
     KnowledgeSearchResponse,
 )
-from src.modules.knowledge.commit.schemas import DocumentClarificationChoice
+from src.modules.knowledge.commit.constants import COMMIT_READY
+from src.modules.knowledge.commit.schemas import (
+    AreaChoice,
+    CommitClarification,
+    CommitDecision,
+    CommitOperationState,
+    DocumentClarificationChoice,
+    KnowledgeCommitPreparation,
+    PreparedCommitDocument,
+    PreparedDocumentLink,
+)
 from src.modules.knowledge.area.schemas import KnowledgeAreaWrite
 from src.modules.knowledge.area.services import KnowledgeAreaService
 from src.modules.knowledge.actor.schemas import KnowledgeActorWrite
@@ -50,7 +65,11 @@ from src.modules.knowledge.command.services import KnowledgeCommandService
 from src.modules.knowledge.command.parser import command_mode
 from src.modules.documents.commit_index.reindex import CommitIndexReindexService
 from src.modules.ai.operations.services import QueryOperationService
-from src.api.operations.types import QueryOperationRequest, QueryOperationResponse
+from src.api.operations.types import (
+    QueryOperationRequest,
+    QueryOperationResponse,
+    QueryOperationTarget,
+)
 from src.modules.knowledge.document.services import KnowledgeDocumentService
 from src.modules.knowledge.find.services import KnowledgeFindService
 from src.modules.knowledge.search.services import KnowledgeSearchService
@@ -102,7 +121,7 @@ def _reset_request_trace(token) -> None:
         reset_test_trace(token)
 
 
-def _commit_document_link(link) -> KnowledgeCommitDocumentLink:
+def _commit_document_link(link: PreparedDocumentLink) -> KnowledgeCommitDocumentLink:
     return KnowledgeCommitDocumentLink(
         path=link.path,
         title=link.title,
@@ -110,7 +129,9 @@ def _commit_document_link(link) -> KnowledgeCommitDocumentLink:
     )
 
 
-def _commit_document(document) -> KnowledgeCommitPreparedDocument:
+def _commit_document(
+    document: PreparedCommitDocument,
+) -> KnowledgeCommitPreparedDocument:
     return KnowledgeCommitPreparedDocument(
         document_id=document.document_id,
         content=document.content,
@@ -131,7 +152,17 @@ def _commit_document(document) -> KnowledgeCommitPreparedDocument:
     )
 
 
-def _commit_clarification(clarification):
+def _commit_area_choice(choice: AreaChoice) -> KnowledgeCommitAreaChoice:
+    return KnowledgeCommitAreaChoice(
+        category=choice.category,
+        area=choice.area,
+        description=choice.description,
+    )
+
+
+def _commit_clarification(
+    clarification: CommitClarification | None,
+) -> KnowledgeCommitClarification | None:
     if clarification is None:
         return None
     return KnowledgeCommitClarification(
@@ -140,17 +171,12 @@ def _commit_clarification(clarification):
         document_ids=list(clarification.document_ids),
         type_choices=list(clarification.type_choices),
         area_choices=[
-            {
-                "category": choice.category,
-                "area": choice.area,
-                "description": choice.description,
-            }
-            for choice in clarification.area_choices
+            _commit_area_choice(choice) for choice in clarification.area_choices
         ],
     )
 
 
-def _commit_decision(decision):
+def _commit_decision(decision: CommitDecision | None) -> KnowledgeCommitDecision | None:
     if decision is None:
         return None
     return KnowledgeCommitDecision(
@@ -165,7 +191,10 @@ def _commit_decision(decision):
     )
 
 
-def _commit_response(result, operation_id: str) -> KnowledgeCommitResponse:
+def _commit_response(
+    result: KnowledgeCommitPreparation | CommitOperationState,
+    operation_id: str,
+) -> KnowledgeCommitResponse:
     """Mapea la preparación legacy o el estado multi-documento al contrato HTTP."""
     documents = getattr(result, "documents", ())
     clarification = getattr(result, "clarification", None)
@@ -184,27 +213,25 @@ def _commit_response(result, operation_id: str) -> KnowledgeCommitResponse:
 
     return KnowledgeCommitResponse(
         operation_id=getattr(result, "operation_id", "") or operation_id,
-        status=getattr(result, "status", ""),
+        status=cast(CommitStatus, getattr(result, "status", "") or COMMIT_READY),
         content=getattr(result, "content", ""),
         normalized=getattr(result, "normalized", False),
         model=getattr(result, "model", ""),
         type=getattr(result, "document_type", ""),
         category=getattr(result, "category", ""),
         area=getattr(result, "area", ""),
-        needs=(
-            getattr(result, "needs", "")
-            or (clarification.needs if clarification is not None else "")
+        needs=cast(
+            CommitNeed,
+            (
+                getattr(result, "needs", "")
+                or (clarification.needs if clarification is not None else "")
+            ),
         ),
         type_confidence=getattr(result, "type_confidence", 0.0),
         area_confidence=getattr(result, "area_confidence", 0.0),
         type_choices=type_choices,
         area_choices=[
-            {
-                "category": choice.category,
-                "area": choice.area,
-                "description": choice.description,
-            }
-            for choice in area_choices
+            _commit_area_choice(choice) for choice in area_choices
         ],
         message=message,
         path=getattr(result, "path", ""),
@@ -409,6 +436,7 @@ class KnowledgeController(Controller):
         result, error = await self.KnowledgeCommitService.list_commit_types()
         if error:
             return api_error(error, correlation_id(request))
+        assert result is not None
         return KnowledgeCommitTypesResponse(types=list(result))
 
     @Post("/commit")
@@ -498,6 +526,7 @@ class KnowledgeController(Controller):
                     correlation,
                     details=getattr(error, "details", None),
                 )
+            assert result is not None
             return _commit_response(result, payload.operation_id)
         finally:
             reset_correlation(token)
@@ -560,19 +589,20 @@ class KnowledgeController(Controller):
             _reset_request_trace(trace_token)
         if error:
             return api_error(error, correlation_id(request))
+        assert result is not None
         return QueryOperationResponse(
             status=result.status,
             answer=result.answer,
             citations=list(result.citations),
             destinations=[
-                {
-                    "id": destination.id,
-                    "scope": destination.scope,
-                    "repo_ref": destination.repo_ref,
-                    "workspace_id": destination.workspace_id,
-                    "category": destination.category,
-                    "area": destination.area,
-                }
+                QueryOperationTarget(
+                    id=destination.id,
+                    scope=destination.scope,
+                    repo_ref=destination.repo_ref,
+                    workspace_id=destination.workspace_id,
+                    category=destination.category,
+                    area=destination.area,
+                )
                 for destination in result.destinations
             ],
             hits=list(result.hits),
@@ -644,6 +674,7 @@ class KnowledgeController(Controller):
             )
             if error:
                 return api_error(error, correlation_id(request))
+            assert result is not None
             ambiguous = False
             hits = result.hits
             if mode == "search:one":

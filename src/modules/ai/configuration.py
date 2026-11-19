@@ -24,6 +24,7 @@ from .constants import (
     DEFAULT_OPENROUTER_SEARCH_ONE_BUDGET,
     DEFAULT_OPENROUTER_SYNTHESIS_BUDGET,
 )
+from .catalog import ModelCapability
 from .normalizer.mapping import MappingError, SYSTEM_MAPPING_FIELDS, validate_path
 from src.modules.options.repository import OptionsRepository
 from src.modules.workspaces.embedding.services import EmbeddingService
@@ -285,7 +286,7 @@ class AIConfigurationService(Service):
     @handle_service_errors
     async def list_models(
         self,
-        capability: str,
+        capability: ModelCapability,
         query: str = "",
         refresh: bool = False,
         db: AsyncSession = Depends(get_async_db),

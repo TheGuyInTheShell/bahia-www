@@ -15,7 +15,7 @@ Reglas del contrato que este adapter respeta:
 
 import json
 import re
-from typing import Any
+from typing import Any, cast
 
 import httpx
 from core.config.settings import settings
@@ -423,7 +423,7 @@ class OpenRouterSynthesisProvider:
             )
         return SynthesisResult(
             text=answer,
-            citations=tuple(dict.fromkeys(citations)),
+            citations=tuple(dict.fromkeys(cast(list[str], citations))),
             model=self._model,
             language=input.language,
         )

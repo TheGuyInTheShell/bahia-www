@@ -293,7 +293,7 @@ class DocumentService:
                     reference=stable_reference(path, content_hash),
                     path=path,
                     commit=commit,
-                    excerpt=excerpt_of(content, query_vector[0] if query_vector else ""),
+                    excerpt=excerpt_of(content, ""),
                     score=score,
                     document_id=stable_reference(path, content_hash),
                 )

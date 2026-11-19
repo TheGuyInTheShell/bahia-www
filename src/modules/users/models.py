@@ -32,24 +32,26 @@ class User(BasicBaseAsync):
 
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False)
 
-    _table_indexes = [
-        Index(
-            "ix_users_role_ref_active",
-            "role_ref",
-            **(
-                {"postgresql_where": text("deleted_at IS NULL")}
-                if settings.DB_DRIVER.strip().casefold() == "postgres"
-                else {"sqlite_where": text("deleted_at IS NULL")}
-            ),
-        ),
-    ]
     if settings.DB_DRIVER.strip().casefold() == "postgres":
-        _table_indexes.append(
+        _table_indexes = [
+            Index(
+                "ix_users_role_ref_active",
+                "role_ref",
+                postgresql_where=text("deleted_at IS NULL"),
+            ),
             Index(
                 "ix_user_tsv",
                 to_tsvector_ix("username", "email", "full_name"),
                 postgresql_using="gin",
-            )
-        )
+            ),
+        ]
+    else:
+        _table_indexes = [
+            Index(
+                "ix_users_role_ref_active",
+                "role_ref",
+                sqlite_where=text("deleted_at IS NULL"),
+            ),
+        ]
 
     __table_args__ = (*_table_indexes, {"extend_existing": True})

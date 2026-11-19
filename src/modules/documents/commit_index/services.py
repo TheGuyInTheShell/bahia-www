@@ -8,6 +8,7 @@ escriben en el repositorio Git ni se validan como documentos canónicos.
 
 import hashlib
 import json
+from typing import Protocol
 
 from dataclasses import dataclass, field
 
@@ -15,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...ai.configuration import AIConfigurationService
 from ...ai.embedding.services import configured_embedding_provider
-from ...ai.providers.contracts import EmbeddingInput
+from ...ai.providers.contracts import EmbeddingInput, Vector
 from ..constants import INDEX_READY, KNOWLEDGE_CATEGORIES
 from ..git.schemas import CommitBundle, CommitContext
 from .constants import COMMIT_INDEX_STALE, COMMIT_KIND_DIFF, COMMIT_KIND_MEMO, REASON_EMPTY_DIFF
@@ -32,6 +33,20 @@ class CommitIndexOutcome:
     reason_codes: tuple[str, ...] = field(default_factory=tuple)
 
 
+class VectorizingProvider(Protocol):
+    """Provider de embeddings que además valida y declara su identidad."""
+
+    model_id: str
+    model_version: str
+    dimensions: int
+
+    def chunk(self, text: str, content_hash: str) -> list[tuple[str, str]]: ...
+
+    async def embed(self, input: EmbeddingInput) -> list[Vector]: ...
+
+    def validate(self, vectors: list[Vector], expected: int) -> None: ...
+
+
 class CommitIndexService:
     """Construye y vectoriza los manifiestos memo y diff de un commit."""
 
@@ -45,7 +60,7 @@ class CommitIndexService:
         self._records = repository or CommitIndexRepository()
         self._configuration = configuration_service or AIConfigurationService()
 
-    def _prepare_identity(self) -> tuple[object, tuple[str, ...]]:
+    def _prepare_identity(self) -> tuple["VectorizingProvider", tuple[str, ...]]:
         if self._provider is not None:
             return self._provider, ()
         return configured_embedding_provider(), ()

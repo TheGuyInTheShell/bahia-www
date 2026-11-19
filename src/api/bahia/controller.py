@@ -9,6 +9,7 @@ RBAC según el rol del usuario. Ninguna ruta muta datos.
 """
 
 from fastapi import Depends, Query, Request
+from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import get_async_db
@@ -36,7 +37,7 @@ from src.domain.services.bahia_observability import BahiaObservabilityService
 class BahiaController(Controller):
     BahiaObservabilityService: BahiaObservabilityService
 
-    @Get("/overview")
+    @Get("/overview", response_model=BahiaOverview)
     @Shield.need(
         name="bahia.read",
         action="read",
@@ -47,13 +48,13 @@ class BahiaController(Controller):
         self,
         request: Request,
         db: AsyncSession = Depends(get_async_db),
-    ) -> BahiaOverview:
+    ) -> BahiaOverview | JSONResponse:
         result, error = await self.BahiaObservabilityService.overview(db=db)
         if error:
             return api_error(error, correlation_id(request))
         return result
 
-    @Get("/workspaces")
+    @Get("/workspaces", response_model=WorkspacePage)
     @Shield.need(
         name="bahia.read",
         action="read",
@@ -67,7 +68,7 @@ class BahiaController(Controller):
         offset: int = Query(default=0, ge=0),
         include_archived: bool = True,
         db: AsyncSession = Depends(get_async_db),
-    ) -> WorkspacePage:
+    ) -> WorkspacePage | JSONResponse:
         result, error = await self.BahiaObservabilityService.list_workspaces(
             limit=limit, offset=offset, include_archived=include_archived, db=db
         )
@@ -75,7 +76,7 @@ class BahiaController(Controller):
             return api_error(error, correlation_id(request))
         return result
 
-    @Get("/sessions")
+    @Get("/sessions", response_model=SessionPage)
     @Shield.need(
         name="bahia.read",
         action="read",
@@ -89,7 +90,7 @@ class BahiaController(Controller):
         offset: int = Query(default=0, ge=0),
         workspace_id: int | None = None,
         db: AsyncSession = Depends(get_async_db),
-    ) -> SessionPage:
+    ) -> SessionPage | JSONResponse:
         result, error = await self.BahiaObservabilityService.list_sessions(
             limit=limit, offset=offset, workspace_id=workspace_id, db=db
         )
@@ -130,7 +131,7 @@ class BahiaController(Controller):
             return api_error(error, correlation_id(request))
         return result
 
-    @Get("/files")
+    @Get("/files", response_model=FileTree)
     @Shield.need(
         name="bahia.read",
         action="read",
@@ -143,7 +144,7 @@ class BahiaController(Controller):
         workspace_id: int | None = None,
         prefix: str = "",
         db: AsyncSession = Depends(get_async_db),
-    ) -> FileTree:
+    ) -> FileTree | JSONResponse:
         result, error = await self.BahiaObservabilityService.list_files(
             workspace_id=workspace_id, prefix=prefix, db=db
         )
@@ -151,7 +152,7 @@ class BahiaController(Controller):
             return api_error(error, correlation_id(request))
         return result
 
-    @Get("/files/content")
+    @Get("/files/content", response_model=FileContent)
     @Shield.need(
         name="bahia.read",
         action="read",
@@ -164,7 +165,7 @@ class BahiaController(Controller):
         path: str,
         workspace_id: int | None = None,
         db: AsyncSession = Depends(get_async_db),
-    ) -> FileContent:
+    ) -> FileContent | JSONResponse:
         result, error = await self.BahiaObservabilityService.read_file(
             workspace_id=workspace_id, path=path, db=db
         )
@@ -172,7 +173,7 @@ class BahiaController(Controller):
             return api_error(error, correlation_id(request))
         return result
 
-    @Get("/files/history")
+    @Get("/files/history", response_model=FileHistory)
     @Shield.need(
         name="bahia.read",
         action="read",
@@ -186,7 +187,7 @@ class BahiaController(Controller):
         workspace_id: int | None = None,
         limit: int = Query(default=20, ge=1, le=100),
         db: AsyncSession = Depends(get_async_db),
-    ) -> FileHistory:
+    ) -> FileHistory | JSONResponse:
         result, error = await self.BahiaObservabilityService.file_history(
             workspace_id=workspace_id, path=path, limit=limit, db=db
         )
@@ -194,7 +195,7 @@ class BahiaController(Controller):
             return api_error(error, correlation_id(request))
         return result
 
-    @Get("/files/diff")
+    @Get("/files/diff", response_model=FileDiff)
     @Shield.need(
         name="bahia.read",
         action="read",
@@ -209,7 +210,7 @@ class BahiaController(Controller):
         base_commit: str = "",
         head_commit: str = "",
         db: AsyncSession = Depends(get_async_db),
-    ) -> FileDiff:
+    ) -> FileDiff | JSONResponse:
         result, error = await self.BahiaObservabilityService.file_diff(
             workspace_id=workspace_id,
             path=path,

@@ -6,6 +6,9 @@ from pydantic import BaseModel, Field
 
 from src.modules.documents.search.schemas import SearchHit
 
+CommitStatus = Literal["ready", "needs_clarification", "committed", "rejected"]
+CommitNeed = Literal["", "type", "area", "document"]
+
 
 class KnowledgeSearchRequest(BaseModel):
     content: str | None = Field(
@@ -115,14 +118,14 @@ class KnowledgeCommitDecision(BaseModel):
 
 class KnowledgeCommitResponse(BaseModel):
     operation_id: str
-    status: Literal["ready", "needs_clarification", "committed", "rejected"]
+    status: CommitStatus
     content: str
     normalized: bool
     model: str
     type: str = ""
     category: str = ""
     area: str = ""
-    needs: Literal["", "type", "area", "document"] = ""
+    needs: CommitNeed = ""
     type_confidence: float = 0.0
     area_confidence: float = 0.0
     type_choices: list[str] = Field(default_factory=list)

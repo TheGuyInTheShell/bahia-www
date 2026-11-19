@@ -1,4 +1,5 @@
 import secrets
+from typing import Literal, cast
 from urllib.parse import urlencode
 
 from fastapi import Form, Request, Response
@@ -92,7 +93,12 @@ class AuthController(Controller):
         user_id = await self._current_user_id(request)
         if user_id is None:
             return JSONResponse(status_code=401, content={"error": "login_required"})
-        data = DeviceDecisionRequest(user_code=user_code, decision=decision)
+        if decision not in ("approve", "deny"):
+            return JSONResponse(status_code=400, content={"error": "invalid_decision"})
+        data = DeviceDecisionRequest(
+            user_code=user_code,
+            decision=cast(Literal["approve", "deny"], decision),
+        )
         if data.decision == "approve":
             changed = await self.ClientGrantService.approve_device(data.user_code, user_id)
         else:

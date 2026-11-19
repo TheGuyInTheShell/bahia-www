@@ -172,7 +172,7 @@ class SentenceTransformerEmbeddingProvider:
     @property
     def available(self) -> bool:
         try:
-            import sentence_transformers  # noqa: F401
+            import sentence_transformers  # noqa: F401  # ty: ignore[unresolved-import]
         except ImportError:
             return False
         return True
@@ -181,7 +181,7 @@ class SentenceTransformerEmbeddingProvider:
         if self._model is not None:
             return self._model
         try:
-            from sentence_transformers import SentenceTransformer
+            from sentence_transformers import SentenceTransformer  # ty: ignore[unresolved-import]
         except ImportError as exc:
             raise ProviderUnavailableError(
                 "sentence-transformers is not installed."

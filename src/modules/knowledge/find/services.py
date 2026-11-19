@@ -109,6 +109,7 @@ class KnowledgeFindService(Service):
         )
         if error:
             return None, error
+        assert result is not None
         clarification = result.clarification
         if result.termination == TERMINATION_CLARIFICATION and clarification:
             return KnowledgeFindResult(

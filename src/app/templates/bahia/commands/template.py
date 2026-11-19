@@ -5,7 +5,7 @@ cuerpo del mensaje ni el razonamiento del modelo: el log describe la
 acción y el resultado, no la conversación.
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from fastapi import Request
 from fastapi.responses import HTMLResponse
@@ -75,7 +75,7 @@ class BahiaCommandsTemplate(Template):
 
 def _window_start(window: str) -> datetime | None:
     """Inicio de la ventana temporal del filtro."""
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     if window == "1h":
         return now - timedelta(hours=1)
     if window == "7d":

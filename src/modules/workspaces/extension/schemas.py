@@ -65,8 +65,8 @@ class DomainManifestRead(BaseModel):
                 send_control=row.selectors.get("send_control"),
             ),
             role_values=RoleValues(
-                user=list(row.role_values.get("user", [])),
-                assistant=list(row.role_values.get("assistant", [])),
+                user=set(row.role_values.get("user", [])),
+                assistant=set(row.role_values.get("assistant", [])),
             ),
             composer_kind=row.composer_kind,
             submit_mode=row.submit_mode,

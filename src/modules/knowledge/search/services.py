@@ -147,6 +147,7 @@ class KnowledgeSearchService(Service):
         )
         if error:
             return None, error
+        assert result is not None
         language = (locale or "").strip() or "en"
         clarification = (
             resolve_clarification(result.clarification, language)

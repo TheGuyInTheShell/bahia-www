@@ -8,6 +8,7 @@ no del fragmento indexado, para que el borrador vea el documento completo.
 """
 
 from pathlib import Path
+from collections.abc import Sequence
 
 from core.lib.register.container import resolve
 from core.lib.register.service import Service
@@ -36,7 +37,7 @@ class PromotionEvidenceService(Service):
         *,
         perspective: str,
         content: str,
-        destinations: tuple[AreaChoice, ...],
+        destinations: Sequence[AreaChoice],
         git,
         db=None,
         limit: int | None = None,

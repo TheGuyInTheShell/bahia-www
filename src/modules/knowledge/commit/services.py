@@ -1116,6 +1116,8 @@ class KnowledgeCommitService(Service):
                 db=db,
             )
             return None, error
+        if preparation is None:
+            return None, CommitPreparationFailedError()
         return await self._store(row, preparation, db), None
 
     @handle_service_errors
@@ -1154,6 +1156,7 @@ class KnowledgeCommitService(Service):
                 db=db,
             )
             return None, error
+        assert result is not None
         await self.KnowledgeCommitOperationRepository.update(
             row.id,
             {
@@ -1298,6 +1301,7 @@ class KnowledgeCommitService(Service):
                 row.id, getattr(error, "code", "COMMIT_FAILED"), db
             )
             return None, error
+        assert outcome is not None
         return await self._store_committed_documents(
             row,
             commit=outcome.commit_sha,
@@ -1644,6 +1648,7 @@ class KnowledgeCommitService(Service):
         if error:
             trace("commit.failed", code=getattr(error, "code", ""))
             return None, error
+        assert outcome is not None
         trace(
             "commit.committed",
             path=path,

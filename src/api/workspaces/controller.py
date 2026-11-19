@@ -23,7 +23,11 @@ from core.security.shield import Shield
 from src.api.utils.auth import active_locale, correlation_id, current_user_id
 from src.api.utils.errors import api_error
 from src.api.workspaces.types import OperationReject
-from src.api.operations.types import QueryOperationRequest, QueryOperationResponse
+from src.api.operations.types import (
+    QueryOperationRequest,
+    QueryOperationResponse,
+    QueryOperationTarget,
+)
 from src.modules.ai.operations.services import QueryOperationService
 from src.modules.users.services import UsersService
 from src.modules.workspaces.actor.schemas import ActorProfileUpdate, ActorProfileWrite
@@ -805,19 +809,20 @@ class WorkspacesController(Controller):
         )
         if error:
             return api_error(error, correlation_id(request))
+        assert result is not None
         return QueryOperationResponse(
             status=result.status,
             answer=result.answer,
             citations=list(result.citations),
             destinations=[
-                {
-                    "id": destination.id,
-                    "scope": destination.scope,
-                    "repo_ref": destination.repo_ref,
-                    "workspace_id": destination.workspace_id,
-                    "category": destination.category,
-                    "area": destination.area,
-                }
+                QueryOperationTarget(
+                    id=destination.id,
+                    scope=destination.scope,
+                    repo_ref=destination.repo_ref,
+                    workspace_id=destination.workspace_id,
+                    category=destination.category,
+                    area=destination.area,
+                )
                 for destination in result.destinations
             ],
             hits=list(result.hits),
