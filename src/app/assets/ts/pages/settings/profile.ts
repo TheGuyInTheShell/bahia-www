@@ -1,7 +1,4 @@
-import Alpine from "alpinejs";
 import { translate } from "../../lib/i18n";
-
-(window as any).Alpine = Alpine;
 
 interface ProfileInit {
   otpEnabled: boolean;
@@ -56,8 +53,21 @@ function formData(form: HTMLFormElement): Record<string, string> {
 
 async function errorDetail(res: Response): Promise<string> {
   const err = await res.json().catch(() => ({}));
-  if (Array.isArray(err.detail)) return err.detail[0]?.msg || translate("scripts.pages.settings.profile.validation_error", "Validation error");
-  return err.detail || translate("scripts.pages.settings.profile.generic_error", "An error occurred");
+  if (Array.isArray(err.detail))
+    return (
+      err.detail[0]?.msg ||
+      translate(
+        "scripts.pages.settings.profile.validation_error",
+        "Validation error",
+      )
+    );
+  return (
+    err.detail ||
+    translate(
+      "scripts.pages.settings.profile.generic_error",
+      "An error occurred",
+    )
+  );
 }
 
 function profileData(init: ProfileInit): ProfileData {
@@ -91,7 +101,12 @@ function profileData(init: ProfileInit): ProfileData {
 
     async saveUsername(form) {
       if (
-        !confirm(translate("scripts.pages.settings.profile.username_change_confirm", "Changing your username will sign you out. Continue?"))
+        !confirm(
+          translate(
+            "scripts.pages.settings.profile.username_change_confirm",
+            "Changing your username will sign you out. Continue?",
+          ),
+        )
       ) {
         return;
       }
@@ -102,7 +117,13 @@ function profileData(init: ProfileInit): ProfileData {
           username: data.username,
         });
         if (res.ok) {
-          notify("success", translate("scripts.pages.settings.profile.username_updated", "Username updated. Signing out..."));
+          notify(
+            "success",
+            translate(
+              "scripts.pages.settings.profile.username_updated",
+              "Username updated. Signing out...",
+            ),
+          );
           setTimeout(() => {
             window.location.href = "/sign-in";
           }, 1500);
@@ -126,7 +147,13 @@ function profileData(init: ProfileInit): ProfileData {
           form.reset();
           this.newPassword = "";
           this.confirmPassword = "";
-          notify("success", translate("scripts.pages.settings.profile.password_updated", "Password updated"));
+          notify(
+            "success",
+            translate(
+              "scripts.pages.settings.profile.password_updated",
+              "Password updated",
+            ),
+          );
         } else {
           notify("error", await errorDetail(res));
         }
@@ -139,7 +166,13 @@ function profileData(init: ProfileInit): ProfileData {
       const res = await api("PUT", "/api/v1/users/me/theme", { value });
       if (res.ok) {
         document.documentElement.setAttribute("data-theme", value);
-        notify("success", translate("scripts.pages.settings.profile.theme_updated", "Theme updated"));
+        notify(
+          "success",
+          translate(
+            "scripts.pages.settings.profile.theme_updated",
+            "Theme updated",
+          ),
+        );
       } else {
         notify("error", await errorDetail(res));
       }
@@ -149,12 +182,25 @@ function profileData(init: ProfileInit): ProfileData {
       const res = await api("PUT", "/api/v1/users/me/locale", { value });
       notify(
         res.ok ? "success" : "error",
-        res.ok ? translate("scripts.pages.settings.profile.language_updated", "Language updated") : await errorDetail(res),
+        res.ok
+          ? translate(
+              "scripts.pages.settings.profile.language_updated",
+              "Language updated",
+            )
+          : await errorDetail(res),
       );
     },
 
     async disableOtp(form) {
-      if (!confirm(translate("scripts.pages.settings.profile.disable_2fa_confirm", "Disable two-factor authentication?"))) return;
+      if (
+        !confirm(
+          translate(
+            "scripts.pages.settings.profile.disable_2fa_confirm",
+            "Disable two-factor authentication?",
+          ),
+        )
+      )
+        return;
       const data = formData(form);
       this.loading = true;
       try {
@@ -164,7 +210,13 @@ function profileData(init: ProfileInit): ProfileData {
         if (res.ok) {
           this.otpEnabled = false;
           form.reset();
-          notify("success", translate("scripts.pages.settings.profile.2fa_disabled", "Two-factor authentication disabled"));
+          notify(
+            "success",
+            translate(
+              "scripts.pages.settings.profile.2fa_disabled",
+              "Two-factor authentication disabled",
+            ),
+          );
         } else {
           notify("error", await errorDetail(res));
         }
@@ -201,7 +253,13 @@ function profileData(init: ProfileInit): ProfileData {
           this.otpEnabled = true;
           this.showQr = false;
           this.otpCode = "";
-          notify("success", translate("scripts.pages.settings.profile.2fa_enabled", "Two-factor authentication enabled"));
+          notify(
+            "success",
+            translate(
+              "scripts.pages.settings.profile.2fa_enabled",
+              "Two-factor authentication enabled",
+            ),
+          );
         } else {
           notify("error", await errorDetail(res));
         }
@@ -220,16 +278,33 @@ function profileData(init: ProfileInit): ProfileData {
     async copySecret() {
       try {
         await navigator.clipboard.writeText(this.otpSecret);
-        notify("success", translate("scripts.pages.settings.profile.secret_copied", "Secret copied to clipboard"));
+        notify(
+          "success",
+          translate(
+            "scripts.pages.settings.profile.secret_copied",
+            "Secret copied to clipboard",
+          ),
+        );
       } catch {
-        notify("error", translate("scripts.pages.settings.profile.secret_copy_failed", "Could not copy the secret"));
+        notify(
+          "error",
+          translate(
+            "scripts.pages.settings.profile.secret_copy_failed",
+            "Could not copy the secret",
+          ),
+        );
       }
     },
 
     checkPasswordMatch(el: HTMLInputElement | null) {
       if (!el) return;
       el.setCustomValidity(
-        el.value !== this.newPassword ? translate("scripts.pages.settings.profile.passwords_mismatch", "Passwords do not match") : "",
+        el.value !== this.newPassword
+          ? translate(
+              "scripts.pages.settings.profile.passwords_mismatch",
+              "Passwords do not match",
+            )
+          : "",
       );
     },
   };
@@ -248,9 +323,13 @@ function notify(variant: string, message: string) {
     new CustomEvent("notify", {
       detail: {
         variant: variant === "error" ? "danger" : variant,
-        title: variant === "error"
-          ? translate("scripts.pages.settings.profile.error_title", "Error")
-          : translate("scripts.pages.settings.profile.success_title", "Success"),
+        title:
+          variant === "error"
+            ? translate("scripts.pages.settings.profile.error_title", "Error")
+            : translate(
+                "scripts.pages.settings.profile.success_title",
+                "Success",
+              ),
         message,
       },
       bubbles: true,
@@ -260,7 +339,5 @@ function notify(variant: string, message: string) {
 }
 
 document.addEventListener("alpine:init", () => {
-  Alpine.data("profileData", profileData);
+  window.Alpine.data("profileData", profileData);
 });
-
-Alpine.start();
