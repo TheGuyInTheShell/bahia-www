@@ -199,7 +199,7 @@ def _commit_response(
     documents = getattr(result, "documents", ())
     clarification = getattr(result, "clarification", None)
     decision = getattr(result, "decision", None)
-    type_choices = list(getattr(result, "type_choices", ()))
+    type_choices: list[str] = list(getattr(result, "type_choices", ()))
     area_choices = list(getattr(result, "area_choices", ()))
     if clarification is not None:
         type_choices = list(clarification.type_choices)
