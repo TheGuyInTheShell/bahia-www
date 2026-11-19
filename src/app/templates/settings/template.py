@@ -11,7 +11,7 @@ from core.security.shield import Shield
 from src.domain.services.menu import MenuService
 from src.modules.users.services import UsersService
 from src.modules.users.meta.services import UsersMetaService
-
+from ...context.page_assets import page_assets
 
 @Services(MenuService, UsersService, UsersMetaService)
 @Shield.register(context="WEB")
@@ -59,20 +59,6 @@ class SettingsTemplate(Template):
         type="template",
         description="view profile",
     )
-    @enqueue_css(
-        css_tag=str(
-            Style(href="/app-static/css/app.css", type="text/css", media="all")
-        ),
-        position=CssSite.HEAD,
-    )
-    @enqueue_js(
-        js_tag=str(Script(src="/app-static/ts/icons.js", type="module", defer=True)),
-        position=Site.HEAD,
-    )
-    @enqueue_js(
-        js_tag=(Script(src="/app-static/ts/includes/toast.js", type="module", defer=True)),
-        position=Site.HEAD,
-    )
     @enqueue_js(
         js_tag=str(
             Script(
@@ -83,6 +69,7 @@ class SettingsTemplate(Template):
         ),
         position=Site.BODY_AFTER,
     )
+    @page_assets
     @CSRF()
     async def profile(self, request: Request) -> HTMLResponse | RedirectResponse:
         user, _ = await self.UsersService.get_current_user_app(request)
