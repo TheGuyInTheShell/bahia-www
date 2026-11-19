@@ -120,28 +120,51 @@ class TestCursors:
 
 
 class TestErrorEnvelope:
-    def test_every_domain_error_has_a_stable_code(self):
-        from src.api.utils.errors import STATUS_BY_CODE
+    def test_every_domain_error_declares_code_and_status(self):
+        from src.modules.documents.errors import RevisionConflictError
+        from src.modules.workspaces.exceptions import (
+            CapabilityDeniedError,
+            ValidationFailedError,
+        )
+        from src.modules.workspaces.message.exceptions import MessageTooLargeError
+        from src.modules.workspaces.operation.exceptions import (
+            IdempotencyKeyReusedError,
+        )
+        from src.modules.workspaces.workspace.exceptions import WorkspaceNotFoundError
 
-        for code in (
-            "CAPABILITY_DENIED",
-            "WORKSPACE_NOT_FOUND",
-            "IDEMPOTENCY_KEY_REUSED",
-            "MESSAGE_TOO_LARGE",
-            "VALIDATION_FAILED",
-            "REVISION_CONFLICT",
-        ):
-            assert code in STATUS_BY_CODE
+        expected = {
+            CapabilityDeniedError: (403, "CAPABILITY_DENIED"),
+            WorkspaceNotFoundError: (404, "WORKSPACE_NOT_FOUND"),
+            IdempotencyKeyReusedError: (409, "IDEMPOTENCY_KEY_REUSED"),
+            RevisionConflictError: (409, "REVISION_CONFLICT"),
+            MessageTooLargeError: (413, "MESSAGE_TOO_LARGE"),
+            ValidationFailedError: (422, "VALIDATION_FAILED"),
+        }
+        for error_class, (status, code) in expected.items():
+            assert error_class.status_code == status
+            assert error_class.code == code
 
-    def test_the_status_of_a_code_is_sane(self):
-        from src.api.utils.errors import status_for_code
+    def test_the_envelope_uses_the_status_declared_by_the_error(self):
+        import json
 
-        assert status_for_code("CAPABILITY_DENIED") == 403
-        assert status_for_code("MESSAGE_TOO_LARGE") == 413
-        assert status_for_code("IDEMPOTENCY_KEY_REUSED") == 409
+        from core.lib.http.errors import api_error
+        from src.modules.workspaces.message.exceptions import MessageTooLargeError
 
-    def test_layer_owned_errors_carry_their_own_status(self):
-        from src.api.utils.errors import STATUS_BY_CODE, api_error
+        error = MessageTooLargeError()
+        response = api_error(error, correlation="corr-1")
+
+        assert response.status_code == 413
+        assert json.loads(bytes(response.body)) == {
+            "error": {
+                "code": "MESSAGE_TOO_LARGE",
+                "message": error.message,
+                "correlation_id": "corr-1",
+                "details": {},
+            }
+        }
+
+    def test_layer_owned_errors_keep_their_declared_status(self):
+        from core.lib.http.errors import api_error
         from src.modules.ai.errors import (
             InvalidProviderOutputError,
             ProviderTimeoutError,
@@ -170,8 +193,8 @@ class TestErrorEnvelope:
             "UNSUPPORTED_DOMAIN": (UnsupportedDomainError, 404),
         }
         for code, (error_class, expected) in layer_owned.items():
-            assert code not in STATUS_BY_CODE
             error = error_class()
+            assert error.code == code
             assert error.status_code == expected
             assert api_error(error).status_code == expected
 

@@ -46,10 +46,12 @@ def mock_shield():
 @pytest.fixture
 def authenticated_user():
     """El servidor deriva el usuario del JWT: aqui se fija uno conocido."""
-    targets = ("src.api.extension.controller.current_user_id",)
-    with patch(targets[0], new_callable=AsyncMock) as first:
-        first.return_value = 1
-        yield first
+    with patch(
+        "src.modules.users.services.UsersService.get_current_user_id",
+        new_callable=AsyncMock,
+    ) as current_user:
+        current_user.return_value = (1, None)
+        yield current_user
 
 
 MANIFEST_READ = DomainManifestRead(

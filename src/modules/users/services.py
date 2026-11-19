@@ -13,9 +13,15 @@ from core.lib.decorators.injectable import injectable
 from .schemas import User as UserSchema, OTPSetupResponse
 from .repository import UsersRepository
 from ..auth.services import AuthService
+from ..auth.tokens import extract_access_token
 from ..roles.services import RolesService
 from ..options.services import OptionsService
-from ..auth.exceptions import TokenError, AuthError, UserNotFoundError
+from ..auth.exceptions import (
+    AuthenticationRequiredError,
+    TokenError,
+    AuthError,
+    UserNotFoundError,
+)
 from core.lib.decorators.exceptions import handle_service_errors, ServiceResult
 
 
@@ -71,6 +77,29 @@ class UsersService(Service):
             return None, UserNotFoundError()
 
         return user, None
+
+    @injectable
+    @handle_service_errors
+    async def get_current_user_id(
+        self,
+        request: Request,
+        db: AsyncSession = Depends(get_async_db),
+    ) -> ServiceResult[int]:
+        """Identifier of the authenticated User of an HTTP request.
+
+        The server never accepts a user identifier coming from the request
+        body. A missing or invalid session is a domain error, so the caller
+        renders it with the same error contract as any other failure.
+        """
+        token = extract_access_token(request)
+        if not token:
+            return None, AuthenticationRequiredError()
+
+        user, error = await self.get_current_user_api(token=token, db=db)
+        if error or user is None or user.id is None:
+            return None, AuthenticationRequiredError()
+
+        return int(user.id), None
 
     @injectable
     @handle_service_errors

@@ -133,6 +133,7 @@ class OpenRouterSettings(BaseModel):
 class AIConfigurationError(BaseError):
     message = "The saved OpenRouter configuration is invalid."
     code = "AI_CONFIGURATION_INVALID"
+    status_code = 400
 
 
 async def _cache_get(cache: CacheProvider | None, key: str):

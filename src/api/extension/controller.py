@@ -13,12 +13,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.database import get_async_db
 from core.lib.decorators import Get
 from core.lib.decorators.services import Services
+from core.lib.http.errors import api_error, correlation_id
 from core.lib.register import Controller
 from core.security.shield import Shield
 
-from src.api.utils.auth import correlation_id, current_user_id, extract_token
-from src.api.utils.errors import api_error
-from src.modules.auth.exceptions import AuthError
 from src.modules.platforms.exceptions import PlatformManifestNotFoundError
 from src.modules.users.services import UsersService
 
@@ -53,22 +51,9 @@ class ExtensionController(Controller):
         Solo sirve versiones publicadas compatibles con cliente, dominio y
         versión de extensión; la gestión del manifiesto es global/admin.
         """
-        token = extract_token(request)
-        if not token:
-            return api_error(
-                AuthError("Missing or invalid token", "UNAUTHENTICATED"),
-                correlation_id(request),
-                status_code=401,
-            )
-
-        try:
-            user_id = await current_user_id(request, self.UsersService, db)
-        except Exception:
-            return api_error(
-                AuthError("Not authenticated", "UNAUTHENTICATED"),
-                correlation_id(request),
-                status_code=401,
-            )
+        user_id, error = await self.UsersService.get_current_user_id(request, db=db)
+        if error:
+            return api_error(error, correlation_id(request))
 
         result, error = await self.PlatformsService.get_published(
             client=client, domain=domain, extension_version=extension_version, db=db
@@ -79,7 +64,6 @@ class ExtensionController(Controller):
             return api_error(
                 PlatformManifestNotFoundError(),
                 correlation_id(request),
-                status_code=404,
             )
         manifest = result.manifest
         etag = hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()

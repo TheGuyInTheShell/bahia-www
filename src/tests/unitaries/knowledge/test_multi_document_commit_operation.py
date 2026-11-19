@@ -2050,7 +2050,7 @@ class TestMultiDocumentDecision:
 
 class TestCommitErrorStatus:
     def test_commit_domain_errors_map_to_their_http_status(self):
-        from src.api.utils.errors import STATUS_BY_CODE, api_error
+        from core.lib.http.errors import api_error
         from src.modules.documents.errors import CommitFailedError
         from src.modules.knowledge.commit.exceptions import (
             AreaNotFoundError,
@@ -2058,34 +2058,35 @@ class TestCommitErrorStatus:
             SpecialistFailedError,
         )
 
-        assert STATUS_BY_CODE["COMMIT_FAILED"] == 500
-        assert STATUS_BY_CODE["SPECIALIST_FAILED"] == 502
-        assert STATUS_BY_CODE["AREA_NOT_FOUND"] == 404
-        assert STATUS_BY_CODE["CATEGORY_NOT_PROMOTABLE"] == 422
         assert api_error(CommitFailedError()).status_code == 500
         assert api_error(SpecialistFailedError()).status_code == 502
         assert api_error(AreaNotFoundError()).status_code == 404
         assert api_error(CategoryNotPromotableError()).status_code == 422
 
-    def test_unregistered_domain_errors_fall_back_to_400(self):
-        from core.lib.decorators.exceptions import BaseError
-        from src.api.utils.errors import STATUS_BY_CODE, api_error
+    def test_each_error_class_declares_its_own_status(self):
+        from core.lib.http.errors import api_error
         from src.modules.ai.configuration import AIConfigurationError
         from src.modules.documents.errors import MergeConflictError, OkfValidationError
         from src.modules.knowledge.area.exceptions import AreaAlreadyExistsError
         from src.modules.workspaces.exceptions import WorkspaceError
 
+        assert AIConfigurationError.status_code == 400
+        assert AreaAlreadyExistsError.status_code == 400
+        assert MergeConflictError.status_code == 400
+        assert OkfValidationError.status_code == 400
+        assert WorkspaceError.status_code == 400
         assert api_error(AIConfigurationError("bad config")).status_code == 400
-        assert api_error(AreaAlreadyExistsError()).status_code == 400
-        assert api_error(MergeConflictError()).status_code == 400
-        assert api_error(OkfValidationError()).status_code == 400
-        assert api_error(WorkspaceError()).status_code == 400
-        assert api_error(BaseError(code="UNKNOWN_DOMAIN")).status_code == 400
-        assert STATUS_BY_CODE["SYSTEM_ERROR"] == 500
-        assert api_error(BaseError(code="SYSTEM_ERROR")).status_code == 500
+
+    def test_unexpected_errors_are_system_errors(self):
+        from core.lib.decorators.exceptions import SystemError
+        from core.lib.http.errors import api_error
+
+        error = SystemError()
+        assert error.code == "SYSTEM_ERROR"
+        assert api_error(error).status_code == 500
 
     def test_layer_owned_errors_keep_their_declared_status(self):
-        from src.api.utils.errors import STATUS_BY_CODE, api_error
+        from core.lib.http.errors import api_error
         from src.modules.ai.errors import (
             InvalidProviderOutputError,
             ProviderTimeoutError,
@@ -2114,8 +2115,8 @@ class TestCommitErrorStatus:
             "UNSUPPORTED_DOMAIN": (UnsupportedDomainError, 404),
         }
         for code, (error_class, expected) in layer_owned.items():
-            assert code not in STATUS_BY_CODE
             error = error_class()
+            assert error.code == code
             assert error.status_code == expected
             assert api_error(error).status_code == expected
         assert ManifestNotFoundError.status_code == 404

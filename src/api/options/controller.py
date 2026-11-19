@@ -6,7 +6,7 @@ from core.lib.register import Controller
 from core.security.shield import Shield
 from core.config.settings import settings
 from core.lib.decorators.services import Services
-from core.lib.http.errors import error_response
+from core.lib.http.errors import api_error, correlation_id
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from core.security.guards import guard
@@ -25,8 +25,6 @@ from src.api.options.types import (
     OpenRouterSettingsResponse,
     OpenRouterSettingsUpdate,
 )
-from src.api.utils.auth import correlation_id
-from src.api.utils.errors import api_error
 
 
 @Shield.register(context="Options API")

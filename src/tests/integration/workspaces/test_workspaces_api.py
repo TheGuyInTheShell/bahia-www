@@ -50,21 +50,12 @@ def mock_shield():
 @pytest.fixture
 def authenticated_user():
     """El servidor deriva el usuario del JWT: aquí se fija uno conocido."""
-    targets = (
-        "src.api.workspaces.controller.current_user_id",
-        "src.api.invitations.controller.current_user_id",
-        "src.api.operations.controller.current_user_id",
-        "src.api.knowledge.controller.current_user_id",
-    )
-    with patch(targets[0], new_callable=AsyncMock) as first:
-        first.return_value = 1
-        with patch(targets[1], new_callable=AsyncMock) as second:
-            second.return_value = 1
-            with patch(targets[2], new_callable=AsyncMock) as third:
-                third.return_value = 1
-                with patch(targets[3], new_callable=AsyncMock) as fourth:
-                    fourth.return_value = 1
-                    yield first
+    with patch(
+        "src.modules.users.services.UsersService.get_current_user_id",
+        new_callable=AsyncMock,
+    ) as current_user:
+        current_user.return_value = (1, None)
+        yield current_user
 
 
 WORKSPACE = WorkspaceRead(
@@ -112,7 +103,7 @@ class TestRoutesExist:
 
 class TestAuthentication:
     def test_without_a_token_the_surface_is_unauthorized(self, client):
-        with patch("src.api.utils.auth.extract_token", return_value=None):
+        with patch("src.modules.users.services.extract_access_token", return_value=None):
             response = client.get("/api/v1/workspaces")
 
         assert response.status_code == 401

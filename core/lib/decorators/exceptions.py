@@ -10,10 +10,15 @@ R = TypeVar("R")  # Generic for the return type of the decorated function
 
 
 class BaseError(Exception):
-    """Base exception for all system errors."""
+    """Base exception for all system errors.
+
+    Each concrete subclass owns its HTTP status: ``status_code`` is declared
+    on the class that defines the error, and the HTTP layer only forwards it.
+    """
 
     message = "An unexpected error occurred."
     code = "SYSTEM_ERROR"
+    status_code = 400
 
     def __init__(self, message: str | None = None, code: str | None = None):
         if message:
@@ -22,11 +27,21 @@ class BaseError(Exception):
             self.code = code
         super().__init__(self.message)
 
-    def to_http_exception(self, status_code: int, headers: Mapping[str, str] | None = None):
-        return HTTPException(status_code, {
+    def to_http_exception(
+        self, status_code: int | None = None, headers: Mapping[str, str] | None = None
+    ):
+        return HTTPException(status_code or self.status_code, {
             "message": self.message,
             "code": self.code
         }, headers)
+
+
+class SystemError(BaseError):
+    """Unexpected failure with no recoverable action for the caller."""
+
+    message = "An unexpected system error occurred."
+    code = "SYSTEM_ERROR"
+    status_code = 500
 
 
 # Type alias for the methodology (Value, Error)
@@ -92,9 +107,7 @@ def handle_service_errors(
                         pass
                     break
 
-            return None, BaseError(
-                f"System error in {method_name}: {str(e)}", code="SYSTEM_ERROR"
-            )
+            return None, SystemError(f"System error in {method_name}: {str(e)}")
 
     return wrapper
 
@@ -136,8 +149,6 @@ def handle_sync_errors(
                         pass
                     break
 
-            return None, BaseError(
-                f"System error in {method_name}: {str(e)}", code="SYSTEM_ERROR"
-            )
+            return None, SystemError(f"System error in {method_name}: {str(e)}")
 
     return wrapper

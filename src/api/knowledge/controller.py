@@ -23,12 +23,12 @@ from core.lib.debug.session_trace import (
 from core.lib.decorators import Get, Post, Put
 from core.lib.decorators.services import Services
 from core.lib.debug import emit_test_trace
+from core.lib.http.errors import api_error, correlation_id
+from core.lib.i18n.dependencies import active_locale
 from core.lib.register import Controller
 from core.security.guards import guard
 from core.security.shield import Shield
 
-from src.api.utils.auth import active_locale, correlation_id, current_user_id
-from src.api.utils.errors import api_error
 from src.api.knowledge.types import (
     CommitNeed,
     CommitStatus,
@@ -289,7 +289,9 @@ class KnowledgeController(Controller):
         request: Request,
         db: AsyncSession = Depends(get_async_db),
     ):
-        user_id = await current_user_id(request, self.UsersService, db)
+        user_id, error = await self.UsersService.get_current_user_id(request, db=db)
+        if error:
+            return api_error(error, correlation_id(request))
         result, error = await self.KnowledgeActorService.get_actor_profile(
             user_id, db=db
         )
@@ -310,7 +312,9 @@ class KnowledgeController(Controller):
         payload: KnowledgeActorWrite,
         db: AsyncSession = Depends(get_async_db),
     ):
-        user_id = await current_user_id(request, self.UsersService, db)
+        user_id, error = await self.UsersService.get_current_user_id(request, db=db)
+        if error:
+            return api_error(error, correlation_id(request))
         result, error = await self.KnowledgeActorService.upsert_actor_profile(
             user_id, payload, db=db
         )
@@ -331,7 +335,9 @@ class KnowledgeController(Controller):
         category: str | None = None,
         db: AsyncSession = Depends(get_async_db),
     ):
-        await current_user_id(request, self.UsersService, db)
+        _, error = await self.UsersService.get_current_user_id(request, db=db)
+        if error:
+            return api_error(error, correlation_id(request))
         result, error = await self.KnowledgeAreaService.list_areas(
             category=category, db=db
         )
@@ -352,7 +358,9 @@ class KnowledgeController(Controller):
         payload: KnowledgeAreaWrite,
         db: AsyncSession = Depends(get_async_db),
     ):
-        user_id = await current_user_id(request, self.UsersService, db)
+        user_id, error = await self.UsersService.get_current_user_id(request, db=db)
+        if error:
+            return api_error(error, correlation_id(request))
         result, error = await self.KnowledgeAreaService.create_area(
             payload, user_id=user_id, db=db
         )
@@ -374,7 +382,9 @@ class KnowledgeController(Controller):
         slug: str,
         db: AsyncSession = Depends(get_async_db),
     ):
-        await current_user_id(request, self.UsersService, db)
+        _, error = await self.UsersService.get_current_user_id(request, db=db)
+        if error:
+            return api_error(error, correlation_id(request))
         result, error = await self.KnowledgeAreaService.get_area_by_slug(
             category, slug, db=db
         )
@@ -396,7 +406,9 @@ class KnowledgeController(Controller):
         payload: KnowledgeAreaWrite,
         db: AsyncSession = Depends(get_async_db),
     ):
-        user_id = await current_user_id(request, self.UsersService, db)
+        user_id, error = await self.UsersService.get_current_user_id(request, db=db)
+        if error:
+            return api_error(error, correlation_id(request))
         result, error = await self.KnowledgeAreaService.update_area(
             area_id, payload, user_id=user_id, db=db
         )
@@ -417,7 +429,9 @@ class KnowledgeController(Controller):
         area_id: int | None = None,
         db: AsyncSession = Depends(get_async_db),
     ):
-        await current_user_id(request, self.UsersService, db)
+        _, error = await self.UsersService.get_current_user_id(request, db=db)
+        if error:
+            return api_error(error, correlation_id(request))
         result, error = await self.KnowledgeDocumentService.list_documents(
             area_id=area_id, db=db
         )
@@ -456,7 +470,9 @@ class KnowledgeController(Controller):
         payload: KnowledgeCommitRequest,
         db: AsyncSession = Depends(get_async_db),
     ):
-        user_id = await current_user_id(request, self.UsersService, db)
+        user_id, error = await self.UsersService.get_current_user_id(request, db=db)
+        if error:
+            return api_error(error, correlation_id(request))
         trace_token = _bind_request_trace(request, user_id)
         correlation = correlation_id(request)
         token = bind_correlation(correlation)
@@ -545,7 +561,9 @@ class KnowledgeController(Controller):
         commit_sha: str,
         db: AsyncSession = Depends(get_async_db),
     ):
-        await current_user_id(request, self.UsersService, db)
+        _, error = await self.UsersService.get_current_user_id(request, db=db)
+        if error:
+            return api_error(error, correlation_id(request))
         result, error = await self.CommitIndexReindexService.reindex_commit(
             scope="knowledge",
             repo_ref=settings.KNOWLEDGE_REPO_REF,
@@ -574,7 +592,9 @@ class KnowledgeController(Controller):
         payload: QueryOperationRequest,
         db: AsyncSession = Depends(get_async_db),
     ):
-        user_id = await current_user_id(request, self.UsersService, db)
+        user_id, error = await self.UsersService.get_current_user_id(request, db=db)
+        if error:
+            return api_error(error, correlation_id(request))
         trace_token = _bind_request_trace(request, user_id)
         try:
             result, error = await self.QueryOperationService.execute(
@@ -626,7 +646,9 @@ class KnowledgeController(Controller):
         payload: KnowledgeSearchRequest,
         db: AsyncSession = Depends(get_async_db),
     ):
-        user_id = await current_user_id(request, self.UsersService, db)
+        user_id, error = await self.UsersService.get_current_user_id(request, db=db)
+        if error:
+            return api_error(error, correlation_id(request))
         trace_token = _bind_request_trace(request, user_id)
         try:
             if payload.content:
@@ -718,7 +740,9 @@ class KnowledgeController(Controller):
         db: AsyncSession = Depends(get_async_db),
     ):
         _ensure_find_command(payload.content)
-        user_id = await current_user_id(request, self.UsersService, db)
+        user_id, error = await self.UsersService.get_current_user_id(request, db=db)
+        if error:
+            return api_error(error, correlation_id(request))
         trace_token = _bind_request_trace(request, user_id)
         try:
             resolution = await self.KnowledgeCommandService.resolve(
@@ -771,7 +795,9 @@ class KnowledgeController(Controller):
         document_id: int,
         db: AsyncSession = Depends(get_async_db),
     ):
-        await current_user_id(request, self.UsersService, db)
+        _, error = await self.UsersService.get_current_user_id(request, db=db)
+        if error:
+            return api_error(error, correlation_id(request))
         result, error = await self.KnowledgeDocumentService.get_document(
             document_id, db=db
         )

@@ -11,6 +11,15 @@ def get_current_language(request: Request) -> str:
     return str(getattr(request.state, "locale", "es"))
 
 
+def active_locale(request: Request) -> str:
+    """Language active for the person.
+
+    It is the session preference fixed by the i18n middleware, and the
+    fallback when the text itself does not reveal the language.
+    """
+    return str(getattr(request.state, "locale", "") or "")
+
+
 def get_translator(request: Request) -> Callable[..., str]:
     translator = getattr(request.state, "translator", None)
     if translator is None:

@@ -15,11 +15,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.database import get_async_db
 from core.lib.decorators import Get
 from core.lib.decorators.services import Services
+from core.lib.http.errors import api_error, correlation_id
 from core.lib.register import Controller
 from core.security.shield import Shield
 
-from src.api.utils.auth import correlation_id
-from src.api.utils.errors import api_error
 from src.domain.schemas.bahia_observability import (
     BahiaOverview,
     FileContent,

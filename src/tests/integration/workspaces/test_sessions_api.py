@@ -48,9 +48,10 @@ def mock_shield():
 def authenticated_user():
     """El servidor deriva el usuario del JWT: aquí se fija uno conocido."""
     with patch(
-        "src.api.workspaces.controller.current_user_id", new_callable=AsyncMock
+        "src.modules.users.services.UsersService.get_current_user_id",
+        new_callable=AsyncMock,
     ) as current_user:
-        current_user.return_value = 1
+        current_user.return_value = (1, None)
         yield current_user
 
 
