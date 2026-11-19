@@ -50,7 +50,9 @@ The flow is always: `Controller/Template/API → Service → Repository`. In Spa
 - Module services may call other modules' services. Complex business logic lives in `domain/services/`.
 - Controllers/templates never touch repositories or db directly — always via a service.
 - Modules NEVER import from `src/domain/` (one-way: domain → modules). Each module owns its own `exceptions.py`.
-- API folders own their `helpers.py` (shared functions, e.g. `current_user_id` raising 401) and `types.py` (pydantic request/response models + `TypedDict` payloads) — never inline them in controllers. Controllers return TypedDicts/pydantic models, not raw `dict[str, Any]`.
+- API folders own their `helpers.py` (functions of that endpoint surface) and `types.py` (pydantic request/response models + `TypedDict` payloads) — never inline them in controllers. Controllers return TypedDicts/pydantic models, not raw `dict[str, Any]`.
+- `src/api/` holds endpoints only: one folder per surface, with its `controller.py`, `helpers.py` and `types.py`. There is no shared `api/utils` bucket. Cross-cutting HTTP pieces live in `core/lib/http/` (`api_error`, `correlation_id`), locale resolution in `core/lib/i18n/dependencies.py`, and identity resolution in the module service (`UsersService.get_current_user_id`). An endpoint calls that service and renders its error with the same envelope as any other failure.
+- Every `BaseError` subclass declares its own `status_code` next to its `message` and `code`; the HTTP layer only forwards it. There is no code-to-status table in the API layer.
 - Sockets: `@Shield.socket(name=..., action=..., type="socket", description=...)` sobre cada handler WebSocket + clase con `@Shield.register(context=...)`. Deny-by-default: evento sin spec en clase protegida → `socket_error{undocumented_event}`. Handshake exige JWT (resolver global `AuthSocketShield`). Escape hatch legacy: `__shield_open__ = True`.
 - Lifespan wiring lives in `src/lifespan/<domain>.py` (`@on_app_ready` / `@on_app_shutdown`). `main.py` calls `load_lifespan_modules()` (public, in `plugin_loader.py`), which imports every file under `src/lifespan/` recursively — file (`binance.py`) or folder (`binance/hooks.py`) layouts, `_`-prefixed files skipped. Never wire lifespan from a module `__init__`.
 - Hooks/ChannelEvent are lifecycle-agnostic (stock updates, logging, reactive services, sockets).
@@ -62,13 +64,14 @@ TODOS los métodos de service retornan `ServiceResult[T] = tuple[Optional[T], Op
 ```python
 result, error = await self.XService.some_method(...)
 if error:
-    return error_response(error)
+    return api_error(error, correlation_id(request))
 return result
 ```
 
 - Éxito: `(value, None)`. Fallo: `(None, error_instance)`.
 - Los errores se definen en `exceptions.py` del módulo/domain (subclases de `BaseError`).
-- Los controllers/templates traducen `ServiceResult` a HTTP: `error_response(error)` → 4xx/5xx.
+- Cada clase de error declara `message`, `code` y `status_code`; `api_error` (en `core/lib/http/errors.py`) solo compone el sobre con el estado que la clase declara.
+- Los controllers/templates traducen `ServiceResult` a HTTP: `api_error(error, correlation_id(request))` → 4xx/5xx.
 - Services NUNCA lanzan `HTTPException` de FastAPI.
 
 ## Module structure convention
@@ -182,3 +185,5 @@ NUNCA, bajo ninguna circunstancia:
 9. NUNCA rompas el flujo `Controller → Service → Repository` añadiendo atajos "temporales".
 10. NUNCA uses grep o busquedas mediante consola SIEMPRE usa graphify y okf para buscar dentro de archivos.
 11. NUNCA agregues copy feo, genérico o innecesario en interfaces — especialmente mensajes de carga repetitivos, placeholders decorativos o explicaciones obvias. Si un spinner comunica el estado, no muestres también "Cargando...".
+12. NUNCA crees una carpeta `src/api/utils` (ni ningún cajón compartido dentro de `src/api/`). `src/api/` es solo para endpoints: cada superficie tiene su `controller.py` y sus `helpers.py` / `types.py` propios. Lo transversal vive en `core/` (HTTP en `core/lib/http/`, idioma en `core/lib/i18n/`) o en el service del módulo que posee el concepto (por ejemplo la identidad en `UsersService.get_current_user_id`).
+13. NUNCA resuelvas el estado HTTP de un error con un diccionario código→estado. Cada clase que hereda de `BaseError` declara su propio `status_code`.
