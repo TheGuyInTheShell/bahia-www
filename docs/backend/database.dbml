@@ -1,0 +1,1033 @@
+// Esquema de base de datos generado desde los modelos SQLAlchemy.
+// Regenerar con: python scripts/export_dbml.py
+
+Project bahia {
+  database_type: 'SQLite'
+  Note: 'Turso/libSQL (SQLite-compatible) y PostgreSQL comparten el mismo metadata'
+}
+
+Table actor_profiles {
+  id integer [pk]
+  workspace_id integer [not null]
+  user_id integer [not null]
+  title varchar(200) [not null]
+  knowledge_description text [not null, default: '']
+  entry_requirements text [not null, default: '']
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (user_id) [name: 'ix_actor_profiles_user_id']
+    (workspace_id) [name: 'ix_actor_profiles_workspace_id']
+  }
+
+  Note: 'Contexto mutable de un User dentro de un Workspace.'
+}
+
+Table audit_events {
+  id integer [pk]
+  operation_id integer
+  workspace_id integer
+  session_id integer
+  user_id integer [not null]
+  actor_profile_id integer
+  event_type varchar(64) [not null]
+  resource_ref varchar(255) [not null, default: '']
+  decision varchar(32) [not null, default: '']
+  reason_codes json [not null]
+  metadata_redacted json [not null]
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (event_type) [name: 'ix_audit_events_event_type']
+    (operation_id) [name: 'ix_audit_events_operation_id']
+    (user_id) [name: 'ix_audit_events_user_id']
+    (workspace_id) [name: 'ix_audit_events_workspace_id']
+    (workspace_id, created_at) [name: 'idx_audit_events_workspace_created']
+  }
+
+  Note: 'Entrada de auditoría de una decisión o mutación.'
+}
+
+Table auth_client_grants {
+  id integer [pk]
+  grant_type varchar(32) [not null]
+  client_id varchar(100) [not null]
+  secret_hash varchar(64) [not null]
+  user_code_hash varchar(64)
+  user_id integer
+  redirect_uri varchar(500)
+  code_challenge varchar(128)
+  status varchar(24) [not null]
+  expires_at datetime [not null]
+  interval_seconds integer [not null, default: 5]
+  last_poll_at datetime
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (expires_at, status) [name: 'ix_auth_client_grants_expiry_status']
+  }
+
+  Note: 'Short-lived PKCE authorization code or device authorization.'
+}
+
+Table auth_client_sessions {
+  id integer [pk]
+  client_id varchar(100) [not null]
+  user_id integer [not null]
+  refresh_hash varchar(64) [not null, unique]
+  expires_at datetime [not null]
+  revoked_at datetime
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (user_id, client_id) [name: 'ix_auth_client_sessions_user']
+  }
+}
+
+Table automation_event_claims {
+  id integer [pk]
+  automation_id bigint [not null]
+  automation_version_id bigint [not null]
+  trigger_id varchar(64) [not null]
+  event_key varchar(256) [not null]
+  status varchar(20) [not null, default: 'claimed']
+  claimed_at datetime
+  expires_at datetime
+  execution_id bigint
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (automation_id) [name: 'ix_automation_event_claims_automation_id']
+  }
+}
+
+Table automation_executions {
+  id integer [pk]
+  automation_id bigint [not null]
+  automation_version_id bigint [not null]
+  mode varchar(10) [not null]
+  trigger_id varchar(64) [not null]
+  trigger_type varchar(20) [not null]
+  event_id varchar(128)
+  dedupe_key varchar(256)
+  status varchar(30) [not null, default: 'queued']
+  error_type varchar(20)
+  error_message text
+  started_at datetime
+  finished_at datetime
+  lock_expires_at datetime
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (automation_id) [name: 'ix_automation_executions_automation_id']
+    (automation_id, created_at) [name: 'ix_automation_executions_automation_created']
+    (automation_version_id) [name: 'ix_automation_executions_automation_version_id']
+    (dedupe_key) [name: 'ix_automation_executions_dedupe']
+    (event_id) [name: 'ix_automation_executions_event_id']
+    (lock_expires_at) [name: 'ix_automation_executions_lock_expires_at']
+  }
+}
+
+Table automation_members {
+  id integer [pk]
+  automation_id bigint [not null]
+  user_id bigint [not null]
+  access_level varchar(20) [not null]
+  invited_by bigint
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (automation_id) [name: 'ix_automation_members_automation_id']
+    (user_id) [name: 'ix_automation_members_user_id']
+    (user_id, access_level) [name: 'ix_automation_members_user_level']
+  }
+}
+
+Table automation_node_executions {
+  id integer [pk]
+  execution_id bigint [not null]
+  node_id varchar(64) [not null]
+  node_type varchar(30) [not null]
+  status varchar(30) [not null, default: 'pending']
+  attempt integer [not null, default: 0]
+  input_json json [not null]
+  output_json json [not null]
+  selected_ports json [not null]
+  error_type varchar(20)
+  error_message text
+  started_at datetime
+  finished_at datetime
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (execution_id) [name: 'ix_automation_node_executions_execution_id']
+    (execution_id, node_id) [name: 'ix_node_executions_execution_node']
+  }
+}
+
+Table automation_templates {
+  id integer [pk]
+  owner_id bigint [not null]
+  name varchar(120) [not null]
+  node_type varchar(30) [not null]
+  configuration_json json [not null]
+  schema_version integer [not null, default: 1]
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (owner_id) [name: 'ix_automation_templates_owner_id']
+  }
+}
+
+Table automation_versions {
+  id integer [pk]
+  automation_id bigint [not null]
+  revision integer [not null, default: 1]
+  state varchar(20) [not null, default: 'draft']
+  definition_json json [not null]
+  editor_state_json json [not null]
+  checksum varchar(64) [not null, default: '']
+  created_by bigint [not null]
+  published_at datetime
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (automation_id) [name: 'ix_automation_versions_automation_id']
+    (automation_id, state) [name: 'ix_automation_versions_automation_state']
+  }
+}
+
+Table automations {
+  id integer [pk]
+  owner_id bigint [not null]
+  name varchar(120) [not null]
+  slug varchar(120) [not null, unique]
+  description text
+  status varchar(20) [not null, default: 'draft']
+  draft_version_id bigint
+  published_version_id bigint
+  is_live_enabled boolean [not null, default: false]
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (owner_id) [name: 'ix_automations_owner_id']
+    (owner_id, status) [name: 'ix_automations_owner_status']
+  }
+}
+
+Table chat_sessions {
+  id integer [pk]
+  workspace_id integer [not null]
+  owner_user_id integer [not null]
+  actor_profile_id integer
+  kind varchar(32) [not null, default: 'user']
+  status varchar(20) [not null, default: 'active']
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (owner_user_id) [name: 'ix_chat_sessions_owner_user_id']
+    (workspace_id) [name: 'ix_chat_sessions_workspace_id']
+    (workspace_id, owner_user_id) [name: 'idx_chat_sessions_workspace_owner']
+  }
+
+  Note: 'Sesión de chat independiente dentro de un Workspace.'
+}
+
+Table command_log {
+  id integer [pk]
+  workspace_id integer
+  user_id integer [not null]
+  session_id integer
+  actor_profile_id integer
+  operation_id integer
+  command varchar(64)
+  argument varchar(255)
+  source varchar(32) [not null, default: 'pending_classification']
+  status varchar(32) [not null, default: 'pending_classification']
+  confidence float
+  reason_codes json [not null]
+  language varchar(16)
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (command) [name: 'ix_command_log_command']
+    (operation_id) [name: 'ix_command_log_operation_id']
+    (session_id) [name: 'ix_command_log_session_id']
+    (source) [name: 'ix_command_log_source']
+    (status) [name: 'ix_command_log_status']
+    (user_id) [name: 'ix_command_log_user_id']
+    (user_id, created_at) [name: 'idx_command_log_user_created']
+    (workspace_id) [name: 'ix_command_log_workspace_id']
+    (workspace_id, created_at) [name: 'idx_command_log_workspace_created']
+  }
+
+  Note: 'Entrada del log de comandos.'
+}
+
+Table commit_index_embeddings {
+  id integer [pk]
+  record_id integer [not null]
+  content_hash varchar(64) [not null]
+  chunk_id varchar(64) [not null]
+  chunk_text_hash varchar(64) [not null]
+  model_id varchar(64) [not null]
+  model_version varchar(32) [not null]
+  dimensions integer [not null]
+  vector json [not null]
+  status varchar(20) [not null, default: 'ready']
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (content_hash) [name: 'ix_commit_index_embeddings_content_hash']
+    (record_id) [name: 'ix_commit_index_embeddings_record_id']
+  }
+
+  Note: 'Vector de un fragmento de un registro ``memo`` o ``diff``.'
+}
+
+Table commit_index_records {
+  id integer [pk]
+  commit_sha varchar(64) [not null]
+  kind varchar(20) [not null]
+  scope varchar(20) [not null]
+  repo_ref varchar(255) [not null]
+  workspace_id integer
+  operation_id varchar(128) [not null, default: '']
+  categories json [not null]
+  areas json [not null]
+  content_md text [not null]
+  content_hash varchar(64) [not null]
+  paths json [not null]
+  author_user_id integer [not null, default: 0]
+  actor_profile_id integer
+  index_status varchar(20) [not null, default: 'ready']
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (commit_sha) [name: 'ix_commit_index_records_commit_sha']
+    (content_hash) [name: 'ix_commit_index_records_content_hash']
+    (repo_ref) [name: 'ix_commit_index_records_repo_ref']
+    (scope) [name: 'ix_commit_index_records_scope']
+    (workspace_id) [name: 'ix_commit_index_records_workspace_id']
+  }
+
+  Note: 'Manifiesto virtual ``memo`` o ``diff`` de un commit. La unicidad es ``(repo_ref, commit_sha, kind)``: el mismo SHA puede existir en Knowledge y en otro Workspace sin colisionar.'
+}
+
+Table document_refs {
+  id integer [pk]
+  scope varchar(20) [not null, default: 'workspace']
+  workspace_id integer
+  area_id integer
+  path varchar(512) [not null]
+  git_repo_id varchar(64) [not null, default: '']
+  head_commit varchar(64) [not null, default: '']
+  content_hash varchar(64) [not null, default: '']
+  index_status varchar(20) [not null, default: 'ready']
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (index_status) [name: 'ix_document_refs_index_status']
+    (workspace_id) [name: 'idx_document_refs_workspace']
+    (workspace_id) [name: 'ix_document_refs_workspace_id']
+  }
+
+  Note: 'Referencia documental del corpus de un Workspace.'
+}
+
+Table domain_manifests {
+  id integer [pk]
+  workspace_id integer [not null]
+  client varchar(100) [not null]
+  manifest_id varchar(100) [not null]
+  schema_version integer [not null]
+  version varchar(50) [not null]
+  domains json [not null]
+  extension_compatibility_min varchar(50) [not null]
+  extension_compatibility_max_exclusive varchar(50) [not null]
+  selectors json [not null]
+  role_values json [not null]
+  composer_kind varchar(50) [not null]
+  submit_mode varchar(50) [not null]
+  issued_at timestamp [not null]
+  send_control varchar(512)
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (client) [name: 'ix_domain_manifests_client']
+    (workspace_id) [name: 'ix_domain_manifests_workspace_id']
+  }
+
+  Note: 'Manifiesto de dominio publicado para un workspace y cliente web.'
+}
+
+Table embeddings {
+  id integer [pk]
+  document_ref_id integer [not null]
+  content_hash varchar(64) [not null]
+  chunk_id varchar(64) [not null]
+  chunk_text_hash varchar(64) [not null]
+  model_id varchar(64) [not null]
+  model_version varchar(32) [not null]
+  dimensions integer [not null]
+  vector json [not null]
+  status varchar(20) [not null, default: 'ready']
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (content_hash) [name: 'ix_embeddings_content_hash']
+    (document_ref_id) [name: 'ix_embeddings_document_ref_id']
+  }
+
+  Note: 'Vector de un fragmento indexado de un documento del Workspace.'
+}
+
+Table invitations {
+  id integer [pk]
+  workspace_id integer [not null]
+  token_hash varchar(128) [not null, unique]
+  expires_at datetime [not null]
+  revoked_at datetime
+  redeemed_at datetime
+  redeemed_by_user_id integer
+  created_by_user_id integer [not null]
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (expires_at) [name: 'ix_invitations_expires_at']
+    (workspace_id) [name: 'ix_invitations_workspace_id']
+    (workspace_id, revoked_at) [name: 'idx_invitations_workspace_state']
+  }
+
+  Note: 'Invitación de acceso a un Workspace privado.'
+}
+
+Table knowledge_actor_profiles {
+  id integer [pk]
+  user_id integer [not null]
+  title varchar(200) [not null]
+  knowledge_description text [not null]
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (user_id) [name: 'ix_knowledge_actor_profiles_user_id']
+  }
+
+  Note: 'Contexto global de Knowledge asociado a un único User.'
+}
+
+Table knowledge_areas {
+  id integer [pk]
+  category varchar(30) [not null, default: '']
+  slug varchar(80) [not null]
+  title varchar(200) [not null]
+  description text [not null, default: '']
+  index_path varchar(512) [not null, default: '']
+  status varchar(20) [not null, default: 'active']
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (category) [name: 'idx_knowledge_areas_category']
+    (status) [name: 'idx_knowledge_areas_status']
+  }
+
+  Note: 'Área de conocimiento con índice de alcance propio.'
+}
+
+Table knowledge_commit_operations {
+  id integer [pk]
+  user_id integer [not null]
+  operation_id varchar(80) [not null]
+  status varchar(20) [not null, default: 'needs_clarification']
+  needs varchar(8) [not null, default: '']
+  content text [not null]
+  prepared_content text [not null, default: '']
+  document_type varchar(40) [not null, default: '']
+  category varchar(40) [not null, default: '']
+  area varchar(80) [not null, default: '']
+  type_confidence float [not null, default: 0.0]
+  area_confidence float [not null, default: 0.0]
+  normalized boolean [not null, default: false]
+  model varchar(120) [not null, default: '']
+  path varchar(255) [not null, default: '']
+  commit_sha varchar(64) [not null, default: '']
+  failure_code varchar(64) [not null, default: '']
+  snapshot json [not null]
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (status) [name: 'ix_knowledge_commit_operations_status']
+    (user_id) [name: 'ix_knowledge_commit_operations_user_id']
+  }
+
+  Note: 'Operación de commit con su documento preparado y su estado auditable.'
+}
+
+Table knowledge_document_refs {
+  id integer [pk]
+  scope varchar(20) [not null, default: 'knowledge']
+  workspace_id integer
+  area_id integer
+  path varchar(512) [not null]
+  git_repo_id varchar(64) [not null, default: '']
+  head_commit varchar(64) [not null, default: '']
+  content_hash varchar(64) [not null, default: '']
+  index_status varchar(20) [not null, default: 'ready']
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (area_id) [name: 'idx_knowledge_document_refs_area']
+    (area_id) [name: 'ix_knowledge_document_refs_area_id']
+    (index_status) [name: 'ix_knowledge_document_refs_index_status']
+    (workspace_id) [name: 'ix_knowledge_document_refs_workspace_id']
+  }
+
+  Note: 'Referencia documental del corpus global.'
+}
+
+Table knowledge_embeddings {
+  id integer [pk]
+  document_ref_id integer [not null]
+  content_hash varchar(64) [not null]
+  chunk_id varchar(64) [not null]
+  chunk_text_hash varchar(64) [not null]
+  model_id varchar(64) [not null]
+  model_version varchar(32) [not null]
+  dimensions integer [not null]
+  vector json [not null]
+  status varchar(20) [not null, default: 'ready']
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (content_hash) [name: 'ix_knowledge_embeddings_content_hash']
+    (document_ref_id) [name: 'ix_knowledge_embeddings_document_ref_id']
+  }
+
+  Note: 'Vector de un fragmento indexado de un documento global.'
+}
+
+Table knowledge_relations {
+  id integer [pk]
+  from_document_ref_id integer [not null]
+  to_document_ref_id integer [not null]
+  relation_type varchar(64) [not null]
+  source_workspace_id integer
+  source_commit varchar(64)
+  created_by_user_id integer [not null]
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (from_document_ref_id) [name: 'idx_knowledge_relations_from']
+    (from_document_ref_id) [name: 'ix_knowledge_relations_from_document_ref_id']
+    (to_document_ref_id) [name: 'idx_knowledge_relations_to']
+    (to_document_ref_id) [name: 'ix_knowledge_relations_to_document_ref_id']
+  }
+
+  Note: 'Relación de procedencia entre documentos del corpus global.'
+}
+
+Table media_resources {
+  id integer [pk]
+  kind varchar(50) [not null]
+  key varchar(500) [not null, unique]
+  original_filename varchar(500) [not null]
+  mime_type varchar(100) [not null]
+  size bigint [not null]
+  provider varchar(50) [not null, default: 'filesystem']
+  ref_user bigint
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+}
+
+Table messages {
+  id integer [pk]
+  workspace_id integer [not null]
+  session_id integer [not null]
+  sender_user_id integer [not null]
+  sender_actor_id integer
+  recipient_session_id integer
+  recipient_actor_id integer
+  correlation_id varchar(64)
+  operation_id integer
+  body text [not null]
+  language varchar(16) [not null, default: 'en']
+  kind varchar(16) [not null, default: 'request']
+  status varchar(20) [not null, default: 'persisted']
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (correlation_id) [name: 'ix_messages_correlation_id']
+    (operation_id) [name: 'ix_messages_operation_id']
+    (session_id) [name: 'ix_messages_session_id']
+    (session_id, created_at, id) [name: 'idx_messages_session_order']
+    (status) [name: 'ix_messages_status']
+    (workspace_id) [name: 'ix_messages_workspace_id']
+    (workspace_id, created_at, id) [name: 'idx_messages_workspace_order']
+  }
+
+  Note: 'Mensaje dirigido entre dos sesiones de un Workspace.'
+}
+
+Table meta_permissions {
+  key varchar(100) [not null]
+  ref_permission integer [not null]
+  value text [not null]
+
+  indexes {
+    (key, ref_permission) [pk]
+  }
+}
+
+Table meta_users {
+  key varchar(100) [not null]
+  ref_user integer [not null]
+  value text [not null]
+
+  indexes {
+    (key, ref_user) [pk]
+  }
+}
+
+Table operations {
+  id integer [pk]
+  workspace_id integer
+  actor_user_id integer [not null]
+  actor_profile_id integer
+  kind varchar(32) [not null]
+  status varchar(20) [not null, default: 'accepted']
+  request_hash varchar(64) [not null]
+  idempotency_key varchar(128) [not null]
+  result_ref varchar(255)
+  failure_code varchar(64)
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (actor_user_id) [name: 'ix_operations_actor_user_id']
+    (kind) [name: 'ix_operations_kind']
+    (status) [name: 'ix_operations_status']
+    (workspace_id) [name: 'ix_operations_workspace_id']
+    (workspace_id, status) [name: 'idx_operations_workspace_status']
+  }
+
+  Note: 'Operación con estado auditable e idempotencia por usuario.'
+}
+
+Table options {
+  id integer [pk]
+  context varchar(100) [not null]
+  name varchar(100) [not null]
+  value text [not null]
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (context) [name: 'idx_options_context']
+    (name) [name: 'idx_options_name']
+  }
+}
+
+Table permissions {
+  id integer [pk]
+  name varchar(50) [not null]
+  context varchar(50) [not null]
+  action varchar(50) [not null]
+  description varchar [not null]
+  type varchar(50) [not null]
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+}
+
+Table platform_manifests {
+  id integer [pk]
+  manifest_id varchar(64) [not null]
+  version varchar(50) [not null]
+  manifest json [not null]
+  status varchar(20) [not null, default: 'draft']
+  enabled boolean [not null, default: true]
+  created_by integer [not null]
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (manifest_id) [name: 'ix_platform_manifests_manifest_id']
+  }
+}
+
+Table role_permissions {
+  role_id integer [not null]
+  permission_id integer [not null]
+
+  indexes {
+    (role_id, permission_id) [pk]
+  }
+}
+
+Table roles {
+  id integer [pk]
+  name varchar(50) [not null]
+  description varchar [not null]
+  level integer [not null, unique]
+  disabled boolean [not null, default: false]
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+}
+
+Table users {
+  id integer [pk]
+  username varchar [not null, unique]
+  role_ref integer [not null]
+  password varchar [not null]
+  email varchar [not null, unique]
+  full_name varchar [not null]
+  otp_secret varchar
+  otp_enabled boolean [not null, default: false]
+  must_change_password boolean [not null, default: false]
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (role_ref) [name: 'ix_users_role_ref_active']
+  }
+}
+
+Table workspace_memberships {
+  id integer [pk]
+  workspace_id integer [not null]
+  user_id integer [not null]
+  capabilities json [not null]
+  joined_at datetime [not null]
+  status varchar(20) [not null, default: 'active']
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (user_id) [name: 'idx_memberships_user']
+    (user_id) [name: 'ix_workspace_memberships_user_id']
+    (workspace_id) [name: 'ix_workspace_memberships_workspace_id']
+  }
+
+  Note: 'Participación de un User en un Workspace con sus capacidades.'
+}
+
+Table workspaces {
+  id integer [pk]
+  slug varchar(80) [not null, unique]
+  title varchar(200) [not null]
+  description text [not null, default: '']
+  goals text [not null, default: '']
+  visibility varchar(20) [not null, default: 'public']
+  access_mode varchar(20) [not null, default: 'read']
+  owner_user_id integer [not null]
+  status varchar(20) [not null, default: 'active']
+  repo_ref varchar(255) [not null, default: '']
+  archived_at datetime
+  access_mode_before_archive varchar(20)
+  uid varchar [not null, unique]
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `now()`]
+  deleted_at datetime
+  is_deleted boolean [not null, default: false]
+
+  indexes {
+    (owner_user_id) [name: 'ix_workspaces_owner_user_id']
+    (owner_user_id, status) [name: 'idx_workspaces_owner_status']
+    (status) [name: 'ix_workspaces_status']
+  }
+
+  Note: 'Espacio de trabajo con owner, objetivos y política de acceso.'
+}
+
+// --- Relaciones declaradas (ForeignKey) ---
+
+Ref fk_automation_event_claims_automation_id: automation_event_claims.automation_id > automations.id
+Ref fk_automation_event_claims_automation_version_id: automation_event_claims.automation_version_id > automation_versions.id
+Ref fk_automation_event_claims_execution_id: automation_event_claims.execution_id >? automation_executions.id
+
+Ref fk_automation_executions_automation_id: automation_executions.automation_id > automations.id
+Ref fk_automation_executions_automation_version_id: automation_executions.automation_version_id > automation_versions.id
+
+Ref fk_automation_members_automation_id: automation_members.automation_id > automations.id
+Ref fk_automation_members_invited_by: automation_members.invited_by >? users.id
+Ref fk_automation_members_user_id: automation_members.user_id > users.id
+
+Ref fk_automation_node_executions_execution_id: automation_node_executions.execution_id > automation_executions.id
+
+Ref fk_automation_templates_owner_id: automation_templates.owner_id > users.id
+
+Ref fk_automation_versions_automation_id: automation_versions.automation_id > automations.id
+Ref fk_automation_versions_created_by: automation_versions.created_by > users.id
+
+Ref fk_automations_owner_id: automations.owner_id > users.id
+
+Ref fk_media_resources_ref_user: media_resources.ref_user >? users.id
+
+Ref fk_meta_permissions_ref_permission: meta_permissions.ref_permission > permissions.id
+
+Ref fk_meta_users_ref_user: meta_users.ref_user > users.id
+
+Ref fk_role_permissions_permission_id: role_permissions.permission_id > permissions.id
+Ref fk_role_permissions_role_id: role_permissions.role_id > roles.id
+
+Ref fk_users_role_ref: users.role_ref > roles.id
+
+// --- Relaciones inferidas por convención (<tabla>_id sin FK) ---
+// Deducidas del nombre de la columna; no existen constraints en la base.
+
+Ref infer_actor_profiles_user_id: actor_profiles.user_id > users.id
+Ref infer_actor_profiles_workspace_id: actor_profiles.workspace_id > workspaces.id
+Ref infer_audit_events_actor_profile_id: audit_events.actor_profile_id >? actor_profiles.id
+Ref infer_audit_events_operation_id: audit_events.operation_id >? operations.id
+Ref infer_audit_events_session_id: audit_events.session_id >? chat_sessions.id
+Ref infer_audit_events_user_id: audit_events.user_id > users.id
+Ref infer_audit_events_workspace_id: audit_events.workspace_id >? workspaces.id
+Ref infer_auth_client_grants_user_id: auth_client_grants.user_id >? users.id
+Ref infer_auth_client_sessions_user_id: auth_client_sessions.user_id > users.id
+Ref infer_automations_draft_version_id: automations.draft_version_id >? automation_versions.id
+Ref infer_automations_published_version_id: automations.published_version_id >? automation_versions.id
+Ref infer_chat_sessions_actor_profile_id: chat_sessions.actor_profile_id >? actor_profiles.id
+Ref infer_chat_sessions_owner_user_id: chat_sessions.owner_user_id > users.id
+Ref infer_chat_sessions_workspace_id: chat_sessions.workspace_id > workspaces.id
+Ref infer_command_log_actor_profile_id: command_log.actor_profile_id >? actor_profiles.id
+Ref infer_command_log_operation_id: command_log.operation_id >? operations.id
+Ref infer_command_log_session_id: command_log.session_id >? chat_sessions.id
+Ref infer_command_log_user_id: command_log.user_id > users.id
+Ref infer_command_log_workspace_id: command_log.workspace_id >? workspaces.id
+Ref infer_commit_index_embeddings_record_id: commit_index_embeddings.record_id > commit_index_records.id
+Ref infer_commit_index_records_actor_profile_id: commit_index_records.actor_profile_id >? actor_profiles.id
+Ref infer_commit_index_records_author_user_id: commit_index_records.author_user_id > users.id
+Ref infer_commit_index_records_workspace_id: commit_index_records.workspace_id >? workspaces.id
+Ref infer_document_refs_area_id: document_refs.area_id >? knowledge_areas.id
+Ref infer_document_refs_workspace_id: document_refs.workspace_id >? workspaces.id
+Ref infer_domain_manifests_workspace_id: domain_manifests.workspace_id > workspaces.id
+Ref infer_embeddings_document_ref_id: embeddings.document_ref_id > document_refs.id
+Ref infer_invitations_created_by_user_id: invitations.created_by_user_id > users.id
+Ref infer_invitations_redeemed_by_user_id: invitations.redeemed_by_user_id >? users.id
+Ref infer_invitations_workspace_id: invitations.workspace_id > workspaces.id
+Ref infer_knowledge_actor_profiles_user_id: knowledge_actor_profiles.user_id > users.id
+Ref infer_knowledge_commit_operations_user_id: knowledge_commit_operations.user_id > users.id
+Ref infer_knowledge_document_refs_area_id: knowledge_document_refs.area_id >? knowledge_areas.id
+Ref infer_knowledge_document_refs_workspace_id: knowledge_document_refs.workspace_id >? workspaces.id
+Ref infer_knowledge_embeddings_document_ref_id: knowledge_embeddings.document_ref_id > knowledge_document_refs.id
+Ref infer_knowledge_relations_created_by_user_id: knowledge_relations.created_by_user_id > users.id
+Ref infer_knowledge_relations_from_document_ref_id: knowledge_relations.from_document_ref_id > knowledge_document_refs.id
+Ref infer_knowledge_relations_source_workspace_id: knowledge_relations.source_workspace_id >? workspaces.id
+Ref infer_knowledge_relations_to_document_ref_id: knowledge_relations.to_document_ref_id > knowledge_document_refs.id
+Ref infer_messages_operation_id: messages.operation_id >? operations.id
+Ref infer_messages_recipient_actor_id: messages.recipient_actor_id >? actor_profiles.id
+Ref infer_messages_recipient_session_id: messages.recipient_session_id >? chat_sessions.id
+Ref infer_messages_sender_actor_id: messages.sender_actor_id >? actor_profiles.id
+Ref infer_messages_sender_user_id: messages.sender_user_id > users.id
+Ref infer_messages_session_id: messages.session_id > chat_sessions.id
+Ref infer_messages_workspace_id: messages.workspace_id > workspaces.id
+Ref infer_operations_actor_profile_id: operations.actor_profile_id >? actor_profiles.id
+Ref infer_operations_actor_user_id: operations.actor_user_id > users.id
+Ref infer_operations_workspace_id: operations.workspace_id >? workspaces.id
+Ref infer_platform_manifests_created_by: platform_manifests.created_by > users.id
+Ref infer_workspace_memberships_user_id: workspace_memberships.user_id > users.id
+Ref infer_workspace_memberships_workspace_id: workspace_memberships.workspace_id > workspaces.id
+Ref infer_workspaces_owner_user_id: workspaces.owner_user_id > users.id
+
+// --- Grupos por módulo ---
+
+TableGroup "addons.automations" {
+  automation_event_claims
+  automation_executions
+  automation_members
+  automation_node_executions
+  automation_templates
+  automation_versions
+  automations
+}
+
+TableGroup auth {
+  auth_client_grants
+  auth_client_sessions
+}
+
+TableGroup documents {
+  commit_index_embeddings
+  commit_index_records
+}
+
+TableGroup knowledge {
+  knowledge_actor_profiles
+  knowledge_areas
+  knowledge_commit_operations
+  knowledge_document_refs
+  knowledge_embeddings
+  knowledge_relations
+}
+
+TableGroup media {
+  media_resources
+}
+
+TableGroup options {
+  options
+}
+
+TableGroup permissions {
+  meta_permissions
+  permissions
+}
+
+TableGroup platforms {
+  platform_manifests
+}
+
+TableGroup role_permissions {
+  role_permissions
+}
+
+TableGroup roles {
+  roles
+}
+
+TableGroup users {
+  meta_users
+  users
+}
+
+TableGroup workspaces {
+  actor_profiles
+  audit_events
+  chat_sessions
+  command_log
+  document_refs
+  domain_manifests
+  embeddings
+  invitations
+  messages
+  operations
+  workspace_memberships
+  workspaces
+}
