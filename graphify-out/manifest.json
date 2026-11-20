@@ -290,8 +290,8 @@
     "semantic_hash": ""
   },
   "core/lib/register/auto_router_sockets.py": {
-    "mtime": 1790882783.3630347,
-    "ast_hash": "a2dfca19c6ece220a47380a2a378b9a5",
+    "mtime": 1795181922.5387776,
+    "ast_hash": "0d0412a44093ce178da696e92daec8df",
     "semantic_hash": ""
   },
   "core/lib/register/auto_router_templates.py": {
@@ -460,8 +460,8 @@
     "semantic_hash": ""
   },
   "core/security/shield/socket.py": {
-    "mtime": 1793800920.8577955,
-    "ast_hash": "978e65516956b5b5a55a856eacc6ac2b",
+    "mtime": 1795184256.2021656,
+    "ast_hash": "f0835236fefff894328111c1b9a9c6ab",
     "semantic_hash": ""
   },
   "core/security/shield/types.py": {
@@ -530,8 +530,8 @@
     "semantic_hash": ""
   },
   "core/tests/test_unified_migrations.py": {
-    "mtime": 1793738422.167622,
-    "ast_hash": "12516136996c2446b4c66ee61e8d7256",
+    "mtime": 1795184090.736289,
+    "ast_hash": "9315635d802acf08b75a268ab0d88e12",
     "semantic_hash": ""
   },
   "core/types/ui/templates.py": {
@@ -1230,8 +1230,8 @@
     "semantic_hash": ""
   },
   "src/addons/session/middleware.py": {
-    "mtime": 1789823460.8369555,
-    "ast_hash": "98caeaf159caf7e5237a77e08e225d76",
+    "mtime": 1795184109.7537978,
+    "ast_hash": "6900d4e26f20ade6172630a86e7760ed",
     "semantic_hash": ""
   },
   "src/api/admin_permissions/controller.py": {
@@ -1245,8 +1245,8 @@
     "semantic_hash": ""
   },
   "src/api/auth/controller.py": {
-    "mtime": 1795032166.4259868,
-    "ast_hash": "426cd1e66fb03c597f8188e3c974d273",
+    "mtime": 1795181777.264932,
+    "ast_hash": "f9472b1ceaea632f39501516167afb6d",
     "semantic_hash": ""
   },
   "src/api/auth/types.py": {
@@ -1450,8 +1450,8 @@
     "semantic_hash": ""
   },
   "src/app/partials/sign/partial.py": {
-    "mtime": 1793063391.2219267,
-    "ast_hash": "be9b8bc918a593cfbab07aa42ba8b7e5",
+    "mtime": 1795184226.3999674,
+    "ast_hash": "fc06dd5781c8417bb10fa1852a748fc6",
     "semantic_hash": ""
   },
   "src/app/partials/sys/partial.py": {
@@ -1950,23 +1950,23 @@
     "semantic_hash": ""
   },
   "src/modules/auth/client_sessions/models.py": {
-    "mtime": 1793063391.2973583,
-    "ast_hash": "06a5a5876b9987cea353204a870133c0",
+    "mtime": 1795181542.6780531,
+    "ast_hash": "2cad2c8db5757b313a0505da8e7fe7b1",
     "semantic_hash": ""
   },
   "src/modules/auth/client_sessions/repository.py": {
-    "mtime": 1793063391.2973583,
-    "ast_hash": "1996407a5caa5ef479ec2706903f828f",
+    "mtime": 1795184109.7238908,
+    "ast_hash": "a553bf227fbe968385e17c6c74ac5c28",
     "semantic_hash": ""
   },
   "src/modules/auth/client_sessions/schemas.py": {
-    "mtime": 1793063391.3189633,
-    "ast_hash": "aca4c533814625c91080d7808708034c",
+    "mtime": 1795181542.7503579,
+    "ast_hash": "c3f844f437d4239e56a5ed11cc28f16d",
     "semantic_hash": ""
   },
   "src/modules/auth/client_sessions/services.py": {
-    "mtime": 1795032210.2025108,
-    "ast_hash": "5620bd614ca5b0e71c28acc7015deda0",
+    "mtime": 1795184226.3999674,
+    "ast_hash": "651b5a6489d9c56bf6b25d63aa7b2646",
     "semantic_hash": ""
   },
   "src/modules/auth/exceptions.py": {
@@ -1985,18 +1985,18 @@
     "semantic_hash": ""
   },
   "src/modules/auth/services.py": {
-    "mtime": 1793063391.3357098,
-    "ast_hash": "ebb07a2c583c952233055caf9e9f3e0f",
+    "mtime": 1795182482.6482904,
+    "ast_hash": "81ff54d4d28e72cd7f916b18a016d930",
     "semantic_hash": ""
   },
   "src/modules/auth/shields.py": {
-    "mtime": 1793798204.5045402,
-    "ast_hash": "25dcdc976f8510979b4e34df162a8532",
+    "mtime": 1795184256.2021656,
+    "ast_hash": "1b024438e333372cbfdce3de5ed6c108",
     "semantic_hash": ""
   },
   "src/modules/auth/types.py": {
-    "mtime": 1793063391.3392913,
-    "ast_hash": "20b38da8f20794b3f4a318442467567b",
+    "mtime": 1795181542.6780531,
+    "ast_hash": "35a32e40a58137f3e1506290d9e9d49d",
     "semantic_hash": ""
   },
   "src/modules/documents/__init__.py": {
@@ -2455,8 +2455,8 @@
     "semantic_hash": ""
   },
   "src/modules/users/services.py": {
-    "mtime": 1795097015.4943783,
-    "ast_hash": "9246dd03831da40f922903399d81e597",
+    "mtime": 1795182392.0277352,
+    "ast_hash": "46f9a6391feee40babe8cd49bfd2c231",
     "semantic_hash": ""
   },
   "src/modules/workspaces/__init__.py": {
@@ -2960,8 +2960,8 @@
     "semantic_hash": ""
   },
   "src/tests/integration/auth/test_client_auth_api.py": {
-    "mtime": 1795032431.5910397,
-    "ast_hash": "0352c1453e1704bea9235250b0a69791",
+    "mtime": 1795184201.6061404,
+    "ast_hash": "55ab84010fdf6eed49c0d3be904e8067",
     "semantic_hash": ""
   },
   "src/tests/integration/bahia/test_bahia_api.py": {
@@ -3100,8 +3100,8 @@
     "semantic_hash": ""
   },
   "src/tests/unitaries/security/test_shield_socket.py": {
-    "mtime": 1795032628.6602948,
-    "ast_hash": "1ac161fb93e722d2aa48896823cd8c9c",
+    "mtime": 1795184256.2021656,
+    "ast_hash": "7a301852b0efd8be9a80289f0d3f0974",
     "semantic_hash": ""
   },
   "src/tests/unitaries/test_architecture_guard.py": {
@@ -3115,8 +3115,8 @@
     "semantic_hash": ""
   },
   "src/tests/unitaries/test_auth_client_contract.py": {
-    "mtime": 1795032644.0378118,
-    "ast_hash": "f4ccc83fc32797c9144db523b4ac9e10",
+    "mtime": 1795181521.6970594,
+    "ast_hash": "26c96d83d42d6151efb9395548dac9ba",
     "semantic_hash": ""
   },
   "src/tests/unitaries/test_auth_refresh_contract.py": {
@@ -3140,13 +3140,13 @@
     "semantic_hash": ""
   },
   "src/tests/unitaries/test_client_session_service.py": {
-    "mtime": 1795032650.228371,
-    "ast_hash": "a08059003c781b9ab93ddf1cec3adb10",
+    "mtime": 1795184146.5446448,
+    "ast_hash": "d310232ea273c37e021e5f51dad6e2c4",
     "semantic_hash": ""
   },
   "src/tests/unitaries/test_client_sessions_repository.py": {
-    "mtime": 1793063391.7347739,
-    "ast_hash": "97fa8855931477c84b87ccd6f5c13b9f",
+    "mtime": 1795184515.035966,
+    "ast_hash": "abb65662dd5796646c063136f0ea86c7",
     "semantic_hash": ""
   },
   "src/tests/unitaries/test_cron_provider.py": {
@@ -3175,8 +3175,8 @@
     "semantic_hash": ""
   },
   "src/tests/unitaries/test_session_heartbeat.py": {
-    "mtime": 1789839102.858009,
-    "ast_hash": "b8e9f23642a4cc1a0fdffe3cde9f8844",
+    "mtime": 1795184025.586959,
+    "ast_hash": "f50868a131d52d1ea81e5ddcad559ad1",
     "semantic_hash": ""
   },
   "src/tests/unitaries/workspaces/test_actor_onboarding.py": {
@@ -4690,8 +4690,8 @@
     "semantic_hash": ""
   },
   "src/tests/unitaries/security/test_auth_shield_cache_fallback.py": {
-    "mtime": 1795032628.6859467,
-    "ast_hash": "8d2a1ff9f157be973817af4eb3c1749f",
+    "mtime": 1795181676.6598296,
+    "ast_hash": "f53858a1b29f08d09699a4f9ab9b4ade",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-11-12-classifier-null-safety.md": {
@@ -4782,6 +4782,26 @@
   "src/tests/unitaries/test_error_contract.py": {
     "mtime": 1795097015.590801,
     "ast_hash": "9f05aa53b0ea3be396885c8763fe83bc",
+    "semantic_hash": ""
+  },
+  "core/migrations/versions/e4a1c7d2b9f3_revocable_client_session_id.py": {
+    "mtime": 1795181587.2639573,
+    "ast_hash": "3947affd67775600853087d2af2f77cd",
+    "semantic_hash": ""
+  },
+  "scripts/export_dbml.py": {
+    "mtime": 1795119982.104537,
+    "ast_hash": "4fbe60e27890ac45058ef23ce542e8bb",
+    "semantic_hash": ""
+  },
+  "src/tests/integration/auth/test_session_revocation_flow.py": {
+    "mtime": 1795184146.5446448,
+    "ast_hash": "eb505c37b15fc582c33d815395199226",
+    "semantic_hash": ""
+  },
+  "src/tests/unitaries/test_users_session_identity.py": {
+    "mtime": 1795182370.500927,
+    "ast_hash": "00caa943fde4960320864d769d806e2c",
     "semantic_hash": ""
   }
 }
