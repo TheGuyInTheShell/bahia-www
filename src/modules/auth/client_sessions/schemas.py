@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 class ClientSessionData(BaseModel):
     id: int
+    sid: str
     client_id: str
     user_id: int
     refresh_hash: str
@@ -15,6 +16,7 @@ class ClientSessionData(BaseModel):
 
 
 class CreateClientSession(BaseModel):
+    sid: str
     client_id: str
     user_id: int
     refresh_hash: str

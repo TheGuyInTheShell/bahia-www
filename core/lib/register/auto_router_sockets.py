@@ -85,6 +85,8 @@ def auto_router_sockets(
 
         namespaces.append(f"/{module_name}")
 
+    from core.security.shield.socket import set_socket_server
+
     sio = AsyncServer(
         async_mode=async_mode,
         cors_allowed_origins=cors_allowed_origins,
@@ -95,6 +97,8 @@ def auto_router_sockets(
         allow_upgrades=allow_upgrades,
     )
 
+
+    set_socket_server(sio)
 
     normalized_base_path: str = sockets_path.replace("\\", "/").rstrip("/")
 

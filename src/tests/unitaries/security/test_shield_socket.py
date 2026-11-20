@@ -1,5 +1,6 @@
 """Tests del núcleo Shield Socket (spec 013) y del resolver de app."""
 
+from typing import cast
 from unittest.mock import AsyncMock
 
 import pytest
@@ -14,8 +15,11 @@ from core.security.shield.socket import (
     access_token_from_socket,
     bind_session,
     cleanup_session,
+    disconnect_session_sockets,
     get_session,
     make_undocumented_guard,
+    session_sockets,
+    set_socket_server,
     socket_sessions,
     unbind_session,
     wrap_socket_handler,
@@ -25,8 +29,12 @@ from core.security.shield.socket import (
 @pytest.fixture(autouse=True)
 def _clean_sessions():
     socket_sessions.clear()
+    session_sockets.clear()
+    set_socket_server(None)
     yield
     socket_sessions.clear()
+    session_sockets.clear()
+    set_socket_server(None)
 from src.modules.auth.shields import AuthSocketShield
 
 
@@ -70,11 +78,16 @@ def token_factory():
 
     auth = AuthService()
 
-    def make(sub: str = "u1", role: int = 1) -> str:
-        tok, err = auth.create_token(data={
+    def make(
+        sub: str = "u1", role: int = 1, sid: str | None = "session-abc"
+    ) -> str:
+        data = {
             "sub": sub, "email": f"{sub}@x.com", "role": role,
             "full_name": "T", "id": 9,
-        })
+        }
+        if sid is not None:
+            data["sid"] = sid
+        tok, err = auth.create_token(data=data)
         assert err is None
         assert tok is not None
         return tok
@@ -276,10 +289,28 @@ class PermissionResultShim:
         self.id = id
 
 
+class FakeSessions:
+    def __init__(self, active: bool = True) -> None:
+        self.active = active
+
+    async def is_active(self, sid: str | None) -> bool:
+        return self.active and sid == "session-abc"
+
+
+def use_sessions(resolver: AuthSocketShield, active: bool = True) -> None:
+    from src.modules.auth.client_sessions.services import ClientSessionService
+
+    resolver.ClientSessionService = cast(
+        ClientSessionService, FakeSessions(active=active)
+    )
+
+
 @pytest.fixture()
 def shield():
     AuthSocketShield._cache.clear()
-    return AuthSocketShield()
+    resolver = AuthSocketShield()
+    use_sessions(resolver)
+    return resolver
 
 
 class TestAuthSocketShield:
@@ -313,7 +344,8 @@ class TestAuthSocketShield:
 
         ctx = SocketContext(name="s.x", action="subscribe", type_str="socket",
                             context="P2pSockets", scopes=None, sid=SID,
-                            namespace="/p2p", data=None, claims={"role": 999})
+                            namespace="/p2p", data=None,
+                            claims={"role": 999, "sid": "session-abc", "exp": 9_999_999_999})
 
         assert await shield.resolve_socket(ctx) is False
 
@@ -326,7 +358,8 @@ class TestAuthSocketShield:
 
         ctx = SocketContext(name="s.x", action="subscribe", type_str="socket",
                             context="P2pSockets", scopes=None, sid=SID,
-                            namespace="/p2p", data=None, claims={"role": 1})
+                            namespace="/p2p", data=None,
+                            claims={"role": 1, "sid": "session-abc", "exp": 9_999_999_999})
 
         assert await shield.resolve_socket(ctx) is True
         assert await shield.resolve_socket(ctx) is True
@@ -476,3 +509,83 @@ class TestAuthSocketShieldHandshakeAuth:
                 await shield.resolve_socket(ctx)
             except Exception as e:
                 raise AssertionError("raised " + str(e))
+
+
+@pytest.mark.asyncio
+class TestSessionRevocationOnSockets:
+    async def test_handshake_rejects_a_revoked_session(self, shield, token_factory):
+        tok = token_factory()
+        use_sessions(shield, active=False)
+        ctx = SocketContext(
+            name="s.p2p", action="connection", type_str="socket",
+            context="P2pSockets", scopes=None, sid=SID, namespace="/p2p",
+            environ={"HTTP_COOKIE": f"access_token={tok}"},
+        )
+
+        assert await shield.resolve_socket(ctx) is False
+
+    async def test_handshake_rejects_a_legacy_token_without_sid(
+        self, shield, token_factory
+    ):
+        tok = token_factory(sid=None)
+        ctx = SocketContext(
+            name="s.p2p", action="connection", type_str="socket",
+            context="P2pSockets", scopes=None, sid=SID, namespace="/p2p",
+            environ={"HTTP_COOKIE": f"access_token={tok}"},
+        )
+
+        assert await shield.resolve_socket(ctx) is False
+
+    async def test_event_denied_after_the_session_is_revoked(self, shield):
+        perms = AsyncMock()
+        perms.get_permission.return_value = PermissionResultShim(id=51)
+        perms.check_role_has_permission.return_value = True
+        shield.PermissionsService = perms
+        use_sessions(shield, active=False)
+        ctx = SocketContext(
+            name="s.x", action="subscribe", type_str="socket",
+            context="P2pSockets", scopes=None, sid=SID, namespace="/p2p",
+            data=None,
+            claims={"role": 1, "sid": "session-abc", "exp": 9_999_999_999},
+        )
+
+        assert await shield.resolve_socket(ctx) is False
+        perms.check_role_has_permission.assert_not_awaited()
+
+
+
+
+def test_rebinding_a_socket_moves_it_to_its_new_session():
+    bind_session("/ws", "s1", {"sid": "old-session"})
+    bind_session("/ws", "s1", {"sid": "new-session"})
+
+    assert session_sockets.get("old-session", set()) == set()
+    assert session_sockets["new-session"] == {("/ws", "s1")}
+
+
+@pytest.mark.asyncio
+async def test_revoked_session_disconnects_only_its_own_connections():
+    server = AsyncMock()
+    set_socket_server(server)
+    bind_session("/ws", "s1", {"sid": "session-a"})
+    bind_session("/ws", "s2", {"sid": "session-a"})
+    bind_session("/ws", "s3", {"sid": "session-b"})
+    bind_session("/other", "s4", {"sid": "session-a"})
+
+    disconnected = await disconnect_session_sockets("session-a")
+
+    assert disconnected == 3
+    assert {call.args[0] for call in server.disconnect.await_args_list} == {
+        "s1",
+        "s2",
+        "s4",
+    }
+    assert get_session("/other", "s4") is None
+    assert get_session("/ws", "s1") is None
+    assert get_session("/ws", "s2") is None
+    assert get_session("/ws", "s3") is not None
+    assert session_sockets["session-b"] == {("/ws", "s3")}
+    assert all(
+        call.args[1]["code"] == "session_revoked"
+        for call in server.emit.await_args_list
+    )

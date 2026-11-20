@@ -73,14 +73,77 @@ class SocketContext:
 # ---------------------------------------------------------------------------
 
 socket_sessions: dict[tuple[str, str], dict] = {}
+# session id (JWT `sid`) → conexiones que la usan, para revocarla en caliente.
+# El registro es por proceso: el cierre fiable requiere un único worker
+# (start.sh). Si hubiera varios, el chequeo fail-closed de `is_active` sigue
+# impidiendo eventos de una sesión revocada aunque no llegue el disconnect.
+session_sockets: dict[str, set[tuple[str, str]]] = {}
+_socket_server: Any = None
+
+
+def set_socket_server(server: Any) -> None:
+    """Registra el AsyncServer de Socket.IO para poder cerrar conexiones."""
+    global _socket_server
+    _socket_server = server
+
+
+def _session_id(claims: dict | None) -> str | None:
+    value = (claims or {}).get("sid")
+    return value if isinstance(value, str) and value else None
 
 
 def bind_session(namespace: str, sid: str, claims: dict) -> None:
+    # Un rebind (reconexión con el mismo sid) no debe dejar el índice de la
+    # sesión anterior apuntando a una conexión que ya pertenece a otra.
+    unbind_session(namespace, sid)
     socket_sessions[(namespace, sid)] = claims
+    session_id = _session_id(claims)
+    if session_id:
+        session_sockets.setdefault(session_id, set()).add((namespace, sid))
 
 
 def unbind_session(namespace: str, sid: str) -> None:
-    socket_sessions.pop((namespace, sid), None)
+    claims = socket_sessions.pop((namespace, sid), None)
+    session_id = _session_id(claims)
+    if not session_id:
+        return
+    sockets = session_sockets.get(session_id)
+    if sockets is None:
+        return
+    sockets.discard((namespace, sid))
+    if not sockets:
+        session_sockets.pop(session_id, None)
+
+
+async def disconnect_session_sockets(session_id: str) -> int:
+    """Cierra las conexiones autenticadas con `session_id`.
+
+    Emite `socket_error{session_revoked}` y desconecta; devuelve cuántas
+    conexiones se cerraron. Las conexiones de otras sesiones no se tocan.
+    """
+    targets = list(session_sockets.get(session_id, set()))
+    if targets and _socket_server is None:
+        from loguru import logger
+
+        logger.warning(
+            "[socket] no AsyncServer registered: la sesión se revocó pero "
+            "las conexiones no se pudieron cerrar en este proceso."
+        )
+    for namespace, sid in targets:
+        if _socket_server is not None:
+            try:
+                await _emit_error(
+                    _socket_server, namespace, sid, "session_revoked", "session"
+                )
+                await _socket_server.disconnect(sid, namespace=namespace)
+            except Exception as e:  # noqa: BLE001 — la sesión ya está revocada
+                from loguru import logger
+
+                logger.warning(
+                    f"[socket] no se pudo cerrar {namespace}/{sid}: {e}"
+                )
+        unbind_session(namespace, sid)
+    return len(targets)
 
 
 def get_session(namespace: str, sid: str) -> Optional[dict]:

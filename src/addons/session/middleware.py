@@ -8,7 +8,7 @@ refresh_token.
 
 Este middleware, montado ANTES del routing, recupera la sesión de forma
 transparente: si el access_token falta o está expirado y el refresh_token es
-válido, rota el par vía `AuthService.refresh_tokens()`, inyecta el access
+válido, rota el par vía `ClientSessionService.rotate_tokens()`, inyecta el access
 token nuevo en el scope (para que el resolver de la página vea sesión
 válida) y añade Set-Cookie con ambos tokens rotados a la respuesta.
 
@@ -29,6 +29,10 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from core.config.settings import settings
 
 REFRESH_ENDPOINT_PATH = "/api/v1/auth/refresh"
+# Sign-in/out write their own auth cookies. Rotating here too appends a second
+# Set-Cookie pair, and the last one wins: sign-in could keep the previous
+# account's tokens and sign-out could leave a freshly rotated live pair.
+CREDENTIAL_MUTATION_PATHS = frozenset({"/partials/sign/in", "/partials/sign/out"})
 
 
 def _cookie_header_from_scope(scope: Scope) -> tuple[bytes | None, int]:
@@ -69,6 +73,7 @@ class SessionRefreshMiddleware:
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
         self._auth_service: Any = None
+        self._session_service: Any = None
 
     def _auth(self) -> Any:
         """Resuelve AuthService del contenedor IoC en el primer request.
@@ -82,6 +87,16 @@ class SessionRefreshMiddleware:
 
             self._auth_service = resolve(AuthService)
         return self._auth_service
+
+    def _sessions(self) -> Any:
+        if self._session_service is None:
+            from core.lib.register.container import resolve
+            from src.modules.auth.client_sessions.services import (
+                ClientSessionService,
+            )
+
+            self._session_service = resolve(ClientSessionService)
+        return self._session_service
 
     def _access_is_valid(self, access_token: str) -> bool:
         payload, error = self._auth().decode_token(access_token)
@@ -103,8 +118,10 @@ class SessionRefreshMiddleware:
             return
 
         path = scope.get("path", "")
-        if path.startswith(REFRESH_ENDPOINT_PATH):
-            # No doble-rotar: esta request YA rota el par en su handler.
+        if path.startswith(REFRESH_ENDPOINT_PATH) or path.rstrip(
+            "/"
+        ) in CREDENTIAL_MUTATION_PATHS:
+            # No doble-rotar: esta request YA escribe su propio par de cookies.
             await self.app(scope, receive, send)
             return
 
@@ -119,14 +136,16 @@ class SessionRefreshMiddleware:
             await self.app(scope, receive, send)
             return
 
-        tokens, error = self._auth().refresh_tokens(refresh.value)
-        if error or not tokens:
-            # Refresh inválido/expirado → dejar pasar: AuthShieldApp hace su
-            # 302 a /sign/in (flujo de sign-out intacto).
+        from src.modules.auth.client_sessions.services import WEB_CLIENT_ID
+
+        tokens = await self._sessions().rotate_tokens(refresh.value, WEB_CLIENT_ID)
+        if tokens is None:
+            # Refresh inválido/expirado o sesión revocada → dejar pasar:
+            # AuthShieldApp hace su 302 a /sign/in (flujo de sign-out intacto).
             await self.app(scope, receive, send)
             return
 
-        new_access, new_refresh = tokens
+        new_access, new_refresh = tokens.access_token, tokens.refresh_token
 
         # Inyectar el par nuevo en el scope para el request actual: el
         # resolver de la página decodifica cookies desde los headers.

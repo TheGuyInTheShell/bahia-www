@@ -13,6 +13,7 @@ from core.lib.decorators.injectable import injectable
 from .schemas import User as UserSchema, OTPSetupResponse
 from .repository import UsersRepository
 from ..auth.services import AuthService
+from ..auth.client_sessions.services import ClientSessionService
 from ..auth.tokens import extract_access_token
 from ..roles.services import RolesService
 from ..options.services import OptionsService
@@ -25,12 +26,13 @@ from ..auth.exceptions import (
 from core.lib.decorators.exceptions import handle_service_errors, ServiceResult
 
 
-@Services(AuthService, RolesService, OptionsService)
+@Services(AuthService, RolesService, OptionsService, ClientSessionService)
 @Repositories(UsersRepository)
 class UsersService(Service):
     AuthService: AuthService
     RolesService: RolesService
     OptionsService: OptionsService
+    ClientSessionService: ClientSessionService
     UsersRepository: UsersRepository
 
     @injectable
@@ -50,6 +52,10 @@ class UsersService(Service):
         payload, error = self.AuthService.decode_token(auth_header)
         if error or not payload:
             return None, TokenError("Token inválido")
+        if not await self.ClientSessionService.is_active(
+            getattr(payload, "sid", None)
+        ):
+            return None, AuthenticationRequiredError()
 
         user = await self.UsersRepository.get_by_username(payload.sub)
         if not user:
@@ -71,6 +77,10 @@ class UsersService(Service):
         payload, error = self.AuthService.decode_token(token)
         if error or not payload:
             return None, TokenError("Token inválido")
+        if not await self.ClientSessionService.is_active(
+            getattr(payload, "sid", None)
+        ):
+            return None, AuthenticationRequiredError()
 
         user = await self.UsersRepository.get_by_username(payload.sub)
         if not user:

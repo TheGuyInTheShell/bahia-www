@@ -4,6 +4,7 @@ from loguru import logger
 from core.lib.decorators import Services
 from src.modules.permissions.services import PermissionsService
 from src.modules.auth.services import AuthService
+from src.modules.auth.client_sessions.services import ClientSessionService
 from core.security.shield.provider import ResolverProvider, BasicResolverProvider
 from core.security.shield.shield import Shield
 from fastapi import HTTPException, Request, status
@@ -17,10 +18,11 @@ from src.modules.options.services import OptionsService
 from core.config.settings import settings
 
 
-@Services(PermissionsService, AuthService)
+@Services(PermissionsService, AuthService, ClientSessionService)
 class AuthShieldApi(ResolverProvider):
     PermissionsService: PermissionsService
     AuthService: AuthService
+    ClientSessionService: ClientSessionService
 
     async def resolve(
         self,
@@ -32,7 +34,6 @@ class AuthShieldApi(ResolverProvider):
         request: Optional[Request] = None,
         **kwargs: Any,
     ):
-        print(scopes)
         try:
             if settings.MODE == "DEVELOPMENT":
                 return True
@@ -58,6 +59,12 @@ class AuthShieldApi(ResolverProvider):
 
             if payload.type != "access":
                 raise HTTPException(status_code=401, detail="Invalid token type")
+            if not await self.ClientSessionService.is_active(
+                getattr(payload, "sid", None)
+            ):
+                raise HTTPException(
+                    status_code=401, detail="Session expired or revoked"
+                )
             if not payload.role:
                 raise HTTPException(status_code=403, detail="Role not defined in token")
 
@@ -104,10 +111,11 @@ class AuthShieldApi(ResolverProvider):
             raise e
 
 
-@Services(PermissionsService, AuthService)
+@Services(PermissionsService, AuthService, ClientSessionService)
 class AuthShieldApp(ResolverProvider):
     PermissionsService: PermissionsService
     AuthService: AuthService
+    ClientSessionService: ClientSessionService
 
     async def resolve(
         self,
@@ -157,6 +165,20 @@ class AuthShieldApp(ResolverProvider):
                     f"role={payload.role!r}"
                 )
                 logger.warning(f"[AuthShieldApp] token rechazado: {reason}")
+                secure_flag = "; Secure" if settings.MODE != "DEVELOPMENT" else ""
+                raise HTTPException(
+                    status_code=status.HTTP_302_FOUND,
+                    detail="Invalid request",
+                    headers={
+                        "Location": "/sign/in",
+                        "Set-Cookie": f"access_token=; Path=/; HttpOnly{secure_flag}; SameSite=Lax",
+                    },
+                )
+
+            if not await self.ClientSessionService.is_active(
+                getattr(payload, "sid", None)
+            ):
+                logger.warning("[AuthShieldApp] sesión revocada o expirada")
                 secure_flag = "; Secure" if settings.MODE != "DEVELOPMENT" else ""
                 raise HTTPException(
                     status_code=status.HTTP_302_FOUND,
@@ -298,7 +320,7 @@ class SignInShield(BasicResolverProvider):
 # ---------------------------------------------------------------------------
 
 
-@Services(PermissionsService, AuthService)
+@Services(PermissionsService, AuthService, ClientSessionService)
 class AuthSocketShield(SocketResolverProvider):
     """Resuelve permisos type='socket' sobre conexiones y eventos.
 
@@ -310,6 +332,7 @@ class AuthSocketShield(SocketResolverProvider):
 
     AuthService: AuthService
     PermissionsService: PermissionsService
+    ClientSessionService: ClientSessionService
 
     _cache: dict[str, tuple[Any, float]] = {}
 
@@ -334,10 +357,20 @@ class AuthSocketShield(SocketResolverProvider):
                 )
                 if error or not payload or payload.type != "access" or not payload.role:
                     return False
+                if not await self.ClientSessionService.is_active(
+                    getattr(payload, "sid", None)
+                ):
+                    return False
                 ctx.claims = payload.model_dump()
                 return True
 
-            role_value = (ctx.claims or {}).get("role")
+            claims = ctx.claims or {}
+            # La sesión server-side es la autoridad del socket: el handshake ya
+            # exigió un access token vigente y la revocación lo corta aquí.
+            if not await self.ClientSessionService.is_active(claims.get("sid")):
+                return False
+
+            role_value = claims.get("role")
             if role_value is None:
                 return False
             role = int(role_value)

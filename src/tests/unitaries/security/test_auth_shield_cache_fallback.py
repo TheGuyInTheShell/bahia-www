@@ -26,14 +26,20 @@ def make_request(app: FastAPI) -> Request:
     )
 
 
-def make_resolver(has_permission: bool) -> AuthShieldApi:
+def make_resolver(has_permission: bool, session_active: bool = True) -> AuthShieldApi:
     resolver = object.__new__(AuthShieldApi)
     resolver.AuthService = SimpleNamespace(
         decode_token=lambda token: (
-            SimpleNamespace(type="access", role="7"),
+            SimpleNamespace(type="access", role="7", sid="session-abc"),
             None,
         )
     )
+
+    class Sessions:
+        async def is_active(self, sid):
+            return session_active and sid == "session-abc"
+
+    resolver.ClientSessionService = Sessions()
 
     class Permissions:
         def __init__(self):
@@ -95,3 +101,24 @@ async def test_auth_shield_still_denies_when_permission_service_denies(monkeypat
     assert exc_info.value.status_code == 403
     permissions = cast(Any, resolver.PermissionsService)
     assert permissions.check_calls == [(7, 23)]
+
+
+@pytest.mark.asyncio
+async def test_auth_shield_denies_a_revoked_or_legacy_session(monkeypatch):
+    monkeypatch.setattr(settings, "MODE", "PRODUCTION")
+    app = FastAPI()
+    resolver = make_resolver(has_permission=True, session_active=False)
+
+    with pytest.raises(HTTPException) as exc_info:
+        await resolver.resolve(
+            name="reports:read",
+            type_str="endpoint",
+            action="read",
+            context="API",
+            scopes=None,
+            request=make_request(app),
+        )
+
+    assert exc_info.value.status_code == 401
+    permissions = cast(Any, resolver.PermissionsService)
+    assert permissions.check_calls == []

@@ -74,5 +74,12 @@ def test_client_session_persists_refresh_hash_and_revocation_state():
     assert "refresh_token" not in columns
 
 
+def test_client_session_binds_tokens_to_a_revocable_session_id():
+    columns = ClientSession.__table__.columns
+
+    assert "sid" in columns
+    assert columns["sid"].nullable is False
+
+
 def test_auth_repository_exposes_user_lookup_by_id_for_client_grants():
     assert callable(getattr(AuthRepository, "get_by_id", None))

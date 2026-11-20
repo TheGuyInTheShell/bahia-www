@@ -1,5 +1,7 @@
+import secrets
 from datetime import datetime, timezone
 
+from core.security.shield.socket import disconnect_session_sockets
 from core.lib.decorators.repositories import Repositories
 from core.lib.decorators.services import Services
 from core.lib.register.service import Service
@@ -11,6 +13,9 @@ from .repository import ClientSessionRepository
 from .schemas import CreateClientSession
 
 
+WEB_CLIENT_ID = "bahia-web"
+
+
 @Repositories(ClientSessionRepository)
 @Services(AuthService)
 class ClientSessionService(Service):
@@ -18,6 +23,7 @@ class ClientSessionService(Service):
     AuthService: AuthService
 
     async def issue_tokens(self, user, client_id: str) -> TokenResponse:
+        sid = secrets.token_urlsafe(32)
         claims = {
             "sub": user.username,
             "id": user.id,
@@ -25,6 +31,7 @@ class ClientSessionService(Service):
             "role": user.role or "",
             "full_name": user.full_name or "",
             "client_id": client_id,
+            "sid": sid,
         }
         access_token, error = self.AuthService.create_token(data=claims)
         if error or not access_token:
@@ -40,6 +47,7 @@ class ClientSessionService(Service):
             raise ValueError("Unable to decode issued refresh token")
         await self.ClientSessionRepository.create(
             data=CreateClientSession(
+                sid=sid,
                 client_id=client_id,
                 user_id=user.id,
                 refresh_hash=hash_secret(refresh_token),
@@ -56,16 +64,22 @@ class ClientSessionService(Service):
         self, refresh_token: str, client_id: str
     ) -> TokenResponse | None:
         payload, error = self.AuthService.decode_token(refresh_token)
+        sid = getattr(payload, "sid", None) if payload else None
         if (
             error
             or not payload
+            or not sid
             or getattr(payload, "type", "") != "refresh"
             or getattr(payload, "client_id", None) != client_id
         ):
             return None
         old_hash = hash_secret(refresh_token)
         session = await self.ClientSessionRepository.get_active_by_refresh_hash(old_hash)
-        if session is None or session.user_id != payload.id:
+        if (
+            session is None
+            or session.user_id != payload.id
+            or getattr(session, "sid", None) != sid
+        ):
             return None
         claims = {
             "sub": payload.sub,
@@ -74,6 +88,7 @@ class ClientSessionService(Service):
             "role": getattr(payload, "role", "") or "",
             "full_name": getattr(payload, "full_name", "") or "",
             "client_id": client_id,
+            "sid": sid,
         }
         access_token, error = self.AuthService.create_token(data=claims)
         if error or not access_token:
@@ -114,6 +129,26 @@ class ClientSessionService(Service):
             raise ValueError("The token has no expiration.")
         return max(1, int(exp - datetime.now(timezone.utc).timestamp()))
 
+    async def is_active(self, sid: str | None) -> bool:
+        """Whether the server-side session still authorizes its tokens."""
+        if not sid:
+            return False
+        session = await self.ClientSessionRepository.get_active_by_sid(
+            sid, now=datetime.now(timezone.utc)
+        )
+        return session is not None
+
+    async def revoke_session(self, sid: str | None) -> bool:
+        """Revoca una sesión por id y cierra sus sockets."""
+        if not sid:
+            return False
+        changed = await self.ClientSessionRepository.revoke_by_sid(
+            sid, now=datetime.now(timezone.utc)
+        )
+        if changed:
+            await disconnect_session_sockets(sid)
+        return changed
+
     async def revoke(self, refresh_token: str, client_id: str) -> bool:
         payload, error = self.AuthService.decode_token(refresh_token)
         if (
@@ -123,6 +158,4 @@ class ClientSessionService(Service):
             or getattr(payload, "client_id", None) != client_id
         ):
             return False
-        return await self.ClientSessionRepository.revoke(
-            refresh_hash=hash_secret(refresh_token), now=datetime.now(timezone.utc)
-        )
+        return await self.revoke_session(getattr(payload, "sid", None))

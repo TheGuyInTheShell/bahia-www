@@ -1,5 +1,6 @@
 from core.lib.decorators.injectable import injectable
 from core.config.settings import settings
+import secrets
 import time
 from typing import Union
 from loguru import logger
@@ -206,7 +207,14 @@ class AuthService(Service):
         else:
             expires = current_time + int(expires_time)
         copy_user = data.copy()
-        copy_user.update({"exp": expires, "type": "refresh", "iat": current_time})
+        copy_user.update(
+            {
+                "exp": expires,
+                "type": "refresh",
+                "iat": current_time,
+                "jti": secrets.token_urlsafe(16),
+            }
+        )
         token_jwt = jwt.encode(
             copy_user, key=self.SECRET_KEY_JWT, algorithm=self.USED_ALGORITHM
         )
@@ -268,33 +276,6 @@ class AuthService(Service):
             seconds_remaining=max(0, exp - now) if exp else 0,
             has_refresh_cookie=has_refresh_cookie,
         ), None
-
-    @handle_sync_errors
-    def refresh_tokens(self, refresh_token: str) -> ServiceResult[tuple[str, str]]:
-        """Valida un refresh token y devuelve un nuevo par (access, refresh)."""
-        payload, error = self.decode_token(refresh_token)
-        if error:
-            raise error
-        if not payload or getattr(payload, "type", "") != "refresh":
-            raise TokenError("Invalid token type")
-
-        user_data = {
-            "sub": payload.sub,
-            "email": getattr(payload, "email", ""),
-            "role": getattr(payload, "role", ""),
-            "full_name": getattr(payload, "full_name", ""),
-            "id": getattr(payload, "id", None),
-        }
-
-        new_access_token, err = self.create_token(data=user_data)
-        if err or not new_access_token:
-            raise err or TokenError("Failed to create access token")
-            
-        new_refresh_token, err = self.create_refresh_token(data=user_data)
-        if err or not new_refresh_token:
-            raise err or TokenError("Failed to create refresh token")
-            
-        return (new_access_token, new_refresh_token), None
 
     @injectable
     @handle_service_errors

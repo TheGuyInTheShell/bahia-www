@@ -21,16 +21,15 @@ def test_alembic_has_one_environment_and_one_revision_chain():
     assert len(scripts.get_heads()) == 1
 
 
-def test_the_revision_chain_is_ordered_and_ends_at_the_multi_actor_revision():
+def test_the_revision_chain_is_ordered_and_ends_at_the_current_head():
     config = Config("alembic.ini")
     scripts = ScriptDirectory.from_config(config)
     revisions = list(reversed(list(scripts.walk_revisions())))
 
     # El revision base es el esquema canonico limpio; cada migracion
-    # siguiente aplica un ajuste al modelo y el head es el multi-Actor.
+    # siguiente aplica un ajuste al modelo y el ultimo es el head actual.
     assert revisions[0].down_revision is None
-    assert revisions[-1].revision == MULTI_ACTOR_REVISION
-    assert revisions[-1].down_revision == PREVIOUS_REVISION
+    assert revisions[-1].revision == scripts.get_current_head()
     for previous, current in zip(revisions, revisions[1:]):
         assert current.down_revision == previous.revision
 

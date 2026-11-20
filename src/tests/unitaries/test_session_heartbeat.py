@@ -95,6 +95,45 @@ def service() -> AuthService:
     return AuthService()
 
 
+class FakeSessionService:
+    """Rotación server-side mínima para aislar el middleware de la BD."""
+
+    def __init__(self, auth: AuthService, valid: bool = True) -> None:
+        self.auth = auth
+        self.valid = valid
+        self.rotations: list[tuple[str, str]] = []
+
+    async def rotate_tokens(self, refresh_token: str, client_id: str):
+        from src.api.auth.types import TokenResponse
+        import time
+
+        self.rotations.append((refresh_token, client_id))
+        if not self.valid:
+            return None
+        claims = {**USER_CLAIMS, "sid": "session-abc", "client_id": client_id}
+        access_token, _ = self.auth.create_token(data=claims)
+        refresh_token_new, _ = self.auth.create_refresh_token(data=claims)
+        assert access_token and refresh_token_new
+        return TokenResponse(
+            access_token=access_token,
+            expires_in=3600,
+            refresh_token=refresh_token_new,
+        )
+
+
+def install_session_service(monkeypatch, fake: FakeSessionService) -> None:
+    from core.lib.register import container
+
+    real_resolve = container.resolve
+
+    def fake_resolve(cls, _real=real_resolve):
+        if cls.__name__ == "ClientSessionService":
+            return fake
+        return _real(cls)
+
+    monkeypatch.setattr(container, "resolve", fake_resolve)
+
+
 @pytest.fixture
 def valid_refresh(service: AuthService) -> str:
     token, error = service.create_refresh_token(data=USER_CLAIMS)
@@ -154,13 +193,17 @@ def test_session_info_rejects_refresh_type(service: AuthService, valid_refresh: 
 
 
 async def test_middleware_recovers_expired_session(
-    service: AuthService, expired_access: str, valid_refresh: str
+    service: AuthService, expired_access: str, valid_refresh: str, monkeypatch
 ):
+    session_service = FakeSessionService(service)
+    install_session_service(monkeypatch, session_service)
     recorder = Recorder()
     middleware = SessionRefreshMiddleware(recorder)
     scope = make_scope(access=expired_access, refresh=valid_refresh)
 
     sent = await run_middleware(middleware, scope)
+
+    assert session_service.rotations == [(valid_refresh, "bahia-web")]
 
     # 1. El downstream (resolver) recibió un access token nuevo y válido.
     assert recorder.scope is not None
@@ -192,7 +235,10 @@ async def test_middleware_passthrough_when_access_valid(valid_access: str, valid
     assert set_cookie_headers(sent) == []
 
 
-async def test_middleware_passthrough_when_refresh_invalid(expired_access: str):
+async def test_middleware_passthrough_when_refresh_invalid(
+    expired_access: str, service: AuthService, monkeypatch
+):
+    install_session_service(monkeypatch, FakeSessionService(service, valid=False))
     recorder = Recorder()
     middleware = SessionRefreshMiddleware(recorder)
     scope = make_scope(access=expired_access, refresh="not-a-jwt")
@@ -202,6 +248,25 @@ async def test_middleware_passthrough_when_refresh_invalid(expired_access: str):
     # Sin recuperación: el resolver hará su 302 a /sign/in (flujo intacto).
     assert scope_cookie_header(recorder.scope) == scope_cookie_header(scope)
     assert set_cookie_headers(sent) == []
+
+
+@pytest.mark.parametrize("path", ["/partials/sign/in", "/partials/sign/out"])
+async def test_middleware_never_overrides_credential_mutation(
+    path: str, expired_access: str, valid_refresh: str, service: AuthService, monkeypatch
+):
+    """Sign-in/out write their own cookies: rotating here would win the last
+    Set-Cookie and leave the previous account authenticated."""
+    session_service = FakeSessionService(service)
+    install_session_service(monkeypatch, session_service)
+    recorder = Recorder()
+    middleware = SessionRefreshMiddleware(recorder)
+    scope = make_scope(path=path, access=expired_access, refresh=valid_refresh)
+
+    sent = await run_middleware(middleware, scope)
+
+    assert session_service.rotations == []
+    assert set_cookie_headers(sent) == []
+    assert scope_cookie_header(recorder.scope) == scope_cookie_header(scope)
 
 
 async def test_middleware_passthrough_without_refresh_cookie(expired_access: str):
@@ -242,8 +307,11 @@ async def test_middleware_passthrough_non_http():
     assert set_cookie_headers(sent) == []
 
 
-async def test_middleware_recovers_when_access_missing(valid_refresh: str):
+async def test_middleware_recovers_when_access_missing(
+    valid_refresh: str, service: AuthService, monkeypatch
+):
     """Access borrado/ausente + refresh válido → también recupera sesión."""
+    install_session_service(monkeypatch, FakeSessionService(service))
     recorder = Recorder()
     middleware = SessionRefreshMiddleware(recorder)
     scope = make_scope(refresh=valid_refresh)

@@ -41,6 +41,23 @@ class ClientSessionRepository(Repository):
         return ClientSessionData.model_validate(session) if session else None
 
     @injectable
+    async def get_active_by_sid(
+        self,
+        sid: str,
+        now: datetime,
+        db: AsyncSession = Depends(get_async_db),
+    ) -> ClientSessionData | None:
+        result = await db.execute(
+            select(ClientSession).where(
+                ClientSession.sid == sid,
+                ClientSession.revoked_at.is_(None),
+                ClientSession.expires_at > now,
+            )
+        )
+        session = result.scalar_one_or_none()
+        return ClientSessionData.model_validate(session) if session else None
+
+    @injectable
     async def rotate(
         self,
         old_refresh_hash: str,
@@ -62,16 +79,21 @@ class ClientSessionRepository(Repository):
         return changed
 
     @injectable
-    async def revoke(
+    async def revoke_by_sid(
         self,
-        refresh_hash: str,
+        sid: str,
         now: datetime,
         db: AsyncSession = Depends(get_async_db),
     ) -> bool:
+        """Revoca la sesión por su id, no por el hash rotado del refresh.
+
+        El presentador ya demostró posesión de un token firmado de esta
+        sesión; cualquier rotación intermedia no debe impedir el logout.
+        """
         result = await db.execute(
             update(ClientSession)
             .where(
-                ClientSession.refresh_hash == refresh_hash,
+                ClientSession.sid == sid,
                 ClientSession.revoked_at.is_(None),
             )
             .values(revoked_at=now)

@@ -4,6 +4,10 @@ from core.config.settings import settings
 from core.lib.source import Source, Apis
 
 from src.modules.auth.services import AuthService
+from src.modules.auth.client_sessions.services import (
+    ClientSessionService,
+    WEB_CLIENT_ID,
+)
 from src.modules.users.services import UsersService
 from sqlalchemy.ext.asyncio import AsyncSession
 from core.database import get_async_db
@@ -16,13 +20,14 @@ from core.lib.i18n.dependencies import get_translator
 from src.app.partials.sign.continuation import safe_local_continuation
 
 @Source.apis
-@Services(AuthService, UsersService)
+@Services(AuthService, UsersService, ClientSessionService)
 class SignPartial(Partial):
 
     Apis: Apis
 
 
     AuthService: "AuthService"
+    ClientSessionService: "ClientSessionService"
     # UserService: "UsersService"
 
     @Post("/in", response_class=HTMLResponse)
@@ -49,29 +54,13 @@ class SignPartial(Partial):
             # Retornamos 200 para que HTMX pueda procesar el swap (ya que ignora los 401 por defecto)
             return HTMLResponse(content=content, status_code=200)
 
-        access_token, error = self.AuthService.create_token(
-            data={
-                "sub": user.username,
-                "email": user.email,
-                "role": user.role,
-                "full_name": user.full_name,
-                "id": user.id,
-            }
-        )
-        if error or not access_token:
+        try:
+            tokens = await self.ClientSessionService.issue_tokens(user, WEB_CLIENT_ID)
+        except ValueError:
             return HTMLResponse(content=translator("htmx.sign_in.token_error", "Error creating access token", area="htmx"), status_code=500)
 
-        refresh_token, error = self.AuthService.create_refresh_token(
-            data={
-                "sub": user.username,
-                "email": user.email,
-                "role": user.role,
-                "full_name": user.full_name,
-                "id": user.id,
-            }
-        )
-        if error or not refresh_token:
-            return HTMLResponse(content=translator("htmx.sign_in.refresh_token_error", "Error creating refresh token", area="htmx"), status_code=500)
+        access_token = tokens.access_token
+        refresh_token = tokens.refresh_token
 
         content = to_xml(
             Div(
@@ -109,7 +98,24 @@ class SignPartial(Partial):
         return response
 
     @Get("/out", response_class=HTMLResponse)
-    def sign_out_partial(self) -> HTMLResponse:
+    async def sign_out_partial(self, request: Request) -> HTMLResponse:
+
+        revoked = False
+        refresh_token = request.cookies.get("refresh_token")
+        if refresh_token:
+            revoked = await self.ClientSessionService.revoke(
+                refresh_token, WEB_CLIENT_ID
+            )
+        if not revoked:
+            access_token = request.cookies.get("access_token")
+            if access_token:
+                payload, _ = self.AuthService.decode_token(access_token)
+                if payload is not None and getattr(
+                    payload, "client_id", None
+                ) == WEB_CLIENT_ID:
+                    await self.ClientSessionService.revoke_session(
+                        getattr(payload, "sid", None)
+                    )
 
         response = HTMLResponse(content="", status_code=303)
         response.delete_cookie("access_token")

@@ -14,6 +14,7 @@ class TokenData(BaseModel):
     iss: str | None = None
     type: str | None = None
     client_id: str | None = None
+    sid: str | None = None
     otp_enabled: bool = False
 
 

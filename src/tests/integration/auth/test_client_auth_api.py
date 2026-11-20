@@ -23,6 +23,115 @@ def test_public_client_auth_routes_are_registered(client):
     assert "/api/v1/auth/session" in paths
 
 
+def test_protected_api_rejects_an_access_token_whose_session_ended(client):
+    from src.modules.auth.services import AuthService
+
+    token, error = AuthService().create_token(
+        data={"sub": "alice", "id": 23, "role": "1", "sid": "revoked-session"}
+    )
+    assert error is None and token is not None
+
+    with patch(
+        "src.modules.auth.client_sessions.services.ClientSessionService.is_active",
+        new_callable=AsyncMock,
+        return_value=False,
+    ):
+        response = client.get(
+            "/api/v1/extension/manifests",
+            params={
+                "client": "gemini-web",
+                "domain": "gemini.google.com",
+                "extension_version": "1.0.0",
+            },
+            headers={"Authorization": f"Bearer {token}"},
+        )
+
+    assert response.status_code == 401
+
+
+def test_web_refresh_rotates_through_the_server_side_session(client):
+    from src.api.auth.types import TokenResponse
+
+    with patch(
+        "src.modules.auth.client_sessions.services.ClientSessionService.rotate_tokens",
+        new_callable=AsyncMock,
+        return_value=TokenResponse(
+            access_token="new-access.jwt",
+            expires_in=3600,
+            refresh_token="new-refresh.jwt",
+        ),
+    ) as rotate:
+        client.cookies.set("refresh_token", "web-refresh.jwt", path="/")
+        try:
+            response = client.post("/api/v1/auth/refresh")
+        finally:
+            client.cookies.delete("refresh_token")
+
+    assert response.status_code == 200
+    rotate.assert_awaited_once_with("web-refresh.jwt", "bahia-web")
+    assert client.cookies.get("access_token") == "new-access.jwt"
+
+
+def test_web_refresh_rejects_a_session_that_is_no_longer_active(client):
+    with patch(
+        "src.modules.auth.client_sessions.services.ClientSessionService.rotate_tokens",
+        new_callable=AsyncMock,
+        return_value=None,
+    ):
+        client.cookies.set("refresh_token", "replayed.jwt", path="/")
+        try:
+            response = client.post("/api/v1/auth/refresh")
+        finally:
+            client.cookies.delete("refresh_token")
+
+    assert response.status_code == 401
+    assert client.cookies.get("access_token") is None
+
+
+def test_web_sign_out_revokes_the_server_side_session(client):
+    with patch(
+        "src.modules.auth.client_sessions.services.ClientSessionService.revoke",
+        new_callable=AsyncMock,
+        return_value=True,
+    ) as revoke:
+        client.cookies.set("refresh_token", "web-refresh.jwt", path="/")
+        try:
+            response = client.get("/partials/sign/out", follow_redirects=False)
+        finally:
+            client.cookies.delete("refresh_token")
+
+    assert response.status_code == 303
+    revoke.assert_awaited_once_with("web-refresh.jwt", "bahia-web")
+
+
+def test_web_sign_out_revokes_from_the_access_token_when_refresh_is_gone(client):
+    from src.modules.auth.services import AuthService
+
+    token, error = AuthService().create_token(
+        data={
+            "sub": "alice",
+            "id": 23,
+            "role": "1",
+            "sid": "web-session",
+            "client_id": "bahia-web",
+        }
+    )
+    assert error is None and token is not None
+    with patch(
+        "src.modules.auth.client_sessions.services.ClientSessionService.revoke_session",
+        new_callable=AsyncMock,
+        return_value=True,
+    ) as revoke_session:
+        client.cookies.set("access_token", token, path="/")
+        try:
+            response = client.get("/partials/sign/out", follow_redirects=False)
+        finally:
+            client.cookies.delete("access_token")
+
+    assert response.status_code == 303
+    revoke_session.assert_awaited_once_with("web-session")
+
+
 def test_extension_cors_does_not_trust_every_chrome_extension(client):
     from fastapi.middleware.cors import CORSMiddleware
 

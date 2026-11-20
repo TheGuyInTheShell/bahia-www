@@ -13,7 +13,10 @@ from core.security.guards import guard
 
 from src.modules.auth.services import AuthService
 from src.modules.auth.client_grants.services import ClientGrantService
-from src.modules.auth.client_sessions.services import ClientSessionService
+from src.modules.auth.client_sessions.services import (
+    ClientSessionService,
+    WEB_CLIENT_ID,
+)
 from src.api.auth.types import (
     DeviceCodeRequest,
     DeviceDecisionRequest,
@@ -39,6 +42,10 @@ class AuthController(Controller):
             return None
         payload, error = self.AuthService.decode_token(token)
         if error or not payload or getattr(payload, "type", "") != "access":
+            return None
+        if not await self.ClientSessionService.is_active(
+            getattr(payload, "sid", None)
+        ):
             return None
         user, error = await self.AuthService.get_current_user(token=token)
         if error or not user:
@@ -225,15 +232,20 @@ class AuthController(Controller):
         if not refresh_token:
             return JSONResponse(status_code=401, content={"detail": "Refresh token missing"})
 
-        tokens, error = self.AuthService.refresh_tokens(refresh_token)
+        tokens = await self.ClientSessionService.rotate_tokens(
+            refresh_token, WEB_CLIENT_ID
+        )
 
-        if error or not tokens:
+        if tokens is None:
             resp = JSONResponse(status_code=401, content={"detail": "Invalid or expired refresh token"})
             resp.delete_cookie("access_token")
             resp.delete_cookie("refresh_token", path="/")
             return resp
 
-        new_access_token, new_refresh_token = tokens
+        new_access_token, new_refresh_token = (
+            tokens.access_token,
+            tokens.refresh_token,
+        )
         resp = JSONResponse(status_code=200, content={"success": True})
         is_secure = settings.COOKIE_SECURE
 
@@ -259,6 +271,14 @@ class AuthController(Controller):
         """Return identity and JWT TTLs for the active cookie session."""
         access_token = request.cookies.get("access_token")
         has_refresh_cookie = request.cookies.get("refresh_token") is not None
+        if access_token:
+            payload, _ = self.AuthService.decode_token(access_token)
+            if payload is not None and not await self.ClientSessionService.is_active(
+                getattr(payload, "sid", None)
+            ):
+                return JSONResponse(
+                    status_code=401, content={"detail": "No hay sesión activa"}
+                )
         info, error = self.AuthService.session_info(
             access_token=access_token, has_refresh_cookie=has_refresh_cookie
         )

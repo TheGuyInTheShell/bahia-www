@@ -9,6 +9,7 @@ from core.database import BasicBaseAsync
 class ClientSession(BasicBaseAsync):
     __tablename__ = "auth_client_sessions"
 
+    sid: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
     client_id: Mapped[str] = mapped_column(String(100), nullable=False)
     user_id: Mapped[int] = mapped_column(Integer, nullable=False)
     refresh_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
