@@ -5,7 +5,7 @@ description: Autenticación web y API de primera parte con JWT, refresh tokens, 
 resource: src/modules/auth/
 tags: [module, auth, jwt, otp, shield, security]
 status: stable
-generated: { by: openai/gpt-6-luna, at: 2026-10-23T00:00:00Z }
+generated: { by: openai/gpt-6-luna, at: 2026-12-07T00:00:00Z }
 sources:
   - id: auth-module
     resource: src/modules/auth/
@@ -39,7 +39,7 @@ rotativo y revocación registrada; se persisten hashes de los secretos.
 - `schemas.py`: usuarios, credenciales, tokens y requests de OTP.
 - `repository.py`: lectura por username y bootstrap del owner; devuelve schemas.
 - `services.py`: autenticación, tokens, sesión y OTP.
-- `shields.py`: `AuthShieldApi`, `AuthShieldApp` y `AuthSocketShield`.
+- `shields.py`: `AuthShieldApi`, `AuthShieldMCP`, `AuthShieldApp` y `AuthSocketShield`.
 - `exceptions.py`: errores de autenticación, token, OTP y usuario.
 - `types.py`: `SessionInfo`, `TokenData`.
 - `client_grants/`: persistencia y ciclo de vida de códigos PKCE y
@@ -67,3 +67,7 @@ Los resolvers son usados por `main.py` durante el escaneo de permisos.
 Expone `/api/v1/auth/refresh` y `/api/v1/auth/session` para la sesión web, más
 `/api/v1/auth/authorize`, `/device/code`, `/device/verify`, `/token` y `/revoke`
 para clientes API — ver [API](../api/).
+
+`AuthShieldMCP` no hereda el bypass de permisos habilitado para la API en modo
+desarrollo: toda herramienta MCP exige Bearer de tipo access, sesión vigente y
+permiso de rol.

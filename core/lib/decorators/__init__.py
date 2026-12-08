@@ -14,6 +14,7 @@ from core.lib.decorators.http_methods import (
     route_registry,
 )
 from core.lib.decorators.services import Services
+from core.lib.decorators.mcp import Tool, ToolDefinition
 
 __all__: list[str] = [
     "Delete",
@@ -28,4 +29,6 @@ __all__: list[str] = [
     "RouteRegistry",
     "route_registry",
     "Services",
+    "Tool",
+    "ToolDefinition",
 ]

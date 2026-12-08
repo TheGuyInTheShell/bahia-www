@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.templating import Jinja2Templates
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from fastmcp.server.auth.providers.jwt import JWTVerifier
 
 from core.lib.register.auto_router_api import auto_router_api
 from core.lib.register.auto_router_templates import auto_router_templates
@@ -16,6 +17,7 @@ from core.lib.register.plugin_loader import plugin_lifespan
 from core.lib.register.extension_loader import load_extensions
 from core.lib.register.auto_router_sockets import auto_router_sockets
 from core.lib.register.auto_router_partials import auto_router_partials
+from core.lib.register.auto_router_mcp import auto_router_mcp
 from core.lib.register.addon_loader import load_addons
 from core.lib.hooks.lifespan import on_app_init
 from core.lib.register.plugin_loader import load_lifespan_modules
@@ -54,7 +56,7 @@ def init_shield_permissions(app: FastAPI):
     from core.database import SessionAsync
     from core.database.models_registry import import_models
     from src.modules.permissions.services import PermissionsService
-    from src.modules.auth.shields import AuthShieldApi, AuthShieldApp
+    from src.modules.auth.shields import AuthShieldApi, AuthShieldApp, AuthShieldMCP
 
     import_models()
     perm_service = PermissionsService()
@@ -73,6 +75,12 @@ def init_shield_permissions(app: FastAPI):
         callback=lambda d: None,
         context="WEB",
         resolver=AuthShieldApp(),
+    )
+    Shield.scan(
+        path="src/mcp",
+        callback=lambda d: None,
+        context="MCP",
+        resolver=AuthShieldMCP(),
     )
     for source_path, source_context in getattr(app.state, "addon_shield_sources", []):
         resolver = AuthShieldApi() if source_context == "API" else AuthShieldApp()
@@ -132,6 +140,18 @@ auto_router_api(
     app=app,
     controllers_path="src/api",
     prefix="/api/v1",
+)
+
+# MCP endpoints use Bahía access tokens; Shield rechecks each session and role.
+auto_router_mcp(
+    app=app,
+    controllers_path="src/mcp",
+    prefix="/mcp",
+    auth=JWTVerifier(
+        public_key=settings.JWT_KEY,
+        algorithm=settings.JWT_ALG,
+        base_url=settings.URL,
+    ),
 )
 
 load_addons(

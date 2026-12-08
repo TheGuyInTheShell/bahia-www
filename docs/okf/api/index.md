@@ -20,6 +20,9 @@ método, `Shield.need`, schemas de entrada/salida y services inyectados.
 
 ## Superficies
 
+Además de HTTP, el backend monta la interfaz agnóstica de herramientas
+[MCP Knowledge](./mcp.md) bajo `/mcp/knowledge`.
+
 | Base | Controller | Rutas | Estado |
 |---|---|---|---|
 | `/admin_permissions` | `AdminPermissionsController` | 1 | OK |

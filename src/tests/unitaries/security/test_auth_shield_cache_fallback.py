@@ -7,7 +7,7 @@ from starlette.requests import Request
 
 from core.config.settings import settings
 from core.lib.base.cache_provider import NoOpCacheProvider
-from src.modules.auth.shields import AuthShieldApi
+from src.modules.auth.shields import AuthShieldApi, AuthShieldMCP
 
 
 def make_request(app: FastAPI) -> Request:
@@ -26,8 +26,12 @@ def make_request(app: FastAPI) -> Request:
     )
 
 
-def make_resolver(has_permission: bool, session_active: bool = True) -> AuthShieldApi:
-    resolver = object.__new__(AuthShieldApi)
+def make_resolver(
+    has_permission: bool,
+    session_active: bool = True,
+    resolver_class: type[AuthShieldApi] = AuthShieldApi,
+) -> AuthShieldApi:
+    resolver = object.__new__(resolver_class)
     resolver.AuthService = SimpleNamespace(
         decode_token=lambda token: (
             SimpleNamespace(type="access", role="7", sid="session-abc"),
@@ -122,3 +126,58 @@ async def test_auth_shield_denies_a_revoked_or_legacy_session(monkeypatch):
     assert exc_info.value.status_code == 401
     permissions = cast(Any, resolver.PermissionsService)
     assert permissions.check_calls == []
+
+
+@pytest.mark.asyncio
+async def test_mcp_shield_requires_a_request_even_in_development(monkeypatch):
+    monkeypatch.setattr(settings, "MODE", "DEVELOPMENT")
+    resolver = object.__new__(AuthShieldMCP)
+
+    with pytest.raises(HTTPException) as exc_info:
+        await resolver.resolve(
+            name="knowledge.documents.read",
+            type_str="mcp",
+            action="read",
+            context="MCP",
+            scopes=None,
+            request=None,
+        )
+
+    assert exc_info.value.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_mcp_shield_checks_role_permission_in_development(monkeypatch):
+    monkeypatch.setattr(settings, "MODE", "DEVELOPMENT")
+    app = FastAPI()
+    resolver = make_resolver(False, resolver_class=AuthShieldMCP)
+
+    with pytest.raises(HTTPException) as exc_info:
+        await resolver.resolve(
+            name="knowledge.documents.read",
+            type_str="mcp",
+            action="read",
+            context="MCP",
+            scopes=None,
+            request=make_request(app),
+        )
+
+    assert exc_info.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_api_shield_keeps_existing_development_bypass(monkeypatch):
+    monkeypatch.setattr(settings, "MODE", "DEVELOPMENT")
+    resolver = object.__new__(AuthShieldApi)
+
+    assert (
+        await resolver.resolve(
+            name="reports:read",
+            type_str="endpoint",
+            action="read",
+            context="API",
+            scopes=None,
+            request=None,
+        )
+        is True
+    )

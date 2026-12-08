@@ -14,6 +14,8 @@ from core.lib.register.exceptions import (
 from core.lib.register.template import Template
 from core.lib.register.service import Service
 from core.lib.register.partial import Partial
+from core.lib.register.mcp import MCP
+from core.lib.register.auto_router_mcp import auto_router_mcp
 from core.lib.source import Source, Apis, Pages, Partials, RouteInfo
 
 __all__: list[str] = [
@@ -35,4 +37,6 @@ __all__: list[str] = [
     "Pages",
     "Partials",
     "RouteInfo",
+    "MCP",
+    "auto_router_mcp",
 ]

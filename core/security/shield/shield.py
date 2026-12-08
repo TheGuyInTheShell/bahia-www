@@ -95,6 +95,42 @@ class Shield:
             result = await result
         return bool(result)
 
+    @classmethod
+    async def authorize(cls, func: Any, request: Request) -> None:
+        """Enforce every ``@Shield.need`` declaration outside FastAPI routing.
+
+        Transports such as MCP do not execute FastAPI ``Depends`` attached by
+        ``@need``; this method applies the same resolver checks at invocation.
+        """
+        permissions = getattr(func, "__shield_permissions__", ())
+        if not permissions:
+            raise HTTPException(status_code=403, detail="No permission declared.")
+
+        for permission in permissions:
+            context = (
+                permission.get("context")
+                or cls._context_from_callable(func)
+                or "Global"
+            )
+            resolver = cls._resolver_for(context, func)
+            allowed = await cls._resolve_permission(
+                resolver,
+                name=permission["name"],
+                type_str=permission["type"],
+                action=permission["action"],
+                context=context,
+                scopes=permission.get("scopes"),
+                request=request,
+            )
+            if not allowed:
+                raise HTTPException(
+                    status_code=403,
+                    detail=(
+                        f"No tienes el permiso requerido: {permission['name']} "
+                        f"(acción: {permission['action']})"
+                    ),
+                )
+
     @staticmethod
     def _argument_specs(method_obj: Any) -> list[dict[str, Any]]:
         try:

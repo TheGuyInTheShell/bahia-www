@@ -23,6 +23,7 @@ class AuthShieldApi(ResolverProvider):
     PermissionsService: PermissionsService
     AuthService: AuthService
     ClientSessionService: ClientSessionService
+    strict_authentication = False
 
     async def resolve(
         self,
@@ -35,7 +36,7 @@ class AuthShieldApi(ResolverProvider):
         **kwargs: Any,
     ):
         try:
-            if settings.MODE == "DEVELOPMENT":
+            if settings.MODE == "DEVELOPMENT" and not self.strict_authentication:
                 return True
             if not request:
                 raise HTTPException(
@@ -109,6 +110,12 @@ class AuthShieldApi(ResolverProvider):
             # instead of masking them as 403.
             logger.error(f"[AuthShield] Unexpected error during resolution: {str(e)}")
             raise e
+
+
+class AuthShieldMCP(AuthShieldApi):
+    """MCP tools always require an active Bahía session and role permission."""
+
+    strict_authentication = True
 
 
 @Services(PermissionsService, AuthService, ClientSessionService)
