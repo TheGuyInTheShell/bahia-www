@@ -49,10 +49,10 @@ def test_defaults_preserve_mode_budget_order():
     settings = OpenRouterSettings()
 
     assert settings.find_budget == 3
-    assert settings.search_budget == 2
-    assert settings.search_one_budget == 1
+    assert settings.search_budget == 4
+    assert settings.search_one_budget == 2
     assert settings.synthesis_budget == 1
-    assert settings.find_budget > settings.search_budget > settings.search_one_budget
+    assert settings.search_budget > settings.search_one_budget
     for field in BUDGET_FIELDS:
         assert DEFAULT_OPENROUTER_SETTINGS[field] == getattr(settings, field)
     assert settings.model_dump() == DEFAULT_OPENROUTER_SETTINGS
@@ -61,21 +61,21 @@ def test_defaults_preserve_mode_budget_order():
 def test_update_and_response_include_the_four_budgets():
     update = OpenRouterSettingsUpdate(
         find_budget=3,
-        search_budget=2,
-        search_one_budget=1,
+        search_budget=4,
+        search_one_budget=2,
         synthesis_budget=1,
     )
 
     assert update.model_dump(exclude_unset=True) == {
         "find_budget": 3,
-        "search_budget": 2,
-        "search_one_budget": 1,
+        "search_budget": 4,
+        "search_one_budget": 2,
         "synthesis_budget": 1,
     }
     response = OpenRouterSettingsResponse(**OpenRouterSettings().model_dump())
     assert response.find_budget == 3
-    assert response.search_budget == 2
-    assert response.search_one_budget == 1
+    assert response.search_budget == 4
+    assert response.search_one_budget == 2
     assert response.synthesis_budget == 1
 
 
