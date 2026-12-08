@@ -40,8 +40,8 @@
     "semantic_hash": ""
   },
   "core/config/settings.py": {
-    "mtime": 1794852776.4334557,
-    "ast_hash": "2e207eccee95cb8f39c02fbcc484f3e6",
+    "mtime": 1796740147.9850066,
+    "ast_hash": "1616a5ba55b6a2257ff3d78e458ffb03",
     "semantic_hash": ""
   },
   "core/database/__init__.py": {
@@ -565,8 +565,8 @@
     "semantic_hash": ""
   },
   "main.py": {
-    "mtime": 1796673710.4542725,
-    "ast_hash": "6b2144fadecb0f7e9f0e67922ce6547c",
+    "mtime": 1796755032.3033063,
+    "ast_hash": "fecd10cbb4331edaf14f0995b8dc853e",
     "semantic_hash": ""
   },
   "nodemon.json": {
@@ -1245,8 +1245,8 @@
     "semantic_hash": ""
   },
   "src/api/auth/controller.py": {
-    "mtime": 1795181777.264932,
-    "ast_hash": "f9472b1ceaea632f39501516167afb6d",
+    "mtime": 1796740398.49444,
+    "ast_hash": "c501df5929151425b87d3d01b1849bd4",
     "semantic_hash": ""
   },
   "src/api/auth/types.py": {
@@ -1965,8 +1965,8 @@
     "semantic_hash": ""
   },
   "src/modules/auth/client_sessions/services.py": {
-    "mtime": 1795184226.3999674,
-    "ast_hash": "651b5a6489d9c56bf6b25d63aa7b2646",
+    "mtime": 1796740398.4881747,
+    "ast_hash": "4875eedba5137354e15aaed38c246503",
     "semantic_hash": ""
   },
   "src/modules/auth/exceptions.py": {
@@ -1990,13 +1990,13 @@
     "semantic_hash": ""
   },
   "src/modules/auth/shields.py": {
-    "mtime": 1796672985.1659222,
-    "ast_hash": "631cadf3dd14b9aabbf48456ae6e0580",
+    "mtime": 1796740398.504696,
+    "ast_hash": "c221027a9eac36dbf247de3d40e8b22c",
     "semantic_hash": ""
   },
   "src/modules/auth/types.py": {
-    "mtime": 1795181542.6780531,
-    "ast_hash": "35a32e40a58137f3e1506290d9e9d49d",
+    "mtime": 1796740418.860559,
+    "ast_hash": "a70d017d25148f4d65fa312f2576c825",
     "semantic_hash": ""
   },
   "src/modules/documents/__init__.py": {
@@ -2960,8 +2960,8 @@
     "semantic_hash": ""
   },
   "src/tests/integration/auth/test_client_auth_api.py": {
-    "mtime": 1795184201.6061404,
-    "ast_hash": "55ab84010fdf6eed49c0d3be904e8067",
+    "mtime": 1796755087.0098433,
+    "ast_hash": "8ad35c2d6064f4b7ef87c5e6229fcfc2",
     "semantic_hash": ""
   },
   "src/tests/integration/bahia/test_bahia_api.py": {
@@ -3140,8 +3140,8 @@
     "semantic_hash": ""
   },
   "src/tests/unitaries/test_client_session_service.py": {
-    "mtime": 1795184146.5446448,
-    "ast_hash": "d310232ea273c37e021e5f51dad6e2c4",
+    "mtime": 1796740588.3992639,
+    "ast_hash": "e67e6e393a3929fcc152d9b0561293a2",
     "semantic_hash": ""
   },
   "src/tests/unitaries/test_client_sessions_repository.py": {
@@ -3365,8 +3365,8 @@
     "semantic_hash": ""
   },
   "docs/okf/modules/auth.md": {
-    "mtime": 1796673488.9125588,
-    "ast_hash": "6505e58229c189c918e271dd9b127e3c",
+    "mtime": 1796739905.7964427,
+    "ast_hash": "392ee15a7841802d5a0433761f47692f",
     "semantic_hash": ""
   },
   "docs/okf/modules/bahia.md": {
@@ -4690,8 +4690,8 @@
     "semantic_hash": ""
   },
   "src/tests/unitaries/security/test_auth_shield_cache_fallback.py": {
-    "mtime": 1796673727.0594294,
-    "ast_hash": "258132509ea2f215f7651229dfac9ebf",
+    "mtime": 1796740426.8006115,
+    "ast_hash": "982a36d239ac5e178f4aafe95e264e19",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-11-12-classifier-null-safety.md": {
@@ -4810,8 +4810,8 @@
     "semantic_hash": ""
   },
   "core/lib/register/auto_router_mcp.py": {
-    "mtime": 1796672646.01466,
-    "ast_hash": "0bca25d01f02e9ecae95a76e7ea22818",
+    "mtime": 1796755032.3018284,
+    "ast_hash": "7c1880c2bb18a0a244196f94e7418bb2",
     "semantic_hash": ""
   },
   "core/lib/register/mcp.py": {
@@ -4820,8 +4820,8 @@
     "semantic_hash": ""
   },
   "core/tests/test_mcp_registry.py": {
-    "mtime": 1796672563.1371593,
-    "ast_hash": "597eba50abf94be8022b960e5251e1cb",
+    "mtime": 1796755101.121583,
+    "ast_hash": "561c9df9cab5710e8db11c18c146c2ef",
     "semantic_hash": ""
   },
   "src/mcp/knowledge/controller.py": {
@@ -4830,8 +4830,8 @@
     "semantic_hash": ""
   },
   "docs/okf/api/mcp.md": {
-    "mtime": 1796673488.914022,
-    "ast_hash": "bf5b352eb6696a28bc8c284e683eb0d9",
+    "mtime": 1796755042.0614815,
+    "ast_hash": "fac9220138d14a60b91f1c62277f8307",
     "semantic_hash": ""
   }
 }

@@ -6,10 +6,23 @@ from core.lib.register.mcp import MCP
 mcp_registry = importlib.import_module("core.lib.register.auto_router_mcp")
 
 
-def test_mcp_route_uses_nested_directory_names() -> None:
-    assert mcp_registry._compute_mcp_route(
-        "src/mcp/knowledge/contributions", "src/mcp", "/mcp"
-    ) == "/mcp/knowledge/contributions"
+def test_mcp_server_uses_one_generic_endpoint() -> None:
+    from fastapi import FastAPI
+    from fastmcp.server.auth.providers.jwt import JWTVerifier
+
+    app = FastAPI()
+    mcp_registry.auto_router_mcp(
+        app,
+        "src/mcp",
+        auth=JWTVerifier(
+            public_key="test-key",
+            algorithm="HS256",
+            base_url="http://localhost",
+        ),
+        prefix="/mcp",
+    )
+
+    assert any(getattr(route, "path", None) == "/mcp" for route in app.routes)
 
 
 def test_mcp_tool_decorator_records_public_name_and_description() -> None:

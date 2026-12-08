@@ -22,7 +22,9 @@ class ClientSessionService(Service):
     ClientSessionRepository: ClientSessionRepository
     AuthService: AuthService
 
-    async def issue_tokens(self, user, client_id: str) -> TokenResponse:
+    async def issue_tokens(
+        self, user, client_id: str, scope: str | None = None
+    ) -> TokenResponse:
         sid = secrets.token_urlsafe(32)
         claims = {
             "sub": user.username,
@@ -33,6 +35,8 @@ class ClientSessionService(Service):
             "client_id": client_id,
             "sid": sid,
         }
+        if scope:
+            claims["scope"] = scope
         access_token, error = self.AuthService.create_token(data=claims)
         if error or not access_token:
             raise ValueError("Unable to issue access token")
@@ -90,6 +94,9 @@ class ClientSessionService(Service):
             "client_id": client_id,
             "sid": sid,
         }
+        scope = getattr(payload, "scope", None)
+        if scope:
+            claims["scope"] = scope
         access_token, error = self.AuthService.create_token(data=claims)
         if error or not access_token:
             return None

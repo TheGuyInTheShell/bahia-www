@@ -38,6 +38,33 @@ async def test_issue_tokens_binds_one_sid_to_both_tokens_and_persists_it():
 
 
 @pytest.mark.asyncio
+async def test_issue_tokens_persists_mcp_scope_in_access_and_refresh_tokens():
+    auth = AuthService()
+    repository = AsyncMock()
+    service = ClientSessionService()
+    service.AuthService = auth
+    service.ClientSessionRepository = repository
+    user = SimpleNamespace(
+        id=17,
+        username="alice",
+        email="alice@example.test",
+        role="member",
+        full_name="Alice",
+    )
+
+    response = await service.issue_tokens(
+        user,
+        "https://opencode.ai/oauth/opencode/client.json",
+        scope="knowledge.documents.read",
+    )
+
+    access_payload, _ = auth.decode_token(response.access_token)
+    refresh_payload, _ = auth.decode_token(response.refresh_token)
+    assert access_payload is not None and refresh_payload is not None
+    assert access_payload.scope == refresh_payload.scope == "knowledge.documents.read"
+
+
+@pytest.mark.asyncio
 async def test_rotate_tokens_preserves_session_id_and_rejects_replay():
     auth = AuthService()
     now = int(datetime.now(timezone.utc).timestamp())
@@ -50,6 +77,7 @@ async def test_rotate_tokens_preserves_session_id_and_rejects_replay():
             "full_name": "Alice",
             "client_id": "bahia-extension",
             "sid": "session-abc",
+            "scope": "knowledge.documents.read",
         }
     )
     assert error is None and old_refresh is not None
@@ -72,6 +100,7 @@ async def test_rotate_tokens_preserves_session_id_and_rejects_replay():
     new_refresh, _ = auth.decode_token(rotated.refresh_token)
     assert new_access is not None and new_refresh is not None
     assert new_access.sid == new_refresh.sid == "session-abc"
+    assert new_access.scope == new_refresh.scope == "knowledge.documents.read"
     assert repository.rotate.await_args.kwargs["old_refresh_hash"] != old_refresh
     assert await service.rotate_tokens(old_refresh, "bahia-extension") is None
 

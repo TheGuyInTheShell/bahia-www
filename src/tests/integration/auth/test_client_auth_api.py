@@ -23,6 +23,28 @@ def test_public_client_auth_routes_are_registered(client):
     assert "/api/v1/auth/session" in paths
 
 
+def test_oauth_discovery_publishes_opencode_cimd_and_pkce(client):
+    authorization = client.get("/.well-known/oauth-authorization-server")
+    resource = client.get("/.well-known/oauth-protected-resource/mcp")
+
+    assert authorization.status_code == 200
+    assert authorization.json()["client_id_metadata_document_supported"] is True
+    assert authorization.json()["code_challenge_methods_supported"] == ["S256"]
+    assert authorization.json()["token_endpoint_auth_methods_supported"] == ["none"]
+    assert resource.status_code == 200
+    assert resource.json()["scopes_supported"] == ["knowledge.documents.read"]
+
+
+def test_generic_mcp_endpoint_advertises_oauth_metadata(client):
+    response = client.post("/mcp/", json={})
+
+    assert response.status_code == 401
+    challenge = response.headers["www-authenticate"]
+    assert "resource_metadata=" in challenge
+    assert "/.well-known/oauth-protected-resource/mcp" in challenge
+    assert 'scope="knowledge.documents.read"' in challenge
+
+
 def test_protected_api_rejects_an_access_token_whose_session_ended(client):
     from src.modules.auth.services import AuthService
 
@@ -284,6 +306,69 @@ def test_authorize_rejects_unregistered_redirect(client, monkeypatch):
             "response_type": "code",
             "client_id": "bahia-extension",
             "redirect_uri": "https://attacker.invalid/callback",
+            "state": "state-value-long-enough",
+            "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+            "code_challenge_method": "S256",
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json() == {"error": "invalid_redirect_uri"}
+
+
+def test_authorize_accepts_opencode_loopback_callback_with_dynamic_port(client):
+    from core.config.settings import settings
+
+    with patch(
+        "src.api.auth.controller.AuthController._current_user_id",
+        new_callable=AsyncMock,
+        return_value=23,
+    ), patch(
+        "src.modules.auth.client_grants.services.ClientGrantService.create_authorization_code",
+        new_callable=AsyncMock,
+        return_value="opaque-code",
+    ):
+        response = client.get(
+            "/api/v1/auth/authorize",
+            params={
+                "response_type": "code",
+                "client_id": settings.AUTH_MCP_CLIENT_ID,
+                "redirect_uri": "http://127.0.0.1:52817/callback",
+                "state": "state-value-long-enough",
+                "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+                "code_challenge_method": "S256",
+            },
+            follow_redirects=False,
+        )
+
+    assert response.status_code == 302
+    assert response.headers["location"].startswith(
+        "http://127.0.0.1:52817/callback?code=opaque-code&state="
+    )
+
+
+@pytest.mark.parametrize(
+    "redirect_uri",
+    [
+        "http://127.0.0.1:52817/other",
+        "http://127.0.0.1/callback",
+        "http://127.0.0.1:notaport/callback",
+        "http://localhost:52817/callback?next=https://attacker.invalid",
+        "http://attacker.invalid:52817/callback",
+        "https://127.0.0.1:52817/callback",
+    ],
+)
+def test_opencode_redirect_rejects_non_loopback_or_unregistered_uri(
+    client, redirect_uri
+):
+    from core.config.settings import settings
+
+    response = client.get(
+        "/api/v1/auth/authorize",
+        params={
+            "response_type": "code",
+            "client_id": settings.AUTH_MCP_CLIENT_ID,
+            "redirect_uri": redirect_uri,
             "state": "state-value-long-enough",
             "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
             "code_challenge_method": "S256",

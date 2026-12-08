@@ -30,11 +30,19 @@ def make_resolver(
     has_permission: bool,
     session_active: bool = True,
     resolver_class: type[AuthShieldApi] = AuthShieldApi,
+    client_id: str | None = None,
+    scope: str | None = None,
 ) -> AuthShieldApi:
     resolver = object.__new__(resolver_class)
     resolver.AuthService = SimpleNamespace(
         decode_token=lambda token: (
-            SimpleNamespace(type="access", role="7", sid="session-abc"),
+            SimpleNamespace(
+                type="access",
+                role="7",
+                sid="session-abc",
+                client_id=client_id,
+                scope=scope,
+            ),
             None,
         )
     )
@@ -60,6 +68,60 @@ def make_resolver(
 
     resolver.PermissionsService = Permissions()
     return resolver
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["PRODUCTION", "DEVELOPMENT"])
+@pytest.mark.parametrize("client_id_kind", ["opencode", "device"])
+async def test_mcp_token_cannot_authorize_api_permissions(
+    monkeypatch, mode, client_id_kind
+):
+    monkeypatch.setattr(settings, "MODE", mode)
+    resolver = make_resolver(
+        has_permission=True,
+        client_id=(
+            settings.AUTH_MCP_CLIENT_ID if client_id_kind == "opencode" else "bahia-mcp"
+        ),
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        await resolver.resolve(
+            name="reports:read",
+            type_str="endpoint",
+            action="read",
+            context="API",
+            scopes=None,
+            request=make_request(FastAPI()),
+        )
+
+    assert exc_info.value.status_code == 403
+    permissions = cast(Any, resolver.PermissionsService)
+    assert permissions.get_calls == []
+
+
+@pytest.mark.asyncio
+async def test_mcp_resolver_enforces_token_scope(monkeypatch):
+    monkeypatch.setattr(settings, "MODE", "PRODUCTION")
+    resolver = make_resolver(
+        has_permission=True,
+        resolver_class=AuthShieldMCP,
+        client_id=settings.AUTH_MCP_CLIENT_ID,
+        scope="knowledge.documents.read",
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        await resolver.resolve(
+            name="workspace.documents.write",
+            type_str="mcp",
+            action="write",
+            context="MCP",
+            scopes=None,
+            request=make_request(FastAPI()),
+        )
+
+    assert exc_info.value.status_code == 403
+    permissions = cast(Any, resolver.PermissionsService)
+    assert permissions.get_calls == []
 
 
 @pytest.mark.asyncio

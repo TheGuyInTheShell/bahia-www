@@ -1,8 +1,8 @@
 ---
 type: API
-title: MCP Knowledge
-description: Interfaz MCP autenticada para consultar el corpus global de Knowledge.
-resource: src/mcp/knowledge/controller.py
+title: MCP
+description: Interfaz MCP autenticada con un endpoint genérico y autorización por herramienta.
+resource: core/lib/register/auto_router_mcp.py
 tags: [api, mcp, knowledge, auth, shield]
 status: stable
 generated: { by: openai/gpt-6-luna, at: 2026-12-07T00:00:00Z }
@@ -15,22 +15,42 @@ sources:
     title: Flujos OAuth y Device Authorization
 ---
 
-# MCP Knowledge
+# MCP
 
 ## Transporte y autenticación
 
-FastMCP monta el endpoint Streamable HTTP bajo `/mcp/knowledge`. Los clientes
+FastMCP monta un endpoint Streamable HTTP genérico bajo `/mcp/`. Los clientes
 presentan un access token Bahía como Bearer. El servidor valida la firma del
 JWT HS256; Shield vuelve a comprobar en cada llamada que el token sea de tipo
 access, que la sesión siga activa y que el rol conserve el permiso requerido.
 
-El flujo de autorización de dispositivo admite `bahia-mcp`: la persona inicia
-sesión en Bahía y aprueba o deniega la solicitud en la interfaz web. El cliente
-canjea el código aprobado en `/api/v1/auth/token`. La aprobación no se realiza
-desde MCP. El servidor MCP todavía no publica metadatos de authorization-server
-ni registro dinámico; el flujo de dispositivo es el mecanismo disponible para
-obtener el Bearer y no implica compatibilidad completa con el descubrimiento
-OAuth de todos los clientes MCP.
+El endpoint publica metadatos de recurso protegido en
+`/.well-known/oauth-protected-resource/mcp` y metadatos del servidor
+de autorización en `/.well-known/oauth-authorization-server`. OpenCode descubre
+OAuth mediante Client ID Metadata Documents (CIMD), Authorization Code + PKCE
+S256 y callbacks loopback (`localhost` o `127.0.0.1`) en `/callback` o
+`/mcp/oauth/callback`. Los callbacks remotos no se aceptan.
+
+OpenCode inicia sesión en Bahía en el navegador; después vuelve a su callback
+local con un código de un solo uso y lo canjea en `/api/v1/auth/token`. El
+servidor admite el Client ID publicado de OpenCode y no habilita registro
+dinámico genérico. El flujo de dispositivo `bahia-mcp` sigue disponible para
+clientes que lo usen directamente. Los tokens emitidos a OpenCode sólo pueden
+autorizar recursos MCP; las rutas API regulares los rechazan.
+
+## Conexión local desde OpenCode
+
+Desde PowerShell, inicia el backend con `URL` igual al origen donde escucha
+Uvicorn. Esto mantiene los metadatos OAuth en el puerto correcto:
+
+```powershell
+cd backend
+$env:URL = "http://127.0.0.1:8001"
+uv run uvicorn main:app --reload --host 127.0.0.1 --port 8001
+```
+
+Configura el servidor remoto de OpenCode con `http://127.0.0.1:8001/mcp/` y
+autorízalo desde `/mcps`.
 
 ## Herramientas
 
@@ -45,9 +65,10 @@ Workspace, Actors, mensajería ni aprobación de contribuciones.
 
 ## Implementación
 
-`src/mcp/<endpoint>/controller.py` define un controller derivado de `MCP`.
-`auto_router_mcp` descubre estos controllers recursivamente; cada método
-publicado usa `@Tool` y debe declarar permiso con `@Shield.need`.
+`src/mcp/<area>/controller.py` define un controller derivado de `MCP`.
+`auto_router_mcp` agrupa sus herramientas en el endpoint genérico; cada método
+publicado usa `@Tool` y declara su permiso con `@Shield.need`. La ruta no
+determina el rol: Shield autoriza cada herramienta para el User autenticado.
 
 Relacionados: [API HTTP](./index.md), [Auth](../modules/auth.md),
 [Knowledge](../modules/knowledge.md).

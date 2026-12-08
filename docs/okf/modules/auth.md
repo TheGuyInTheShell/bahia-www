@@ -25,6 +25,12 @@ sesión API; no reciben ni guardan la contraseña del User. Ningún flujo de aut
 selecciona Workspace ni Actor. La configuración del autenticador puede
 representarse como URI y QR base64.
 
+OpenCode usa el Client ID Metadata Document publicado por OpenCode con
+Authorization Code + PKCE S256. Sus redirect URIs se limitan a callbacks
+loopback en rutas conocidas; no se habilita registro dinámico genérico.
+Los metadatos OAuth del recurso MCP y del authorization server permiten que
+OpenCode descubra este flujo sin configurar un token manualmente.
+
 La extensión usa Authorization Code + PKCE S256 y guarda sus tokens separados
 de la configuración del backend. `/authorize` continúa por el formulario web
 existente cuando falta sesión y sólo admite redirect URI exacta de la allowlist.

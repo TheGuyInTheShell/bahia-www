@@ -36,17 +36,6 @@ _IGNORED_DIRECTORIES = frozenset(
 )
 
 
-def _compute_mcp_route(directory_path: str, base_path: str, prefix: str) -> str:
-    directory = directory_path.replace("\\", "/").rstrip("/")
-    base = base_path.replace("\\", "/").rstrip("/")
-    relative = os.path.relpath(directory, base).replace("\\", "/")
-    if relative == ".." or relative.startswith("../"):
-        raise ValueError(f"MCP controller path is outside {base}.")
-    if not relative:
-        raise ValueError("Each MCP endpoint must live in a named subdirectory.")
-    return f"{prefix.rstrip('/')}/{relative}"
-
-
 def _extract_tool_definitions(controller_class: type[MCP]) -> list[ToolDefinition]:
     definitions = [
         definition
@@ -90,10 +79,12 @@ def auto_router_mcp(
     auth: AuthProvider,
     prefix: str = "/mcp",
 ) -> FastAPI:
-    """Mount one authenticated FastMCP ASGI endpoint per controller directory."""
+    """Mount every authenticated MCP tool on one generic Streamable HTTP endpoint."""
     base = controllers_path.replace("\\", "/").rstrip("/")
+    route = f"/{prefix.strip('/')}"
+    server = None
     mounted: list[tuple[str, ASGIApp]] = []
-    routes: set[str] = set()
+    tool_names: set[str] = set()
 
     for root, directories, files in os.walk(base):
         directories[:] = sorted(
@@ -106,11 +97,6 @@ def auto_router_mcp(
             continue
 
         module_name = f"{root.replace('/', '.')}.controller"
-        route = _compute_mcp_route(root, base, prefix)
-        if route in routes:
-            raise ValueError(f"Duplicate MCP endpoint: {route}")
-        routes.add(route)
-
         module = import_module(module_name)
         controllers = _find_mcp_classes(module)
         if not controllers:
@@ -125,18 +111,23 @@ def auto_router_mcp(
             )
 
         controller = controller_class(app, route, controllers_path, auth)
+        if server is None:
+            server = controller.mcp
         definitions = _extract_tool_definitions(controller_class)
         if not definitions:
             raise ValueError(f"{controller_class.__name__} must declare at least one @Tool.")
         for definition in definitions:
+            if definition.name in tool_names:
+                raise ValueError(f"Duplicate MCP tool name: {definition.name}.")
+            tool_names.add(definition.name)
             handler = getattr(controller, definition.handler_name)
-            controller.mcp.tool(
+            server.tool(
                 name=definition.name,
                 description=definition.description,
             )(_shielded_handler(handler))
 
-        mcp_app = controller.mcp.http_app(path="/")
-        mounted.append((route, mcp_app))
+    if server is not None:
+        mounted.append((route, server.http_app(path="/")))
 
     if mounted:
         # Register nested mounts first so a parent mount cannot swallow a child.

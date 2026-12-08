@@ -6,6 +6,7 @@ addons usando la librería de auto-registro.
 """
 
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 from fastapi.templating import Jinja2Templates
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -45,6 +46,49 @@ app: FastAPI = FastAPI(
     openapi_url=openapi_url,
     lifespan=plugin_lifespan,
 )
+
+_MCP_RESOURCE_METADATA = f"{settings.URL.rstrip('/')}/.well-known/oauth-protected-resource/mcp"
+
+
+@app.get("/.well-known/oauth-protected-resource/mcp", include_in_schema=False)
+async def mcp_protected_resource_metadata():
+    return JSONResponse(
+        {
+            "resource": f"{settings.URL.rstrip('/')}/mcp/",
+            "authorization_servers": [settings.URL.rstrip("/")],
+            "bearer_methods_supported": ["header"],
+            "scopes_supported": ["knowledge.documents.read"],
+        }
+    )
+
+
+@app.get("/.well-known/oauth-authorization-server", include_in_schema=False)
+async def oauth_authorization_server_metadata():
+    base = settings.URL.rstrip("/")
+    return JSONResponse(
+        {
+            "issuer": base,
+            "authorization_endpoint": f"{base}/api/v1/auth/authorize",
+            "token_endpoint": f"{base}/api/v1/auth/token",
+            "response_types_supported": ["code"],
+            "grant_types_supported": ["authorization_code", "refresh_token"],
+            "code_challenge_methods_supported": ["S256"],
+            "token_endpoint_auth_methods_supported": ["none"],
+            "scopes_supported": ["knowledge.documents.read"],
+            "client_id_metadata_document_supported": True,
+        }
+    )
+
+
+@app.middleware("http")
+async def mcp_oauth_challenge(request, call_next):
+    response = await call_next(request)
+    if request.url.path in {"/mcp", "/mcp/"} and response.status_code == 401:
+        response.headers["WWW-Authenticate"] = (
+            f'Bearer resource_metadata="{_MCP_RESOURCE_METADATA}", '
+            'scope="knowledge.documents.read"'
+        )
+    return response
 
 app.mount("/site-assets", StaticFiles(directory="public"), name="site_assets")
 

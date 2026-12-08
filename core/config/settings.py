@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     AUTH_EXTENSION_REDIRECT_URIS: str = ""
     AUTH_EXTENSION_ORIGINS: str = ""
     AUTH_DEVICE_CLIENT_IDS: str = "bahia-cli,bahia-mcp"
+    AUTH_MCP_CLIENT_ID: str = "https://opencode.ai/oauth/opencode/client.json"
 
     def socket_allowed_origins(self) -> list[str]:
         """Orígenes permitidos por HTTP y por Socket.IO.

@@ -1,3 +1,4 @@
+import re
 import secrets
 from typing import Literal, cast
 from urllib.parse import urlencode
@@ -22,6 +23,9 @@ from src.api.auth.types import (
     DeviceDecisionRequest,
     TokenResponse,
 )
+
+_OPENCODE_REDIRECT_PATHS = {"/callback", "/mcp/oauth/callback"}
+_PKCE_S256_CHALLENGE = re.compile(r"^[A-Za-z0-9_-]{43}$")
 
 
 @Services(AuthService, ClientGrantService, ClientSessionService)
@@ -126,17 +130,25 @@ class AuthController(Controller):
         state: str,
         code_challenge: str,
         code_challenge_method: str,
+        scope: str = "",
     ) -> Response:
-        if response_type != "code" or code_challenge_method != "S256" or len(state) < 16:
+        if (
+            response_type != "code"
+            or code_challenge_method != "S256"
+            or not 16 <= len(state) <= 1024
+            or not _PKCE_S256_CHALLENGE.fullmatch(code_challenge)
+        ):
             return JSONResponse(status_code=400, content={"error": "invalid_request"})
-        if client_id != settings.AUTH_EXTENSION_CLIENT_ID:
+        if client_id not in {
+            settings.AUTH_EXTENSION_CLIENT_ID,
+            settings.AUTH_MCP_CLIENT_ID,
+        }:
             return JSONResponse(status_code=400, content={"error": "invalid_client"})
-        registered_redirects = {
-            value.strip()
-            for value in settings.AUTH_EXTENSION_REDIRECT_URIS.split(",")
-            if value.strip()
-        }
-        if redirect_uri not in registered_redirects:
+        if client_id == settings.AUTH_MCP_CLIENT_ID and scope and scope.split() != [
+            "knowledge.documents.read"
+        ]:
+            return JSONResponse(status_code=400, content={"error": "invalid_scope"})
+        if not _valid_oauth_redirect(client_id, redirect_uri):
             return JSONResponse(status_code=400, content={"error": "invalid_redirect_uri"})
         user_id = await self._current_user_id(request)
         if user_id is None:
@@ -168,18 +180,24 @@ class AuthController(Controller):
         code_verifier: str | None = Form(None),
         device_code: str | None = Form(None),
         refresh_token: str | None = Form(None),
+        scope: str | None = Form(None),
     ) -> Response:
         user_id: int | None = None
+        if (
+            client_id in {settings.AUTH_MCP_CLIENT_ID, "bahia-mcp"}
+            and scope
+            and scope.split() != ["knowledge.documents.read"]
+        ):
+            return JSONResponse(status_code=400, content={"error": "invalid_scope"})
         if grant_type == "authorization_code":
             if (
-                client_id != settings.AUTH_EXTENSION_CLIENT_ID
-                or not redirect_uri
-                or redirect_uri
+                client_id
                 not in {
-                    value.strip()
-                    for value in settings.AUTH_EXTENSION_REDIRECT_URIS.split(",")
-                    if value.strip()
+                    settings.AUTH_EXTENSION_CLIENT_ID,
+                    settings.AUTH_MCP_CLIENT_ID,
                 }
+                or not redirect_uri
+                or not _valid_oauth_redirect(client_id, redirect_uri)
                 or not code
                 or not code_verifier
             ):
@@ -206,15 +224,23 @@ class AuthController(Controller):
             tokens = await self.ClientSessionService.rotate_tokens(refresh_token, client_id)
             if tokens is None:
                 return JSONResponse(status_code=400, content={"error": "invalid_grant"})
-            return JSONResponse(status_code=200, content=tokens.model_dump(mode="json"))
+            return _token_response(tokens, client_id)
         else:
             return JSONResponse(status_code=400, content={"error": "unsupported_grant_type"})
 
         user, error = await self.AuthService.get_user_by_id(user_id)
         if error or not user:
             return JSONResponse(status_code=400, content={"error": "invalid_grant"})
-        tokens: TokenResponse = await self.ClientSessionService.issue_tokens(user, client_id)
-        return JSONResponse(status_code=200, content=tokens.model_dump(mode="json"))
+        tokens: TokenResponse = await self.ClientSessionService.issue_tokens(
+            user,
+            client_id,
+            scope=(
+                "knowledge.documents.read"
+                if client_id in {settings.AUTH_MCP_CLIENT_ID, "bahia-mcp"}
+                else None
+            ),
+        )
+        return _token_response(tokens, client_id)
 
     @Post("/revoke")
     async def revoke_client_session(
@@ -294,3 +320,39 @@ def _device_client_ids() -> set[str]:
         for client_id in settings.AUTH_DEVICE_CLIENT_IDS.split(",")
         if client_id.strip()
     }
+
+
+def _valid_oauth_redirect(client_id: str, redirect_uri: str) -> bool:
+    if client_id == settings.AUTH_EXTENSION_CLIENT_ID:
+        return redirect_uri in {
+            value.strip()
+            for value in settings.AUTH_EXTENSION_REDIRECT_URIS.split(",")
+            if value.strip()
+        }
+    if client_id != settings.AUTH_MCP_CLIENT_ID:
+        return False
+    from urllib.parse import urlsplit
+
+    try:
+        parsed = urlsplit(redirect_uri)
+        port = parsed.port
+    except ValueError:
+        return False
+    return (
+        parsed.scheme == "http"
+        and parsed.hostname in {"localhost", "127.0.0.1"}
+        and port is not None
+        and 1 <= port <= 65535
+        and parsed.path in _OPENCODE_REDIRECT_PATHS
+        and parsed.username is None
+        and parsed.password is None
+        and not parsed.query
+        and not parsed.fragment
+    )
+
+
+def _token_response(tokens: TokenResponse, client_id: str) -> JSONResponse:
+    response = tokens.model_dump(mode="json")
+    if client_id in {settings.AUTH_MCP_CLIENT_ID, "bahia-mcp"}:
+        response["scope"] = "knowledge.documents.read"
+    return JSONResponse(status_code=200, content=response)

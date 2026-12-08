@@ -37,6 +37,22 @@ class AuthShieldApi(ResolverProvider):
     ):
         try:
             if settings.MODE == "DEVELOPMENT" and not self.strict_authentication:
+                if request:
+                    auth_source = request.headers.get("Authorization", "")
+                    if auth_source.lower().startswith("bearer "):
+                        payload, _ = self.AuthService.decode_token(
+                            auth_source.split(" ", 1)[1]
+                        )
+                        if (
+                            payload
+                            and getattr(payload, "client_id", None)
+                            in {settings.AUTH_MCP_CLIENT_ID, "bahia-mcp"}
+                            and context != "MCP"
+                        ):
+                            raise HTTPException(
+                                status_code=403,
+                                detail="This token is restricted to MCP resources",
+                            )
                 return True
             if not request:
                 raise HTTPException(
@@ -60,6 +76,18 @@ class AuthShieldApi(ResolverProvider):
 
             if payload.type != "access":
                 raise HTTPException(status_code=401, detail="Invalid token type")
+            if (
+                getattr(payload, "client_id", None)
+                in {settings.AUTH_MCP_CLIENT_ID, "bahia-mcp"}
+                and context != "MCP"
+            ):
+                raise HTTPException(
+                    status_code=403,
+                    detail="This token is restricted to MCP resources",
+                )
+            token_scope = getattr(payload, "scope", None)
+            if context == "MCP" and token_scope and name not in token_scope.split():
+                raise HTTPException(status_code=403, detail="MCP scope is insufficient")
             if not await self.ClientSessionService.is_active(
                 getattr(payload, "sid", None)
             ):
