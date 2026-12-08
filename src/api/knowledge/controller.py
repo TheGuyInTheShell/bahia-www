@@ -5,7 +5,7 @@ contenido canónico vive en el repositorio Git de Knowledge; aquí solo hay
 referencias y procedencia.
 """
 
-from typing import cast
+from typing import Literal, cast
 
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -42,6 +42,10 @@ from src.api.knowledge.types import (
     KnowledgeCommitTypesResponse,
     KnowledgeFindRequest,
     KnowledgeFindResponse,
+    KnowledgeGetItemResponse,
+    KnowledgeGetRequest,
+    KnowledgeGetResponse,
+    KnowledgeOutputFormat,
     KnowledgeSearchRequest,
     KnowledgeSearchResponse,
 )
@@ -64,6 +68,9 @@ from src.modules.knowledge.commit.services import KnowledgeCommitService
 from src.modules.knowledge.command.services import KnowledgeCommandService
 from src.modules.knowledge.command.parser import command_mode
 from src.modules.documents.commit_index.reindex import CommitIndexReindexService
+from src.modules.documents.search.schemas import (
+    KnowledgeGetRequest as SearchGetRequest,
+)
 from src.modules.ai.operations.services import QueryOperationService
 from src.api.operations.types import (
     QueryOperationRequest,
@@ -656,6 +663,9 @@ class KnowledgeController(Controller):
             mode = payload.mode
             query = payload.query
             area = payload.area
+            output_format: KnowledgeOutputFormat = (
+                payload.output_format or "references"
+            )
             if payload.content and payload.content.strip():
                 resolution = await self.KnowledgeCommandService.resolve(
                     payload.content,
@@ -669,10 +679,15 @@ class KnowledgeController(Controller):
                         ambiguous=False,
                         clarification=resolution.message,
                         hits=[],
+                        output_format=output_format,
                     )
                 mode = resolution.command.mode
                 query = resolution.command.query
                 area = resolution.command.area
+                output_format = cast(
+                    KnowledgeOutputFormat,
+                    payload.output_format or resolution.command.output_format,
+                )
                 if mode not in {"search", "search:one"}:
                     raise HTTPException(
                         status_code=422,
@@ -685,6 +700,7 @@ class KnowledgeController(Controller):
                     ambiguous=False,
                     clarification=None,
                     hits=[],
+                    output_format=output_format,
                 )
             result, error = await self.KnowledgeSearchService.guided_search(
                 mode,
@@ -711,14 +727,41 @@ class KnowledgeController(Controller):
                         hits[0].reference if not ambiguous and hits else None
                     ),
                 )
-            return KnowledgeSearchResponse(
+            response = KnowledgeSearchResponse(
                 scope="global",
                 retrieval=result.retrieval,
                 ambiguous=ambiguous,
                 clarification=result.clarification,
                 partial_coverage=result.partial_coverage,
                 hits=hits,
+                output_format=output_format,
             )
+            presentation, error = await self.KnowledgeFindService.present(
+                query,
+                hits,
+                output_format=output_format,
+                language=active_locale(request),
+                partial_coverage=result.partial_coverage,
+                db=db,
+            )
+            if error:
+                return api_error(error, correlation_id(request))
+            assert presentation is not None
+            generated, documents = presentation
+            response.content = generated.text if generated else None
+            response.citations = list(generated.citations) if generated else []
+            response.documents = [
+                KnowledgeGetItemResponse(
+                    reference=item.reference,
+                    status=cast(Literal["ok", "not_found", "stale"], item.status),
+                    path=item.path,
+                    content=item.content,
+                    start_line=item.start_line,
+                    end_line=item.end_line,
+                )
+                for item in documents
+            ]
+            return response
         finally:
             _reset_request_trace(trace_token)
 
@@ -754,17 +797,23 @@ class KnowledgeController(Controller):
                 return KnowledgeFindResponse(
                     retrieval="lexical",
                     clarification=resolution.message,
+                    output_format=payload.output_format or "synthesis",
                 )
             if resolution.command.mode != "find":
                 raise HTTPException(
                     status_code=422,
                     detail="POST /knowledge/find only accepts the $[find] command.",
                 )
+            output_format = cast(
+                KnowledgeOutputFormat,
+                payload.output_format or resolution.command.output_format,
+            )
             result, error = await self.KnowledgeFindService.find(
                 resolution.command.query,
                 area=payload.area or resolution.command.area,
                 language=active_locale(request),
                 db=db,
+                output_format=output_format,
             )
             if error:
                 return api_error(error, correlation_id(request))
@@ -778,6 +827,73 @@ class KnowledgeController(Controller):
                     else []
                 ),
                 partial_coverage=result.partial_coverage if result else False,
+                output_format=output_format,
+                content=result.synthesis.text if result and result.synthesis else None,
+                documents=[
+                    KnowledgeGetItemResponse(
+                        reference=item.reference,
+                        status=cast(Literal["ok", "not_found", "stale"], item.status),
+                        path=item.path,
+                        content=item.content,
+                        start_line=item.start_line,
+                        end_line=item.end_line,
+                    )
+                    for item in (result.documents if result else ())
+                ],
+            )
+        finally:
+            _reset_request_trace(trace_token)
+
+    @Post("/get")
+    @guard.rate_limit(
+        requests=settings.RATE_LIMIT_SEARCH_REQUESTS,
+        window=settings.RATE_LIMIT_SEARCH_WINDOW,
+    )
+    @Shield.need(
+        name="knowledge.documents.read",
+        action="read",
+        type="endpoint",
+        description="Lee documentos o bloques mediante referencias autorizadas de Knowledge.",
+    )
+    async def get_content(
+        self,
+        request: Request,
+        payload: KnowledgeGetRequest,
+        db: AsyncSession = Depends(get_async_db),
+    ):
+        user_id, error = await self.UsersService.get_current_user_id(request, db=db)
+        if error:
+            return api_error(error, correlation_id(request))
+        trace_token = _bind_request_trace(request, user_id)
+        try:
+            result, error = await self.KnowledgeSearchService.get(
+                [
+                    SearchGetRequest(
+                        reference=item.reference,
+                        start_line=item.start_line,
+                        end_line=item.end_line,
+                    )
+                    for item in payload.items
+                ],
+                db=db,
+            )
+            if error:
+                return api_error(error, correlation_id(request))
+            assert result is not None
+            return KnowledgeGetResponse(
+                items=[
+                    KnowledgeGetItemResponse(
+                        reference=item.reference,
+                        status=cast(
+                            Literal["ok", "not_found", "stale"], item.status
+                        ),
+                        path=item.path,
+                        content=item.content,
+                        start_line=item.start_line,
+                        end_line=item.end_line,
+                    )
+                    for item in result
+                ]
             )
         finally:
             _reset_request_trace(trace_token)

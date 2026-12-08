@@ -4,7 +4,11 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from src.modules.documents.search.schemas import SearchHit
+from src.modules.documents.search.schemas import KnowledgeGetItemInput, SearchHit
+
+KnowledgeOutputFormat = Literal[
+    "references", "raw", "summary", "synthesis", "mixed"
+]
 
 CommitStatus = Literal["ready", "needs_clarification", "committed", "rejected"]
 CommitNeed = Literal["", "type", "area", "document"]
@@ -32,6 +36,7 @@ class KnowledgeSearchRequest(BaseModel):
     )
     limit: int = Field(default=10, ge=1, le=50)
     mode: Literal["search", "search:one"] = "search"
+    output_format: KnowledgeOutputFormat | None = None
 
 
 class KnowledgeFindRequest(BaseModel):
@@ -46,6 +51,24 @@ class KnowledgeFindRequest(BaseModel):
         max_length=80,
         pattern=r"^[a-zA-Z0-9_-]+$",
     )
+    output_format: KnowledgeOutputFormat | None = None
+
+
+class KnowledgeGetRequest(BaseModel):
+    items: list[KnowledgeGetItemInput] = Field(min_length=1, max_length=50)
+
+
+class KnowledgeGetItemResponse(BaseModel):
+    reference: str
+    status: Literal["ok", "not_found", "stale"]
+    path: str = ""
+    content: str = ""
+    start_line: int | None = None
+    end_line: int | None = None
+
+
+class KnowledgeGetResponse(BaseModel):
+    items: list[KnowledgeGetItemResponse] = Field(default_factory=list)
 
 
 class KnowledgeCommitAreaChoice(BaseModel):
@@ -154,6 +177,10 @@ class KnowledgeSearchResponse(BaseModel):
     clarification: str | None = None
     partial_coverage: bool = False
     hits: list[SearchHit]
+    output_format: KnowledgeOutputFormat = "references"
+    content: str | None = None
+    citations: list[str] = Field(default_factory=list)
+    documents: list[KnowledgeGetItemResponse] = Field(default_factory=list)
 
 
 class KnowledgeFindResponse(BaseModel):
@@ -163,3 +190,6 @@ class KnowledgeFindResponse(BaseModel):
     summary: str | None = None
     citations: list[str] = Field(default_factory=list)
     partial_coverage: bool = False
+    output_format: KnowledgeOutputFormat = "synthesis"
+    content: str | None = None
+    documents: list[KnowledgeGetItemResponse] = Field(default_factory=list)

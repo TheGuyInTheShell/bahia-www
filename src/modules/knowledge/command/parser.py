@@ -24,7 +24,11 @@ _MARKER_PREFIX = re.compile(r"^\s*(\$\[[^\]\r\n]+\])")
 
 #: Bloque de consulta con área opcional.
 _QUERY = re.compile(
-    r'^\s*<query(?:\s+area="([a-zA-Z0-9_-]{1,80})")?>([\s\S]*?)</query>'
+    r'^\s*<query((?:\s+[a-z_]+="[^"]*")*)>([\s\S]*?)</query>'
+)
+_ATTRIBUTE = re.compile(r'([a-z_]+)="([^"]*)"')
+OUTPUT_FORMATS = frozenset(
+    {"references", "raw", "summary", "synthesis", "mixed"}
 )
 
 #: Relleno invisible que Gemini inserta durante el streaming.
@@ -40,6 +44,7 @@ class KnowledgeCommand:
     mode: str
     query: str
     area: str | None = None
+    output_format: str = "references"
 
 
 def _lines(text: str) -> list[str]:
@@ -66,10 +71,36 @@ def parse_command(text: str) -> KnowledgeCommand | None:
     match = _QUERY.match(body)
     if match is None:
         return None
+    attributes = _attributes(match.group(1))
+    if attributes is None:
+        return None
     query = match.group(2).strip()
     if not query or len(query) > MAX_QUERY_CHARS:
         return None
-    return KnowledgeCommand(mode=mode, query=query, area=match.group(1))
+    return KnowledgeCommand(
+        mode=mode,
+        query=query,
+        area=attributes.get("area"),
+        output_format=attributes.get(
+            "format", "synthesis" if mode == "find" else "references"
+        ),
+    )
+
+
+def _attributes(raw: str) -> dict[str, str] | None:
+    attributes = _ATTRIBUTE.findall(raw)
+    if "".join(f' {name}="{value}"' for name, value in attributes) != raw:
+        return None
+    values = dict(attributes)
+    if len(values) != len(attributes) or set(values) - {"area", "format"}:
+        return None
+    if values.get("area") and not re.fullmatch(
+        r"[a-zA-Z0-9_-]{1,80}", values["area"]
+    ):
+        return None
+    if values.get("format") and values["format"] not in OUTPUT_FORMATS:
+        return None
+    return values
 
 
 def command_problem(text: str) -> str:
@@ -101,6 +132,12 @@ def command_problem(text: str) -> str:
         return (
             "The next line must be a well-formed `<query>...</query>` block "
             "with the search text; never omit it."
+        )
+    attributes = _attributes(match.group(1))
+    if attributes is None:
+        return (
+            'The `<query>` block accepts only `area="slug"` and '
+            '`format="references|raw|summary|synthesis|mixed"` attributes.'
         )
     query = match.group(2).strip()
     if not query:

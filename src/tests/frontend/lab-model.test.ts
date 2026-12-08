@@ -22,9 +22,47 @@ test("formats search commands with escaped query blocks", () => {
 
   assert.equal(
     result.instruction,
-    "$[search]\n<query>índices &amp; &lt;commit&gt; &quot;x&quot;</query>",
+    '$[search]\n<query format="references">índices &amp; &lt;commit&gt; &quot;x&quot;</query>',
   );
   assert.equal(result.content, result.instruction);
+});
+
+test("formats search and find with the requested Knowledge output format", () => {
+  assert.equal(
+    formatTestCommand("search:one", "documento de prueba", "mixed").content,
+    '$[search:one]\n<query format="mixed">documento de prueba</query>',
+  );
+  assert.equal(
+    formatTestCommand("find", "investiga el documento").instruction,
+    '$[find]\n<query format="synthesis">investiga el documento</query>',
+  );
+});
+
+test("formats get batches as the API JSON contract and enforces line bounds", () => {
+  const result = formatTestCommand(
+    "get",
+    '<items><item reference="definitions/tests/example.md@0123456789ab"/><item reference="workflows/tests/example.md@abcdef012345" start_line="4" end_line="12"/></items>',
+  );
+
+  assert.deepEqual(JSON.parse(result.content), {
+    items: [
+      { reference: "definitions/tests/example.md@0123456789ab" },
+      {
+        reference: "workflows/tests/example.md@abcdef012345",
+        start_line: 4,
+        end_line: 12,
+      },
+    ],
+  });
+  assert.equal(result.instruction.startsWith("$[get]\n<items>"), true);
+  assert.throws(
+    () =>
+      formatTestCommand(
+        "get",
+        '<items><item reference="definitions/tests/example.md@0123456789ab" start_line="1" end_line="501"/></items>',
+      ),
+    { code: "COMMAND_INVALID" },
+  );
 });
 
 test("separates the executable query instruction from the visible command", () => {
@@ -140,6 +178,10 @@ test("never marks a run complete without delivered trace events", () => {
   });
   assert.deepEqual(completedRunStatus("failed", 1, ""), {
     status: "failed",
+    errorCode: "",
+  });
+  assert.deepEqual(completedRunStatus("partial", 2, ""), {
+    status: "partial",
     errorCode: "",
   });
 });

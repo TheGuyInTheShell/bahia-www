@@ -5,7 +5,7 @@ description: Interfaz MCP autenticada con un endpoint genérico y autorización 
 resource: core/lib/register/auto_router_mcp.py
 tags: [api, mcp, knowledge, auth, shield]
 status: stable
-generated: { by: openai/gpt-6-luna, at: 2026-12-07T00:00:00Z }
+generated: { by: openai/gpt-6-luna, at: 2026-12-08T00:00:00Z }
 sources:
   - id: mcp-knowledge-controller
     resource: src/mcp/knowledge/controller.py
@@ -56,12 +56,16 @@ autorízalo desde `/mcps`.
 
 | Herramienta | Permiso | Comportamiento |
 |---|---|---|
-| `search` | `knowledge.documents.read` | Búsqueda guiada en Knowledge global; admite `search` y `search:one`, área opcional y un máximo de 50 resultados. |
+| `search` | `knowledge.documents.read` | Búsqueda guiada en Knowledge global; admite `search` y `search:one`, área, límite y formato de salida opcionales. |
+| `find` | `knowledge.documents.read` | Investigación acotada en Knowledge global con formato `references`, `raw`, `summary`, `synthesis` o `mixed`. |
+| `get` | `knowledge.documents.read` | Lee en lote documentos o rangos de líneas mediante referencias devueltas por `search` o `find`. |
 
-La búsqueda entrega referencias y extractos del corpus autorizado. El cliente
-no proporciona rutas de almacenamiento ni recibe acceso a conversaciones o
-documentos de Workspace. La superficie MCP actual no expone herramientas de
-Workspace, Actors, mensajería ni aprobación de contribuciones.
+`search` conserva `references` como formato por defecto. `raw`, `summary`,
+`synthesis` y `mixed` permiten que el cliente elija cómo recibir la evidencia.
+`get` solo resuelve referencias del corpus global vigentes; no acepta rutas
+arbitrarias, referencias de commit ni documentos de Workspace. La superficie MCP
+no expone herramientas de Workspace, Actors, mensajería ni aprobación de
+contribuciones.
 
 ## Implementación
 

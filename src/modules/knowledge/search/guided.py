@@ -267,6 +267,7 @@ class GuidedResearchService(Service):
                 mode=mode,
                 instruction=instruction,
                 remaining_budget=remaining,
+                remaining_retrieval_budget=remaining,
                 destination_ids=[destination.id for destination in catalog],
                 destinations=[
                     {
@@ -294,6 +295,7 @@ class GuidedResearchService(Service):
                     instruction=instruction,
                     destinations=catalog,
                     remaining_budget=remaining,
+                    remaining_retrieval_budget=remaining,
                     memory=tuple(memory),
                     db=db,
                 )

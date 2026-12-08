@@ -5,7 +5,7 @@ description: Perfil global del Actor, áreas de conocimiento, corpus global, pro
 resource: src/modules/knowledge/
 tags: [module, knowledge, promotion, provenance]
 status: stable
-generated: { by: opencode/gpt-6-luna, at: 2026-10-30T00:00:00Z }
+generated: { by: openai/gpt-6-luna, at: 2026-12-08T00:00:00Z }
 sources:
   - id: knowledge-module
     resource: src/modules/knowledge/
@@ -52,18 +52,26 @@ la empresa. Los jobs viven en `jobs/{área}/{título-del-job}/index.md`.
 
 El cliente envía la respuesta completa que abre con `$[search]`, `$[search:one]`
 o `$[find]`; no extrae la consulta y despacha cada comando a su endpoint. El
-backend valida sin modelo que el marcador abra la primera línea y que el texto
-venga en un bloque `<query>…</query>` con área opcional. Si la burbuja no es
-parseable, el modelo clasificador guardado en Options la reescribe en ese formato
-y cada intento se revalida con las mismas reglas deterministas, hasta
-`LLM_MAX_ATTEMPTS` llamadas en total. Un comando que no se valida nunca ejecuta
-una búsqueda: la respuesta trae `clarification` y cero resultados. `/search`
-solo admite `$[search]` y `$[search:one]` y devuelve las rutas correspondientes.
-`/find` solo admite `$[find]`: investiga hasta el máximo de rondas (`find_budget`)
-dentro de un presupuesto de recuperación (`search_budget`), ambos configurados en
-AI Options, y devuelve resumen y citas, sin la lista de hits. La síntesis recibe
-toda la evidencia recuperada, no solo los primeros resultados; el ciclo se
-detalla en «Recuperación de `$[find]`».
+contrato permite declarar `format="references|raw|summary|synthesis|mixed"` en
+`<query>`; `area="slug"` sigue siendo opcional. `references` mantiene la salida
+de referencias y extractos; `raw` devuelve documentos originales; `summary`
+resume la evidencia; `synthesis` responde a la instrucción; `mixed` combina la
+respuesta generada con los documentos originales. La forma de entrega es
+independiente de `search`, `search:one` y `find`. Los formatos generados usan el
+proveedor de síntesis configurado y citan las fuentes.
+
+Si el comando no es parseable, el modelo clasificador guardado en Options lo
+reescribe y cada intento se revalida determinísticamente, hasta
+`LLM_MAX_ATTEMPTS` llamadas. Un comando que no se valida nunca busca. `/search`
+admite `$[search]` y `$[search:one]`; `/find` admite `$[find]` y conserva sus
+presupuestos acotados de rondas (`find_budget`) y recuperación (`search_budget`).
+El `format` omitido conserva el contrato previo (`references` en search,
+`synthesis` en find).
+
+`POST /get` y la herramienta MCP `get` aceptan un lote de referencias producidas
+por Knowledge para leer documentos completos o rangos de líneas. Cada referencia
+se valida contra el documento Markdown global vigente; las rutas arbitrarias,
+referencias de commit y documentos desactualizados no se sirven.
 
 ## Recuperación de `$[find]`
 
@@ -156,10 +164,12 @@ Dos reglas de configuración, ambas desactivadas por defecto:
 
 `/api/v1/knowledge` expone el catálogo de áreas, sus índices y las
 referencias del corpus global con su procedencia. `POST
-/api/v1/knowledge/search` acepta los modos `search` y `search:one` y devuelve
-rutas; `POST /api/v1/knowledge/find` recibe el comando completo, normaliza el
-contenido posterior a `$[find]` si hace falta y devuelve únicamente una síntesis
-y sus citas de la evidencia recuperada. `POST
+/api/v1/knowledge/search` acepta los modos `search` y `search:one` y un formato
+de entrega opcional; `POST /api/v1/knowledge/find` recibe el comando completo,
+normaliza el contenido posterior a `$[find]` si hace falta y devuelve las
+referencias, documentos originales, resumen o síntesis solicitados junto con su
+procedencia. `POST /api/v1/knowledge/get` recupera en lote documentos o rangos
+de líneas usando referencias devueltas por Knowledge. `POST
 /api/v1/knowledge/commit` es un único flujo con estados: normaliza el documento
 con el modelo de lenguaje configurado —sin alterar su significado— y clasifica
 el destino con el modelo clasificador guardado en Options: primero el tipo OKF

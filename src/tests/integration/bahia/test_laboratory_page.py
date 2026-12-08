@@ -66,6 +66,8 @@ def test_the_laboratory_page_renders_the_full_console(client, admin_session):
     assert "Solo se añade al chat de destino" in body
     assert "Confirmar commit" in body
     assert "Traza de la ejecución" in body
+    assert '<option value="get">Lectura por referencias</option>' in body
+    assert '<option value="mixed">Mixto</option>' in body
     assert body.count('<meta name="csrf-token" content="') == 1
     assert body.index('<meta name="csrf-token"') < body.index("</head>")
 

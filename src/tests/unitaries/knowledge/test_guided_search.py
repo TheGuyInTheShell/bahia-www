@@ -145,6 +145,7 @@ async def test_research_spends_mode_budget_and_stops_at_last_request():
     assert result.queries == ("alpha", "beta")
     # El ciclo se cierra tras la última solicitud permitida.
     assert len(planner.calls) == 2
+    assert [call.remaining_retrieval_budget for call in planner.calls] == [2, 1]
     assert result.termination == TERMINATION_BUDGET_EXHAUSTED
 
 

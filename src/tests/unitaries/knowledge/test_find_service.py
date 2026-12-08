@@ -6,6 +6,10 @@ from src.modules.ai.providers.contracts import (
     ResearchEvidence,
     SynthesisResult,
 )
+from src.modules.documents.search.schemas import (
+    KnowledgeGetResult,
+    SearchHit,
+)
 from src.modules.knowledge.find.research import ResearchOperationResult
 from src.modules.knowledge.find.services import KnowledgeFindService
 
@@ -50,6 +54,22 @@ class _ResearchSpy:
             }
         )
         return self._result, None
+
+
+class _GetSpy:
+    async def get(self, items, db=None):
+        return (
+            [
+                KnowledgeGetResult(
+                    reference=item.reference,
+                    status="ok",
+                    path="definitions/area/0.md",
+                    content="---\ntype: definition\n---\nOriginal source.",
+                )
+                for item in items
+            ],
+            None,
+        )
 
 
 def _evidence(index=0):
@@ -134,6 +154,57 @@ async def test_find_synthesizes_all_verified_evidence_once():
     assert research.calls[0]["rounds"] == 3
     assert research.calls[0]["retrieval_budget"] == 4
     assert research.calls[0]["query"] == "question"
+
+
+@pytest.mark.asyncio
+async def test_raw_presentation_reads_original_documents_without_calling_synthesis():
+    synthesis = _SynthesisSpy()
+    service = KnowledgeFindService(
+        search_service=_GetSpy(),
+        synthesis_provider=synthesis,
+    )
+    hit = SearchHit(
+        reference="definitions/area/0.md@abc",
+        path="definitions/area/0.md",
+        commit="c" * 40,
+        excerpt="Excerpt",
+        score=1.0,
+    )
+
+    result, error = await service.present(
+        "question",
+        [hit],
+        output_format="raw",
+    )
+
+    assert error is None and result is not None
+    assert result[0] is None
+    assert result[1][0].content.endswith("Original source.")
+    assert synthesis.received is None
+
+
+@pytest.mark.asyncio
+async def test_summary_presentation_uses_summary_instead_of_answer_prompt():
+    synthesis = _SynthesisSpy()
+    service = KnowledgeFindService(synthesis_provider=synthesis)
+    hit = SearchHit(
+        reference="definitions/area/0.md@abc",
+        path="definitions/area/0.md",
+        commit="c" * 40,
+        excerpt="Retrieved evidence",
+        score=1.0,
+    )
+
+    result, error = await service.present(
+        "question",
+        [hit],
+        output_format="summary",
+        synthesis_budget=1,
+    )
+
+    assert error is None and result is not None
+    assert synthesis.received is not None
+    assert "Summarize" in synthesis.received.system_prompt
 
 
 @pytest.mark.asyncio

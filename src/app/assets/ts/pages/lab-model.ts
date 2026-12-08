@@ -5,7 +5,14 @@
  * las pruebas de `src/tests/frontend` validan el mismo contrato sin navegador.
  */
 
-export type CommandKind = "search" | "search:one" | "find" | "query" | "commit";
+export type CommandKind = "search" | "search:one" | "find" | "get" | "query" | "commit";
+export type KnowledgeOutputFormat = "references" | "raw" | "summary" | "synthesis" | "mixed";
+
+export interface KnowledgeGetItem {
+  reference: string;
+  start_line?: number;
+  end_line?: number;
+}
 
 export interface FormattedCommand {
   /** Texto exacto que se envía al backend. */
@@ -115,6 +122,7 @@ export function normalizeOkfDocument(content: string): string {
 export function formatTestCommand(
   kind: CommandKind,
   input: string,
+  outputFormat?: KnowledgeOutputFormat,
 ): FormattedCommand {
   const text = input.trim();
   if (!text) {
@@ -148,9 +156,66 @@ export function formatTestCommand(
     return { content, instruction: `$[commit]\n${content}` };
   }
 
+  if (kind === "get") {
+    const body = text.replace(/^\$\[get\]\s*\r?\n/i, "").trim();
+    const match = body.match(/^<items>([\s\S]*?)<\/items>$/);
+    if (!match) throw invalidGetCommand();
+
+    const rawItems = match[1] ?? "";
+    const items: KnowledgeGetItem[] = [];
+    const itemPattern =
+      /<item reference="([^"]+)"(?: start_line="(\d+)" end_line="(\d+)")?\s*\/>/g;
+    let cursor = 0;
+    for (const matchItem of rawItems.matchAll(itemPattern)) {
+      const start = matchItem.index ?? 0;
+      if (rawItems.slice(cursor, start).trim()) throw invalidGetCommand();
+      const reference = decodeXmlAttribute(matchItem[1] ?? "").trim();
+      if (!reference || reference.length > 300) throw invalidGetCommand();
+      const startLine = matchItem[2] ? Number(matchItem[2]) : undefined;
+      const endLine = matchItem[3] ? Number(matchItem[3]) : undefined;
+      if (
+        startLine !== undefined &&
+        (!Number.isSafeInteger(startLine) ||
+          !Number.isSafeInteger(endLine) ||
+          startLine < 1 ||
+          endLine! < startLine ||
+          endLine! - startLine + 1 > 500)
+      ) {
+        throw invalidGetCommand();
+      }
+      items.push({
+        reference,
+        ...(startLine !== undefined ? { start_line: startLine, end_line: endLine } : {}),
+      });
+      cursor = start + matchItem[0].length;
+    }
+    if (rawItems.slice(cursor).trim() || items.length === 0 || items.length > 50) {
+      throw invalidGetCommand();
+    }
+    return {
+      content: JSON.stringify({ items }),
+      instruction: `$[get]\n${body}`,
+    };
+  }
+
   const marker = SEARCH_MARKERS[kind];
-  const instruction = `${marker}\n<query>${escapeXmlText(text)}</query>`;
+  const format = outputFormat ?? (kind === "find" ? "synthesis" : "references");
+  const instruction = `${marker}\n<query format="${format}">${escapeXmlText(text)}</query>`;
   return { content: instruction, instruction };
+}
+
+function decodeXmlAttribute(value: string): string {
+  return value.replace(/&(amp|lt|gt|quot|apos);/g, (_match, entity: string) => ({
+    amp: "&",
+    lt: "<",
+    gt: ">",
+    quot: '"',
+    apos: "'",
+  })[entity] ?? "");
+}
+
+function invalidGetCommand(): LabModelError {
+  return new LabModelError("COMMAND_INVALID", "El lote de referencias no es válido.");
 }
 
 export type ChatRole = "user" | "assistant" | "system" | "handoff";
@@ -507,5 +572,6 @@ export function completedRunStatus(
   if (traceEvents === 0) {
     return { status: "partial", errorCode: "TRACE_INCOMPLETE" };
   }
+  if (resultStatus === "partial") return { status: "partial", errorCode: "" };
   return { status: "succeeded", errorCode: "" };
 }

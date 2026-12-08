@@ -36,3 +36,11 @@ def test_mcp_tool_decorator_records_public_name_and_description() -> None:
     assert [(tool.name, tool.description, tool.handler_name) for tool in definitions] == [
         ("search", "Search global knowledge.", "search")
     ]
+
+
+def test_knowledge_mcp_exposes_search_find_and_batch_get_tools() -> None:
+    from src.mcp.knowledge.controller import KnowledgeMCP
+
+    definitions = mcp_registry._extract_tool_definitions(KnowledgeMCP)
+
+    assert {tool.name for tool in definitions} == {"search", "find", "get"}

@@ -169,6 +169,89 @@ class TestKnowledgeSearchService:
         hits = result.hits
         assert hits == []
 
+    @pytest.mark.asyncio
+    async def test_get_reads_a_document_from_a_search_reference_and_a_line_block(
+        self, tmp_path
+    ):
+        git = GitService(
+            tmp_path / "repos" / "knowledge", repo_id="knowledge"
+        )
+        git.ensure_repository()
+        content = "---\ntype: definition\ntitle: RAG\ndescription: Retrieval\n---\n\nLine one.\nLine two.\n"
+        git.write_atomic("definitions/systems/rag.md", content)
+        git.commit(
+            ["definitions/systems/rag.md"],
+            "Add RAG definition",
+            CommitContext(user_id=1, user_label="Test", operation_id="seed"),
+        )
+        service = KnowledgeSearchService(
+            locator=RepositoryLocator(
+                root=tmp_path / "repos", knowledge_ref="knowledge"
+            )
+        )
+        search, search_error = await service.search("Line one")
+        assert search_error is None and search is not None
+        reference = search.hits[0].reference
+
+        from src.modules.documents.search.schemas import KnowledgeGetRequest
+
+        result, error = await service.get(
+            [
+                KnowledgeGetRequest(reference=reference),
+                KnowledgeGetRequest(reference=reference, start_line=7, end_line=8),
+            ]
+        )
+
+        assert error is None and result is not None
+        assert result[0].status == "ok"
+        assert result[0].content == content
+        assert result[1].content == "Line one.\nLine two.\n"
+        assert (result[1].start_line, result[1].end_line) == (7, 8)
+
+    @pytest.mark.asyncio
+    async def test_get_rejects_non_search_paths_and_stale_references(self, tmp_path):
+        from src.modules.documents.search.schemas import KnowledgeGetRequest
+        from src.modules.documents.search.services import stable_reference
+
+        git = GitService(
+            tmp_path / "repos" / "knowledge", repo_id="knowledge"
+        )
+        git.ensure_repository()
+        path = "definitions/systems/rag.md"
+        git.write_atomic(path, "# Old version\n")
+        git.commit(
+            [path],
+            "Add old version",
+            CommitContext(user_id=1, user_label="Test", operation_id="seed"),
+        )
+        stale = stable_reference(path, git.content_hash(path))
+        git.write_atomic(path, "# Changed version\n")
+        git.commit(
+            [path],
+            "Change version",
+            CommitContext(user_id=1, user_label="Test", operation_id="update"),
+        )
+        service = KnowledgeSearchService(
+            locator=RepositoryLocator(
+                root=tmp_path / "repos", knowledge_ref="knowledge"
+            )
+        )
+
+        result, error = await service.get(
+            [
+                KnowledgeGetRequest(reference=stale),
+                KnowledgeGetRequest(reference="../../secrets.md@0123456789ab"),
+                KnowledgeGetRequest(reference="commit:deadbeef"),
+            ]
+        )
+
+        assert error is None and result is not None
+        assert [item.status for item in result] == [
+            "stale",
+            "not_found",
+            "not_found",
+        ]
+
 
 class TestGuidedSearchModes:
     """Cada modo consume el presupuesto configurado en AI Options."""

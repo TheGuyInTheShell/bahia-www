@@ -20,11 +20,27 @@ def test_parses_the_marker_and_the_query_block():
 
 def test_parses_every_explicit_mode_and_the_area_filter():
     one = parse_command("$[search:one]\n<query>beneficios</query>")
-    find = parse_command('$[find]\n<query area="sistemas">despliegue</query>')
+    find = parse_command(
+        '$[find]\n<query area="sistemas" format="raw">despliegue</query>'
+    )
 
     assert one is not None and one.mode == "search:one"
     assert find is not None and find.mode == "find"
     assert find.area == "sistemas"
+    assert find.output_format == "raw"
+
+
+def test_search_defaults_to_references_and_find_defaults_to_synthesis():
+    search = parse_command("$[search]\n<query>prueba</query>")
+    find = parse_command("$[find]\n<query>prueba</query>")
+
+    assert search is not None and search.output_format == "references"
+    assert find is not None and find.output_format == "synthesis"
+
+
+def test_rejects_unknown_or_duplicate_query_attributes():
+    assert parse_command('$[search]\n<query format="other">prueba</query>') is None
+    assert parse_command('$[search]\n<query area="a" area="b">prueba</query>') is None
 
 
 def test_detects_the_marker_even_when_the_query_block_is_missing():

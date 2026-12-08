@@ -1,11 +1,11 @@
 ---
 type: API
 title: API HTTP
-description: Los 8 controllers registrados bajo /api/v1 con sus 37 rutas, más las 25 rutas del addon automations.
+description: Los controllers HTTP registrados bajo /api/v1 y sus rutas, más las rutas del addon automations.
 resource: src/api/
 tags: [api, http, fastapi, routes, controllers]
 status: stable
-generated: { by: cline/cline, at: 2026-10-21T00:00:00Z }
+generated: { by: openai/gpt-6-luna, at: 2026-12-08T00:00:00Z }
 sources:
   - id: api-tree
     resource: src/api/
@@ -37,9 +37,9 @@ Además de HTTP, el backend monta la interfaz agnóstica de herramientas
 | `/invitations` | `InvitationsController` | 1 | OK |
 | `/bahia` | `BahiaController` | 8 | OK |
 | `/operations` | `OperationsController` | 1 | OK |
-| `/knowledge` | `KnowledgeController` | 13 | OK |
+| `/knowledge` | `KnowledgeController` | 14 | OK |
 
-**Total: 13 controllers, 99 rutas.** El addon `automations` añade 25 rutas más
+**Total: 13 controllers, 100 rutas.** El addon `automations` añade 25 rutas más
 bajo `/api/v1/automations`.
 
 ## Superficies de Workspaces
@@ -80,6 +80,12 @@ workspace:
 `GET /api/v1/operations/{id}` devuelve el estado auditable de una operación.
 
 ## Sobre de error
+
+### Knowledge
+
+- `POST /knowledge/search` — búsqueda guiada; el cliente elige referencias, contenido original, resumen, síntesis o respuesta mixta.
+- `POST /knowledge/find` — investigación acotada con el mismo contrato de entrega.
+- `POST /knowledge/get` — lectura en lote de documentos o rangos de líneas mediante referencias emitidas por Knowledge.
 
 Los errores de dominio viajan con el sobre del contrato:
 

@@ -14,6 +14,7 @@ import {
   createLabModel,
   formatTestCommand,
   type CommandKind,
+  type KnowledgeOutputFormat,
   type LabRun,
   type LabTraceEvent,
 } from "./lab-model";
@@ -198,16 +199,28 @@ async function executeCommand(
   content: string,
   operationId: string,
   traceRunId: string,
+  outputFormat: KnowledgeOutputFormat,
 ): Promise<unknown> {
   if (kind === "search" || kind === "search:one") {
     return postJson(
       "/api/v1/knowledge/search",
-      { content, limit: 10, mode: kind },
+      { content, limit: 10, mode: kind, output_format: outputFormat },
       traceRunId,
     );
   }
   if (kind === "find") {
-    return postJson("/api/v1/knowledge/find", { content }, traceRunId);
+    return postJson(
+      "/api/v1/knowledge/find",
+      { content, output_format: outputFormat },
+      traceRunId,
+    );
+  }
+  if (kind === "get") {
+    return postJson(
+      "/api/v1/knowledge/get",
+      JSON.parse(content) as { items: unknown[] },
+      traceRunId,
+    );
   }
   if (kind === "query") {
     return postJson(
@@ -226,14 +239,29 @@ async function executeCommand(
 function summaryFor(kind: CommandKind, result: unknown): string {
   const value = asObject(result);
   if (!value) return "El comando terminó sin resultado.";
-  if (kind === "query" || kind === "find") {
-    if (typeof value.answer === "string" && value.answer.trim()) {
-      return value.answer;
-    }
+  if (kind === "query" && typeof value.answer === "string" && value.answer.trim()) {
+    return value.answer;
+  }
+  if (kind === "find") {
+    const content = value.content ?? value.summary;
+    if (typeof content === "string" && content.trim()) return content;
   }
   if (kind === "search" || kind === "search:one") {
+    if (typeof value.content === "string" && value.content.trim()) return value.content;
+    const documents = Array.isArray(value.documents)
+      ? value.documents.filter((item) => asObject(item)?.status === "ok").length
+      : 0;
     const hits = Array.isArray(value.hits) ? value.hits.length : 0;
-    return `${hits} resultados recuperados.`;
+    return documents
+      ? `${documents} documentos recuperados.`
+      : `${hits} resultados recuperados.`;
+  }
+  if (kind === "get") {
+    const items = Array.isArray(value.items) ? value.items : [];
+    const found = items.filter(
+      (item) => asObject(item)?.status === "ok",
+    ).length;
+    return `${found} de ${items.length} documentos recuperados.`;
   }
   if (kind === "commit") {
     if (value.status === "ready") {
@@ -268,6 +296,7 @@ function laboratoryPage() {
     model,
     revision: 0,
     kind: "search" as CommandKind,
+    outputFormat: "" as KnowledgeOutputFormat | "",
     input: "",
     busy: false,
     error: "",
@@ -332,7 +361,14 @@ function laboratoryPage() {
         return { instruction: "", error: "Escribe una instrucción para ver el comando." };
       }
       try {
-        return { instruction: formatTestCommand(this.kind, this.input).instruction, error: "" };
+        return {
+          instruction: formatTestCommand(
+            this.kind,
+            this.input,
+            this.effectiveOutputFormat,
+          ).instruction,
+          error: "",
+        };
       } catch (error) {
         return {
           instruction: "",
@@ -346,6 +382,13 @@ function laboratoryPage() {
 
     get canRun() {
       return Boolean(this.preview.instruction && !this.busy && this.model.activeChatId);
+    },
+
+    get effectiveOutputFormat(): KnowledgeOutputFormat {
+      return (
+        this.outputFormat ||
+        (this.kind === "find" ? "synthesis" : "references")
+      );
     },
 
     get canHandoff() {
@@ -429,7 +472,11 @@ function laboratoryPage() {
 
     async run(): Promise<void> {
       if (!this.canRun || !this.model.activeChatId) return;
-      const command = formatTestCommand(this.kind, this.input);
+      const command = formatTestCommand(
+        this.kind,
+        this.input,
+        this.effectiveOutputFormat,
+      );
       const run = this.model.startRun(
         this.model.activeChatId,
         this.kind,
@@ -487,6 +534,7 @@ function laboratoryPage() {
           command.content,
           run.id,
           run.id,
+          this.effectiveOutputFormat,
         );
       } catch (error) {
         const code = errorCode(error) || "COMMAND_FAILED";
@@ -515,8 +563,10 @@ function laboratoryPage() {
         });
       } else {
         const stored = this.model.getRun(run.id);
+        const resultStatus =
+          asObject(result)?.partial_coverage === true ? "partial" : "succeeded";
         const completion = completedRunStatus(
-          "succeeded",
+          resultStatus,
           stored?.trace.length ?? 0,
           traceError,
         );
@@ -618,6 +668,7 @@ function laboratoryPage() {
           search: "Búsqueda",
           "search:one": "Búsqueda puntual",
           find: "Búsqueda y síntesis",
+          get: "Lectura por referencias",
           query: "Consulta",
           commit: "Commit",
         } as Record<CommandKind, string>
@@ -657,7 +708,15 @@ function laboratoryPage() {
     resultPreview(run: LabRun): string {
       const value = this.resultObject(run);
       if (!value) return "";
+      if (typeof value.content === "string") return value.content;
+      if (typeof value.summary === "string") return value.summary;
       if (typeof value.answer === "string") return value.answer;
+      if (Array.isArray(value.items)) {
+        return `${value.items.filter((item) => asObject(item)?.status === "ok").length} documentos`;
+      }
+      if (Array.isArray(value.documents)) {
+        return `${value.documents.filter((item) => asObject(item)?.status === "ok").length} documentos`;
+      }
       if (Array.isArray(value.hits)) return `${value.hits.length} resultados`;
       if (run.kind === "commit" && typeof value.status === "string") {
         const destination = [value.category, value.area]

@@ -6,6 +6,7 @@ resultados de commit (memo y diff) se mezclan con los documentos por score.
 """
 
 import hashlib
+import re
 from pathlib import Path
 from typing import Sequence
 
@@ -24,9 +25,15 @@ from ...ai.providers.contracts import (
 )
 from ...documents.commit_index.search_repository import CommitIndexSearchRepository
 from ...documents.constants import KNOWLEDGE_CATEGORIES, SCOPE_KNOWLEDGE
+from ...documents.errors import DocumentNotFoundError, PathNotAllowedError
 from ...documents.git.locator import RepositoryLocator
 from ...documents.git.services import GitService
-from ...documents.search.schemas import KnowledgeSearchResultSet, SearchHit
+from ...documents.search.schemas import (
+    KnowledgeGetRequest,
+    KnowledgeGetResult,
+    KnowledgeSearchResultSet,
+    SearchHit,
+)
 from ...documents.search.services import DocumentService, excerpt_of, stable_reference
 from ..exceptions import ValidationFailedError
 from ..embedding.repository import KnowledgeEmbeddingRepository
@@ -38,6 +45,9 @@ from .guided import (
 from .planner import JevResearchPlanner, resolve_clarification
 
 GUIDED_SEARCH_MODES = frozenset({"search", "search:one"})
+_REFERENCE = re.compile(r"^(.+\.md)@([0-9a-f]{12})$")
+_MAX_GET_ITEMS = 50
+_MAX_BLOCK_LINES = 500
 
 
 def select_single_hit(hits: list[SearchHit]) -> tuple[list[SearchHit], bool]:
@@ -245,6 +255,90 @@ class KnowledgeSearchService(Service):
     def read_content(self, path: str) -> str:
         """Contenido íntegro de una ruta ya autorizada por el backend."""
         return DocumentService(self._git()).read_content(path)
+
+    @handle_service_errors
+    async def get(
+        self,
+        items: Sequence[KnowledgeGetRequest],
+        db=None,
+    ) -> ServiceResult[list[KnowledgeGetResult]]:
+        """Lee referencias de documentos emitidas por Knowledge.
+
+        La referencia se valida contra el hash del contenido actual antes de
+        servirlo; rutas, registros de commit y documentos modificados no se
+        aceptan como referencias de contenido.
+        """
+        if not items or len(items) > _MAX_GET_ITEMS:
+            return None, ValidationFailedError(
+                f"Provide between 1 and {_MAX_GET_ITEMS} Knowledge references."
+            )
+
+        git = self._git()
+        documents = DocumentService(git)
+        results: list[KnowledgeGetResult] = []
+        for item in items:
+            match = _REFERENCE.fullmatch(item.reference)
+            if match is None:
+                results.append(
+                    KnowledgeGetResult(reference=item.reference, status="not_found")
+                )
+                continue
+            path = match.group(1)
+            parts = Path(path).parts
+            if (
+                len(parts) < 3
+                or parts[0] not in KNOWLEDGE_CATEGORIES
+                or not git.is_allowed_document(path)
+            ):
+                results.append(
+                    KnowledgeGetResult(reference=item.reference, status="not_found")
+                )
+                continue
+            try:
+                content = documents.read_content(path)
+            except (DocumentNotFoundError, PathNotAllowedError):
+                results.append(
+                    KnowledgeGetResult(reference=item.reference, status="not_found")
+                )
+                continue
+            if stable_reference(path, hashlib.sha256(content.encode("utf-8")).hexdigest()) != item.reference:
+                results.append(
+                    KnowledgeGetResult(reference=item.reference, status="stale")
+                )
+                continue
+
+            lines = content.splitlines(keepends=True)
+            start, end = item.start_line, item.end_line
+            if (start is None) != (end is None):
+                return None, ValidationFailedError(
+                    "start_line and end_line must be provided together."
+                )
+            if start is not None and end is not None:
+                if start < 1 or end < start or end - start + 1 > _MAX_BLOCK_LINES:
+                    return None, ValidationFailedError(
+                        f"Line ranges must contain 1 to {_MAX_BLOCK_LINES} lines."
+                    )
+                selected = lines[start - 1 : end]
+                results.append(
+                    KnowledgeGetResult(
+                        reference=item.reference,
+                        status="ok" if selected else "not_found",
+                        path=path,
+                        content="".join(selected),
+                        start_line=start,
+                        end_line=min(end, len(lines)),
+                    )
+                )
+                continue
+            results.append(
+                KnowledgeGetResult(
+                    reference=item.reference,
+                    status="ok",
+                    path=path,
+                    content=content,
+                )
+            )
+        return results, None
 
     @handle_service_errors
     async def search(

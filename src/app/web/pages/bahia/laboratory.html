@@ -163,7 +163,7 @@
             </div>
 
             <form class="space-y-3 rounded-box border border-base-300 p-3" @submit.prevent="run()">
-              <div class="grid gap-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
+              <div class="grid gap-3 sm:grid-cols-[10rem_12rem_minmax(0,1fr)]">
                 <label class="form-control">
                   <span class="label-text text-xs mb-1">Comando</span>
                   <select
@@ -175,15 +175,39 @@
                     <option value="search">Búsqueda</option>
                     <option value="search:one">Búsqueda puntual</option>
                     <option value="find">Búsqueda y síntesis</option>
+                    <option value="get">Lectura por referencias</option>
                     <option value="query">Consulta</option>
                     <option value="commit">Commit</option>
                   </select>
                 </label>
+                <label
+                  class="form-control"
+                  x-show="kind === 'search' || kind === 'search:one' || kind === 'find'"
+                >
+                  <span class="label-text text-xs mb-1">Formato de salida</span>
+                  <select
+                    x-model="outputFormat"
+                    aria-label="Formato de salida"
+                    class="select select-bordered select-sm"
+                    :disabled="busy"
+                  >
+                    <option value="">Predeterminado</option>
+                    <option value="references">Referencias</option>
+                    <option value="raw">Documentos originales</option>
+                    <option value="summary">Resumen</option>
+                    <option value="synthesis">Síntesis</option>
+                    <option value="mixed">Mixto</option>
+                  </select>
+                </label>
                 <label class="form-control">
-                  <span class="label-text text-xs mb-1">Instrucción</span>
+                  <span
+                    class="label-text text-xs mb-1"
+                    x-text="kind === 'get' ? 'Bloque de referencias' : 'Instrucción'"
+                  ></span>
                   <textarea
                     x-model="input"
-                    aria-label="Instrucción"
+                    :aria-label="kind === 'get' ? 'Bloque de referencias' : 'Instrucción'"
+                    :placeholder="kind === 'get' ? '<items><item reference=&quot;definitions/area/documento.md@hash&quot;/></items>' : ''"
                     rows="3"
                     class="textarea textarea-bordered textarea-sm"
                     :disabled="busy"
