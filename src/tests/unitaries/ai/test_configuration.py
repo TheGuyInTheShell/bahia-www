@@ -505,6 +505,39 @@ async def test_cached_settings_avoid_the_repository_read():
 
 
 @pytest.mark.asyncio
+async def test_incomplete_cached_snapshot_does_not_erase_persisted_fields():
+    stored = {
+        **DEFAULT_OPENROUTER_SETTINGS,
+        "classifier_model": "chosen/chat-model",
+    }
+    option = type("Option", (), {"value": json.dumps(stored), "id": 1})()
+    repository = AsyncMock()
+    repository.get_or_create.return_value = option
+    service = AIConfigurationService()
+    service.OptionsRepository = repository
+
+    class FakeCache:
+        def __init__(self):
+            self.data = {}
+
+        async def get(self, key):
+            return self.data.get(key)
+
+        async def set(self, key, value, ttl=300):
+            self.data[key] = value
+
+    legacy = {key: value for key, value in stored.items() if key != "classifier_model"}
+    cache = FakeCache()
+    cache.data["ai:openrouter:settings"] = legacy
+
+    result, error = await service.get_openrouter_settings(db=AsyncMock(), cache=cache)
+
+    assert error is None
+    assert result.classifier_model == "chosen/chat-model"
+    assert cache.data["ai:openrouter:settings"]["classifier_model"] == "chosen/chat-model"
+
+
+@pytest.mark.asyncio
 async def test_embedding_identity_change_marks_existing_workspace_indexes_stale():
     from src.modules.ai.catalog import CatalogModel, ModelCatalogResult
 

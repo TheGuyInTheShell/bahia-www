@@ -181,7 +181,12 @@ class AIConfigurationService(Service):
         cache: CacheProvider | None = None,
     ) -> ServiceResult[OpenRouterSettings]:
         cached = await _cache_get(cache, OPENROUTER_SETTINGS_CACHE_KEY)
-        if isinstance(cached, dict):
+        # Una entrada escrita por una versión anterior puede no traer todos los
+        # campos: Pydantic los completaría con su default y devolvería null
+        # (por ejemplo, classifier_model) sin consultar la fila persistida.
+        if isinstance(cached, dict) and all(
+            field in cached for field in OpenRouterSettings.model_fields
+        ):
             try:
                 return OpenRouterSettings.model_validate(cached), None
             except ValueError:
