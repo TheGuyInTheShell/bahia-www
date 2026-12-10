@@ -95,6 +95,7 @@ class TestRoutesExist:
         assert "/api/v1/workspaces/{workspace_id}/invitations" in paths
         assert "/api/v1/invitations/redeem" in paths
         assert "/api/v1/operations/{operation_id}" in paths
+        assert "/api/v1/knowledge/context/version" in paths
         assert "/api/v1/knowledge/areas" in paths
         assert "/api/v1/knowledge/areas/{category}/{slug}" in paths
         assert "/api/v1/knowledge/commit" in paths
@@ -107,6 +108,22 @@ class TestAuthentication:
             response = client.get("/api/v1/workspaces")
 
         assert response.status_code == 401
+
+
+class TestKnowledgeContext:
+    def test_public_version_endpoint_returns_only_the_context_version(self, client):
+        with patch(
+            "src.modules.knowledge.area.services.KnowledgeAreaService.get_context",
+            new_callable=AsyncMock,
+            return_value=(
+                type("Context", (), {"version": "sha256:abc123"})(),
+                None,
+            ),
+        ):
+            response = client.get("/api/v1/knowledge/context/version")
+
+        assert response.status_code == 200
+        assert response.json() == {"version": "sha256:abc123"}
 
 
 class TestKnowledgeActorProfile:

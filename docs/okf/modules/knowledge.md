@@ -5,12 +5,18 @@ description: Perfil global del Actor, áreas de conocimiento, corpus global, pro
 resource: src/modules/knowledge/
 tags: [module, knowledge, promotion, provenance]
 status: stable
-generated: { by: openai/gpt-6-luna, at: 2026-12-08T00:00:00Z }
+generated: { by: openai/gpt-6-luna, at: 2026-12-09T00:00:00Z }
 sources:
   - id: knowledge-module
     resource: src/modules/knowledge/
     title: Módulo knowledge de bah-ia
     author: human:elies
+  - id: versioned-context
+    resource: src/modules/knowledge/area/services.py
+    title: Generación de la versión del catálogo
+  - id: context-cache
+    resource: ../.opencode/agents/bahia_context.py
+    title: Comparación y caché local del contexto
 ---
 
 # Knowledge
@@ -31,6 +37,7 @@ de migraciones unificadas con Workspaces e identidad.
 | `embedding` | `KnowledgeEmbedding` | Vector de un fragmento indexado del corpus global. |
 | `search` | — | Búsqueda léxica y semántica con procedencia; fusiona por referencia documentos y registros de commit memo/diff y devuelve rutas. Un acierto léxico nunca se descarta porque existan resultados vectoriales; `retrieval` conserva sus valores públicos `semantic` y `lexical`. |
 | `find` | — | Investigación acotada en rondas: suelo léxico determinista, semilla semántica cuando el suelo es parcial, jurado y verificación por ronda, y síntesis sobre toda la evidencia recuperada. |
+| `context` | `KnowledgeContext` | Catálogo global de áreas con una versión estable derivada de categoría, slug, título y descripción; el contenido completo se entrega por MCP autorizado. |
 | `command` | `KnowledgeCommand` | Valida la burbuja que abre con `$[search]`, `$[search:one]` o `$[find]` y la refina si no es parseable. |
 | `promotion` | — | Propuesta y confirmación de promociones desde un workspace. |
 
@@ -169,7 +176,13 @@ de entrega opcional; `POST /api/v1/knowledge/find` recibe el comando completo,
 normaliza el contenido posterior a `$[find]` si hace falta y devuelve las
 referencias, documentos originales, resumen o síntesis solicitados junto con su
 procedencia. `POST /api/v1/knowledge/get` recupera en lote documentos o rangos
-de líneas usando referencias devueltas por Knowledge. `POST
+de líneas usando referencias devueltas por Knowledge. `GET
+/api/v1/knowledge/context/version` es público y devuelve únicamente una versión
+opaca del catálogo de áreas. La herramienta MCP `context` entrega esa misma
+versión junto con categoría, slug, título y descripción de cada área, protegidos
+por `knowledge.areas.read`. El script `.opencode/agents/bahia_context.py`
+compara esa versión con una caché local y solo guarda una instantánea MCP si
+sigue siendo la versión actual. `POST
 /api/v1/knowledge/commit` es un único flujo con estados: normaliza el documento
 con el modelo de lenguaje configurado —sin alterar su significado— y clasifica
 el destino con el modelo clasificador guardado en Options: primero el tipo OKF

@@ -71,6 +71,10 @@ class KnowledgeGetResponse(BaseModel):
     items: list[KnowledgeGetItemResponse] = Field(default_factory=list)
 
 
+class KnowledgeContextVersionResponse(BaseModel):
+    version: str
+
+
 class KnowledgeCommitAreaChoice(BaseModel):
     category: str
     area: str

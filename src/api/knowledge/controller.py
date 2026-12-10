@@ -40,6 +40,7 @@ from src.api.knowledge.types import (
     KnowledgeCommitRequest,
     KnowledgeCommitResponse,
     KnowledgeCommitTypesResponse,
+    KnowledgeContextVersionResponse,
     KnowledgeFindRequest,
     KnowledgeFindResponse,
     KnowledgeGetItemResponse,
@@ -351,6 +352,22 @@ class KnowledgeController(Controller):
         if error:
             return api_error(error, correlation_id(request))
         return result
+
+    @Get(
+        "/context/version",
+        response_model=KnowledgeContextVersionResponse,
+    )
+    async def get_context_version(
+        self,
+        request: Request,
+        db: AsyncSession = Depends(get_async_db),
+    ):
+        """Public cache validator; area names and descriptions stay protected."""
+        result, error = await self.KnowledgeAreaService.get_context(db=db)
+        if error:
+            return api_error(error, correlation_id(request))
+        assert result is not None
+        return KnowledgeContextVersionResponse(version=result.version)
 
     @Post("/areas")
     @Shield.need(

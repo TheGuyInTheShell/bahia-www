@@ -11,14 +11,23 @@ import pytest
 
 from src.modules.knowledge.area.folders import KnowledgeAreaFolderService
 from src.modules.knowledge.area.repository import KnowledgeAreaRepository
-from src.modules.knowledge.area.schemas import KnowledgeAreaRead, KnowledgeAreaWrite
+from src.modules.knowledge.area.schemas import (
+    KnowledgeAreaRead,
+    KnowledgeAreaWrite,
+)
 from src.modules.knowledge.area.services import KnowledgeAreaService
 
 
 class FakeAreaRepository:
-    def __init__(self, existing=None):
+    def __init__(self, existing=None, areas=None):
         self.existing = existing
+        self.areas = areas or []
         self.created = None
+
+    async def list_areas(self, category=None, db=None):
+        return [
+            area for area in self.areas if category is None or area.category == category
+        ]
 
     async def get_area_by_slug(self, category, slug, db=None):
         return self.existing
@@ -95,6 +104,38 @@ class TestAreaCreation:
         assert repository.created["index_path"] == "definitions/sistemas/index.md"
         assert area is not None
         assert area.category == "definitions"
+
+
+class TestKnowledgeContext:
+    @pytest.mark.asyncio
+    async def test_context_version_tracks_area_content_not_database_ids(self):
+        def area(area_id: int, description: str):
+            return KnowledgeAreaRead(
+                id=area_id,
+                category="definitions",
+                slug="sistemas",
+                title="Sistemas",
+                description=description,
+                index_path="definitions/sistemas/index.md",
+                status="active",
+            )
+
+        first = build_service(FakeAreaRepository(areas=[area(1, "Conceptos.")]))
+        same_content = build_service(
+            FakeAreaRepository(areas=[area(999, "Conceptos.")])
+        )
+        changed_content = build_service(
+            FakeAreaRepository(areas=[area(1, "Arquitectura.")])
+        )
+
+        context_a, error_a = await first.get_context(db=AsyncMock())
+        context_b, error_b = await same_content.get_context(db=AsyncMock())
+        context_c, error_c = await changed_content.get_context(db=AsyncMock())
+
+        assert error_a is error_b is error_c is None
+        assert context_a is not None and context_b is not None and context_c is not None
+        assert context_a.version == context_b.version
+        assert context_a.version != context_c.version
 
     @pytest.mark.asyncio
     async def test_an_unknown_category_is_rejected_before_writing(self):

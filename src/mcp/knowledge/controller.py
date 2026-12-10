@@ -6,6 +6,7 @@ from core.database import SessionAsync
 from core.lib.decorators import Services, Tool
 from core.lib.register import MCP
 from core.security.shield import Shield
+from src.modules.knowledge.area.services import KnowledgeAreaService
 from src.modules.documents.search.schemas import (
     KnowledgeGetItemInput,
     KnowledgeGetRequest,
@@ -15,10 +16,33 @@ from src.modules.knowledge.search.services import KnowledgeSearchService
 
 
 @Shield.register(context="MCP")
-@Services(KnowledgeSearchService, KnowledgeFindService)
+@Services(KnowledgeSearchService, KnowledgeFindService, KnowledgeAreaService)
 class KnowledgeMCP(MCP):
     KnowledgeSearchService: KnowledgeSearchService
     KnowledgeFindService: KnowledgeFindService
+    KnowledgeAreaService: KnowledgeAreaService
+
+    @Tool(
+        name="context",
+        description="Get the current Knowledge area catalog and its context version.",
+    )
+    @Shield.need(
+        name="knowledge.areas.read",
+        action="read",
+        type="mcp",
+        description="Read the global Knowledge area catalog.",
+    )
+    async def context(self) -> dict:
+        async with SessionAsync() as db:
+            result, error = await self.KnowledgeAreaService.get_context(db=db)
+        if error:
+            return {"status": "error", "code": error.code, "message": error.message}
+        assert result is not None
+        return {
+            "status": "ok",
+            "version": result.version,
+            "areas": [area.model_dump(mode="json") for area in result.areas],
+        }
 
     @Tool(
         name="search",

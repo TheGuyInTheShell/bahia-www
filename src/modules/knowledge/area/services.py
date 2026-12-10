@@ -9,6 +9,9 @@ la fila del catálogo. La carpeta es canónica; la fila es su índice
 derivado.
 """
 
+import hashlib
+import json
+
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,7 +28,13 @@ from ..exceptions import ValidationFailedError
 from .exceptions import AreaAlreadyExistsError, AreaNotFoundError
 from .folders import KnowledgeAreaFolderService
 from .repository import KnowledgeAreaRepository
-from .schemas import KnowledgeAreaBulkResult, KnowledgeAreaRead, KnowledgeAreaWrite
+from .schemas import (
+    KnowledgeAreaBulkResult,
+    KnowledgeAreaContext,
+    KnowledgeAreaRead,
+    KnowledgeAreaWrite,
+    KnowledgeContext,
+)
 
 
 @Repositories(KnowledgeAreaRepository)
@@ -55,6 +64,40 @@ class KnowledgeAreaService(Service):
         """Áreas activas del corpus global, opcionalmente por categoría."""
         areas = await self.KnowledgeAreaRepository.list_areas(category=category, db=db)
         return areas, None
+
+    @injectable
+    @handle_service_errors
+    async def get_context(
+        self,
+        db: AsyncSession = Depends(get_async_db),
+    ) -> ServiceResult[KnowledgeContext]:
+        """Devuelve una instantánea versionada del catálogo global de áreas."""
+        records = await self.KnowledgeAreaRepository.list_areas(db=db)
+        areas = sorted(
+            (
+                KnowledgeAreaContext(
+                    category=area.category,
+                    slug=area.slug,
+                    title=area.title,
+                    description=area.description,
+                )
+                for area in records
+            ),
+            key=lambda area: (area.category, area.slug),
+        )
+        version_input = {
+            "schema_version": 1,
+            "areas": [area.model_dump(mode="json") for area in areas],
+        }
+        canonical = json.dumps(
+            version_input,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+        )
+        digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        version = f"sha256:{digest}"
+        return KnowledgeContext(version=version, areas=areas), None
 
     @injectable
     @handle_service_errors

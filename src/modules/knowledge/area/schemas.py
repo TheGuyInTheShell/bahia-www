@@ -24,6 +24,18 @@ class KnowledgeAreaRead(BaseModel):
     updated_at: datetime | None = None
 
 
+class KnowledgeAreaContext(BaseModel):
+    category: str
+    slug: str
+    title: str
+    description: str
+
+
+class KnowledgeContext(BaseModel):
+    version: str
+    areas: list[KnowledgeAreaContext] = Field(default_factory=list)
+
+
 class KnowledgeAreaBulkResult(BaseModel):
     created: list[KnowledgeAreaRead] = Field(default_factory=list)
     skipped: list[str] = Field(default_factory=list)

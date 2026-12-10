@@ -5,11 +5,14 @@ description: Interfaz MCP autenticada con un endpoint genérico y autorización 
 resource: core/lib/register/auto_router_mcp.py
 tags: [api, mcp, knowledge, auth, shield]
 status: stable
-generated: { by: openai/gpt-6-luna, at: 2026-12-08T00:00:00Z }
+generated: { by: openai/gpt-6-luna, at: 2026-12-09T00:00:00Z }
 sources:
   - id: mcp-knowledge-controller
     resource: src/mcp/knowledge/controller.py
     title: Controller MCP de Knowledge
+  - id: knowledge-context
+    resource: src/modules/knowledge/area/services.py
+    title: Catálogo versionado de áreas de Knowledge
   - id: mcp-auth
     resource: src/api/auth/controller.py
     title: Flujos OAuth y Device Authorization
@@ -56,6 +59,7 @@ autorízalo desde `/mcps`.
 
 | Herramienta | Permiso | Comportamiento |
 |---|---|---|
+| `context` | `knowledge.areas.read` | Devuelve la versión y el catálogo global de áreas para que el agente forme consultas con su alcance y descripción. |
 | `search` | `knowledge.documents.read` | Búsqueda guiada en Knowledge global; admite `search` y `search:one`, área, límite y formato de salida opcionales. |
 | `find` | `knowledge.documents.read` | Investigación acotada en Knowledge global con formato `references`, `raw`, `summary`, `synthesis` o `mixed`. |
 | `get` | `knowledge.documents.read` | Lee en lote documentos o rangos de líneas mediante referencias devueltas por `search` o `find`. |
@@ -66,6 +70,17 @@ autorízalo desde `/mcps`.
 arbitrarias, referencias de commit ni documentos de Workspace. La superficie MCP
 no expone herramientas de Workspace, Actors, mensajería ni aprobación de
 contribuciones.
+
+`GET /api/v1/knowledge/context/version` es público y devuelve únicamente el
+hash opaco del catálogo. El script portable
+`.opencode/agents/bahia_context.py check`
+compara esa versión con la caché local; si está desactualizada, el agente obtiene
+el catálogo actualizado mediante la herramienta `context` autenticada y lo
+guarda con `.opencode/agents/bahia_context.py save <archivo-json>`. El script
+deriva la URL desde la configuración MCP de OpenCode; otros clientes pueden
+proporcionar `BAHIA_CONTEXT_URL` con la URL completa de
+`/api/v1/knowledge/context/version`. El endpoint público no expone nombres ni
+descripciones de áreas.
 
 ## Implementación
 

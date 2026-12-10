@@ -1,4 +1,7 @@
+import asyncio
 import importlib
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
 from core.lib.decorators.mcp import Tool
 from core.lib.register.mcp import MCP
@@ -38,9 +41,64 @@ def test_mcp_tool_decorator_records_public_name_and_description() -> None:
     ]
 
 
-def test_knowledge_mcp_exposes_search_find_and_batch_get_tools() -> None:
+def test_knowledge_mcp_exposes_all_global_knowledge_tools() -> None:
     from src.mcp.knowledge.controller import KnowledgeMCP
 
     definitions = mcp_registry._extract_tool_definitions(KnowledgeMCP)
 
-    assert {tool.name for tool in definitions} == {"search", "find", "get"}
+    assert {tool.name for tool in definitions} == {
+        "context",
+        "search",
+        "find",
+        "get",
+    }
+
+
+def test_knowledge_mcp_context_returns_catalog_and_version() -> None:
+    from src.modules.knowledge.area.schemas import (
+        KnowledgeAreaContext,
+        KnowledgeContext,
+    )
+    from src.mcp.knowledge.controller import KnowledgeMCP
+
+    context = KnowledgeContext(
+        version="sha256:abc123",
+        areas=[
+            KnowledgeAreaContext(
+                category="definitions",
+                slug="sistemas",
+                title="Sistemas",
+                description="Arquitectura y sistemas internos.",
+            )
+        ],
+    )
+    service = SimpleNamespace(
+        get_context=AsyncMock(return_value=(context, None))
+    )
+
+    class FakeSession:
+        async def __aenter__(self):
+            return object()
+
+        async def __aexit__(self, *_):
+            return None
+
+    with patch("src.mcp.knowledge.controller.SessionAsync", FakeSession):
+        result = asyncio.run(
+            KnowledgeMCP.context(
+                SimpleNamespace(KnowledgeAreaService=service)
+            )
+        )
+
+    assert result == {
+        "status": "ok",
+        "version": "sha256:abc123",
+        "areas": [
+            {
+                "category": "definitions",
+                "slug": "sistemas",
+                "title": "Sistemas",
+                "description": "Arquitectura y sistemas internos.",
+            }
+        ],
+    }
