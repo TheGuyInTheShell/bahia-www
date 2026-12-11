@@ -9,6 +9,7 @@ from src.modules.roles.schemas import (
     RSRoleWithStatsListPaginated,
 )
 from src.modules.role_permissions.schemas import RSRolePermissions
+from src.modules.knowledge.area_access.schemas import RoleKnowledgeAreas
 
 
 def create_mock_role_stats(id: int = 1, name: str = "admin") -> RSRoleWithStats:
@@ -150,3 +151,47 @@ class TestRolesAPI:
         assert response.status_code == 200
         data = response.json()
         assert data["role_id"] == 1
+
+    def test_get_role_knowledge_areas_api(self, client: TestClient):
+        areas = RoleKnowledgeAreas(
+            role_id=1,
+            areas=[],
+            assigned_area_ids=[4],
+        )
+        with patch(
+            "src.modules.roles.services.RolesService.get_role_by_id",
+            new_callable=AsyncMock,
+            return_value=(create_mock_role(), None),
+        ), patch(
+            "src.modules.knowledge.area_access.services.RoleKnowledgeAreaService.get_role_areas",
+            new_callable=AsyncMock,
+            return_value=(areas, None),
+        ):
+            response = client.get("/api/v1/roles/1/knowledge-areas")
+
+        assert response.status_code == 200
+        assert response.json()["assigned_area_ids"] == [4]
+
+    def test_sync_role_knowledge_areas_api(self, client: TestClient):
+        areas = RoleKnowledgeAreas(
+            role_id=1,
+            areas=[],
+            assigned_area_ids=[4, 8],
+        )
+        with patch(
+            "src.modules.roles.services.RolesService.get_role_by_id",
+            new_callable=AsyncMock,
+            return_value=(create_mock_role(), None),
+        ), patch(
+            "src.modules.knowledge.area_access.services.RoleKnowledgeAreaService.replace_role_areas",
+            new_callable=AsyncMock,
+            return_value=(areas, None),
+        ) as replace:
+            response = client.put(
+                "/api/v1/roles/1/knowledge-areas",
+                json={"area_ids": [4, 8]},
+            )
+
+        assert response.status_code == 200
+        assert response.json()["assigned_area_ids"] == [4, 8]
+        replace.assert_awaited_once_with(1, [4, 8])

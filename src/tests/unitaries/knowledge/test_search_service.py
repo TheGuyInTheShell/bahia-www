@@ -252,6 +252,35 @@ class TestKnowledgeSearchService:
             "not_found",
         ]
 
+    @pytest.mark.asyncio
+    async def test_get_rechecks_current_area_access(self, tmp_path):
+        from src.modules.documents.search.schemas import KnowledgeGetRequest
+
+        git = GitService(tmp_path / "repos" / "knowledge", repo_id="knowledge")
+        git.ensure_repository()
+        path = "definitions/systems/rag.md"
+        git.write_atomic(path, "# RAG\n")
+        git.commit(
+            [path],
+            "Add RAG definition",
+            CommitContext(user_id=1, user_label="Test", operation_id="seed"),
+        )
+        service = KnowledgeSearchService(
+            locator=RepositoryLocator(
+                root=tmp_path / "repos", knowledge_ref="knowledge"
+            )
+        )
+        reference = f"{path}@{git.content_hash(path)[:12]}"
+
+        result, error = await service.get(
+            [KnowledgeGetRequest(reference=reference)],
+            allowed_areas={("reports", "sales")},
+        )
+
+        assert error is None and result is not None
+        assert result[0].status == "not_found"
+        assert result[0].content == ""
+
 
 class TestGuidedSearchModes:
     """Cada modo consume el presupuesto configurado en AI Options."""
@@ -345,6 +374,54 @@ class TestGuidedSearchModes:
         assert len(spy.calls) == 1
         assert result.termination == "budget_exhausted"
         assert result.partial_coverage is True
+
+    @pytest.mark.asyncio
+    async def test_guided_search_only_plans_over_assigned_category_area(
+        self, tmp_path
+    ):
+        destinations = [
+            _destination("definitions", "sistemas"),
+            _destination("reports", "ventas"),
+        ]
+        spy = self._inner_search_spy()
+        service = self._service(tmp_path, destinations, search_budget=1)
+        service.search = spy.search
+
+        result, error = await service.guided_search(
+            "search",
+            "trimestre",
+            db=None,
+            allowed_areas={("reports", "ventas")},
+        )
+
+        assert error is None and result is not None
+        assert spy.calls == [
+            {
+                "query": "trimestre",
+                "area": "ventas",
+                "limit": 10,
+                "category": "reports",
+            }
+        ]
+
+    @pytest.mark.asyncio
+    async def test_guided_search_with_no_area_grants_does_not_plan(self, tmp_path):
+        spy = self._inner_search_spy()
+        service = self._service(
+            tmp_path, self._destinations(), search_budget=2
+        )
+        service.search = spy.search
+
+        result, error = await service.guided_search(
+            "search",
+            "vectoriales",
+            db=None,
+            allowed_areas=set(),
+        )
+
+        assert error is None and result is not None
+        assert result.hits == []
+        assert spy.calls == []
 
     @pytest.mark.asyncio
     async def test_search_with_a_zero_research_budget_performs_no_search(self, tmp_path):

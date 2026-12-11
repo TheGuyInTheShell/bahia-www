@@ -167,11 +167,52 @@ class TestKnowledgeContext:
         context_a, error_a = await first.get_context(db=AsyncMock())
         context_b, error_b = await same_content.get_context(db=AsyncMock())
         context_c, error_c = await changed_content.get_context(db=AsyncMock())
+        changed_access, error_d = await first.get_context(
+            access_version="sha256:changed", db=AsyncMock()
+        )
 
-        assert error_a is error_b is error_c is None
-        assert context_a is not None and context_b is not None and context_c is not None
+        assert error_a is error_b is error_c is error_d is None
+        assert (
+            context_a is not None
+            and context_b is not None
+            and context_c is not None
+            and changed_access is not None
+        )
         assert context_a.version == context_b.version
         assert context_a.version != context_c.version
+        assert context_a.version != changed_access.version
+
+    @pytest.mark.asyncio
+    async def test_context_only_includes_authorized_category_area_pairs(self):
+        first = KnowledgeAreaRead(
+            id=1,
+            category="definitions",
+            slug="systems",
+            title="Systems",
+            description="",
+            index_path="definitions/systems/index.md",
+            status="active",
+        )
+        second = KnowledgeAreaRead(
+            id=2,
+            category="reports",
+            slug="marketing",
+            title="Marketing",
+            description="",
+            index_path="reports/marketing/index.md",
+            status="active",
+        )
+        service = build_service(FakeAreaRepository(areas=[first, second]))
+
+        context, error = await service.get_context(
+            allowed_areas={("definitions", "systems")},
+            db=AsyncMock(),
+        )
+
+        assert error is None and context is not None
+        assert [(area.category, area.slug) for area in context.areas] == [
+            ("definitions", "systems")
+        ]
 
     @pytest.mark.asyncio
     async def test_an_unknown_category_is_rejected_before_writing(self):

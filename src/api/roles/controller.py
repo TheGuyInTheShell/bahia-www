@@ -18,10 +18,15 @@ from src.modules.roles.schemas import RSRoleWithStatsListPaginated, RQUpdateRole
 from src.modules.role_permissions.services import RolePermissionsService
 from src.modules.role_permissions.schemas import RSRolePermissions, RQSyncPermissions
 from src.modules.users.schemas import RSUserBasic
+from src.modules.knowledge.area_access.schemas import (
+    RoleKnowledgeAreas,
+    RoleKnowledgeAreasUpdate,
+)
+from src.modules.knowledge.area_access.services import RoleKnowledgeAreaService
 
 
 @Shield.register(context="RolesAPI")
-@Services(RolesService, RolePermissionsService)
+@Services(RolesService, RolePermissionsService, RoleKnowledgeAreaService)
 class RolesController(Controller):
     """
     JSON API endpoints for roles administration.
@@ -36,6 +41,7 @@ class RolesController(Controller):
 
     RolesService: RolesService
     RolePermissionsService: RolePermissionsService
+    RoleKnowledgeAreaService: RoleKnowledgeAreaService
 
     @Get("/", response_model=RSRoleWithStatsListPaginated)
     @Shield.need(
@@ -142,6 +148,57 @@ class RolesController(Controller):
             role_id=role_id,
             permission_ids=payload.permission_ids,
         )
+        return result
+
+    @Get("/{role_id}/knowledge-areas", response_model=RoleKnowledgeAreas)
+    @Shield.need(
+        name="roles.detail",
+        action="read",
+        type="endpoint",
+        description="Get Knowledge areas assigned to a role",
+    )
+    async def get_role_knowledge_areas(
+        self, role_id: int, db: AsyncSession = Depends(get_async_db)
+    ) -> RoleKnowledgeAreas:
+        role, error = await self.RolesService.get_role_by_id(role_id)
+        if error:
+            raise error.to_http_exception()
+        if role is None:
+            from fastapi import HTTPException
+
+            raise HTTPException(status_code=404, detail="Role not found.")
+        result, error = await self.RoleKnowledgeAreaService.get_role_areas(role_id)
+        if error:
+            raise error.to_http_exception()
+        assert result is not None
+        return result
+
+    @Put("/{role_id}/knowledge-areas", response_model=RoleKnowledgeAreas)
+    @Shield.need(
+        name="roles.permissions.update",
+        action="update",
+        type="endpoint",
+        description="Assign Knowledge areas to a role",
+    )
+    async def sync_role_knowledge_areas(
+        self,
+        role_id: int,
+        payload: RoleKnowledgeAreasUpdate,
+        db: AsyncSession = Depends(get_async_db),
+    ) -> RoleKnowledgeAreas:
+        role, error = await self.RolesService.get_role_by_id(role_id)
+        if error:
+            raise error.to_http_exception()
+        if role is None:
+            from fastapi import HTTPException
+
+            raise HTTPException(status_code=404, detail="Role not found.")
+        result, error = await self.RoleKnowledgeAreaService.replace_role_areas(
+            role_id, payload.area_ids
+        )
+        if error:
+            raise error.to_http_exception()
+        assert result is not None
         return result
 
     @Get("/{role_id}/users", response_model=list[RSUserBasic])

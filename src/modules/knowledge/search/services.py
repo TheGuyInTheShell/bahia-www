@@ -134,6 +134,7 @@ class KnowledgeSearchService(Service):
         db=None,
         *,
         locale: str = "",
+        allowed_areas: set[tuple[str, str]] | None = None,
     ) -> ServiceResult[KnowledgeSearchResultSet]:
         """Investigación guiada por presupuesto sobre destinos autorizados."""
         normalized = (mode or "search").strip()
@@ -146,6 +147,14 @@ class KnowledgeSearchService(Service):
         if error:
             return None, error
         destinations = await self.destinations(area, db)
+        if allowed_areas is not None:
+            destinations = [
+                destination
+                for destination in destinations
+                if (destination.category, destination.area) in allowed_areas
+            ]
+        if not destinations:
+            return KnowledgeSearchResultSet(hits=[], retrieval="lexical"), None
         result, error = await self.GuidedResearchService.research(
             normalized,
             query,
@@ -261,6 +270,8 @@ class KnowledgeSearchService(Service):
         self,
         items: Sequence[KnowledgeGetRequest],
         db=None,
+        *,
+        allowed_areas: set[tuple[str, str]] | None = None,
     ) -> ServiceResult[list[KnowledgeGetResult]]:
         """Lee referencias de documentos emitidas por Knowledge.
 
@@ -289,6 +300,10 @@ class KnowledgeSearchService(Service):
                 len(parts) < 3
                 or parts[0] not in KNOWLEDGE_CATEGORIES
                 or not git.is_allowed_document(path)
+                or (
+                    allowed_areas is not None
+                    and (parts[0], parts[1]) not in allowed_areas
+                )
             ):
                 results.append(
                     KnowledgeGetResult(reference=item.reference, status="not_found")

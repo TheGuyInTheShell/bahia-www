@@ -86,6 +86,7 @@ class KnowledgeFindService(Service):
         language: str | None = None,
         db=None,
         output_format: str = "synthesis",
+        allowed_areas: set[tuple[str, str]] | None = None,
     ) -> ServiceResult[KnowledgeFindResult | None]:
         query = (query or "").strip()
         if not query:
@@ -95,6 +96,14 @@ class KnowledgeFindService(Service):
             return None, error
         search_service = self._search_service or self.KnowledgeSearchService
         destinations = await self._destinations(area, db, search_service)
+        if allowed_areas is not None:
+            destinations = [
+                destination
+                for destination in destinations
+                if (destination.category, destination.area) in allowed_areas
+            ]
+        if not destinations:
+            return None, None
         language_tag = resolve_language(None, query, fallback=language or "en")
         research = self._research_service
         if research is None:
@@ -148,6 +157,7 @@ class KnowledgeFindService(Service):
             partial_coverage=result.partial_coverage,
             db=db,
             synthesis_budget=configuration.synthesis_budget,
+            allowed_areas=allowed_areas,
         )
         if error:
             return None, error
@@ -182,6 +192,7 @@ class KnowledgeFindService(Service):
         partial_coverage: bool = False,
         db=None,
         synthesis_budget: int | None = None,
+        allowed_areas: set[tuple[str, str]] | None = None,
     ) -> ServiceResult[tuple[SynthesisResult | None, list[KnowledgeGetResult]]]:
         """Aplica el formato pedido a evidencia ya recuperada."""
         language = resolve_language(None, query, fallback=language or "en")
@@ -196,9 +207,12 @@ class KnowledgeFindService(Service):
         documents: list[KnowledgeGetResult] = []
         if output_format in {"raw", "mixed"} and hits:
             search_service = self._search_service or self.KnowledgeSearchService
+            get_kwargs = {"db": db}
+            if allowed_areas is not None:
+                get_kwargs["allowed_areas"] = allowed_areas
             loaded_documents, error = await search_service.get(
                 [KnowledgeGetRequest(reference=hit.reference) for hit in hits],
-                db=db,
+                **get_kwargs,
             )
             if error:
                 return None, error

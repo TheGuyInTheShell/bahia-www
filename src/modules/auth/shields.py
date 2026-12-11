@@ -81,13 +81,11 @@ class AuthShieldApi(ResolverProvider):
                 in {settings.AUTH_MCP_CLIENT_ID, "bahia-mcp"}
                 and context != "MCP"
             ):
-                raise HTTPException(
-                    status_code=403,
-                    detail="This token is restricted to MCP resources",
-                )
-            token_scope = getattr(payload, "scope", None)
-            if context == "MCP" and token_scope and name not in token_scope.split():
-                raise HTTPException(status_code=403, detail="MCP scope is insufficient")
+                if context != "MCP":
+                    raise HTTPException(
+                        status_code=403,
+                        detail="This token is restricted to MCP resources",
+                    )
             if not await self.ClientSessionService.is_active(
                 getattr(payload, "sid", None)
             ):
@@ -96,6 +94,34 @@ class AuthShieldApi(ResolverProvider):
                 )
             if not payload.role:
                 raise HTTPException(status_code=403, detail="Role not defined in token")
+
+            if context == "MCP":
+                # MCP tools are available to every authenticated user. The role
+                # is carried only so each Knowledge operation can enforce its
+                # current area grants independently.
+                if payload.id is None:
+                    raise HTTPException(
+                        status_code=401, detail="Authenticated user is invalid"
+                    )
+                try:
+                    user_id = int(payload.id)
+                except (TypeError, ValueError):
+                    raise HTTPException(
+                        status_code=401, detail="Authenticated user is invalid"
+                    ) from None
+                current_user, user_error = await self.AuthService.get_user_by_id(
+                    user_id
+                )
+                if user_error or current_user is None:
+                    raise HTTPException(status_code=401, detail="User not found")
+                try:
+                    request.state.mcp_role_id = int(current_user.role)
+                except (TypeError, ValueError):
+                    raise HTTPException(
+                        status_code=403, detail="Role not defined for user"
+                    ) from None
+                request.state.mcp_user_id = user_id
+                return True
 
             permission_cache_key = f"shield:perm:{context}:{type_str}:{action}:{name}"
             cache = await get_cache(request)
@@ -141,7 +167,7 @@ class AuthShieldApi(ResolverProvider):
 
 
 class AuthShieldMCP(AuthShieldApi):
-    """MCP tools always require an active Bahía session and role permission."""
+    """MCP tools require an active Bahía session; areas are checked per operation."""
 
     strict_authentication = True
 

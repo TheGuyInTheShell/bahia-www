@@ -69,10 +69,18 @@ class KnowledgeAreaService(Service):
     @handle_service_errors
     async def get_context(
         self,
+        allowed_areas: set[tuple[str, str]] | None = None,
+        access_version: str = "",
         db: AsyncSession = Depends(get_async_db),
     ) -> ServiceResult[KnowledgeContext]:
-        """Devuelve una instantánea versionada del catálogo global de áreas."""
+        """Devuelve el catálogo visible y su versión para esta autorización."""
         records = await self.KnowledgeAreaRepository.list_areas(db=db)
+        if allowed_areas is not None:
+            records = [
+                area
+                for area in records
+                if (area.category, area.slug) in allowed_areas
+            ]
         areas = sorted(
             (
                 KnowledgeAreaContext(
@@ -88,6 +96,7 @@ class KnowledgeAreaService(Service):
         version_input = {
             "schema_version": 1,
             "areas": [area.model_dump(mode="json") for area in areas],
+            "access_version": access_version,
         }
         canonical = json.dumps(
             version_input,

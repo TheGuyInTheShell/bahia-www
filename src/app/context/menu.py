@@ -40,6 +40,17 @@ class SettingsChildren:
             ("name", "Roles"),
         ],
     )
+    knowledge_areas = Shield.can(
+        "settings.knowledge_areas",
+        "read",
+        "ui",
+        description="Asignación de acceso a áreas de Knowledge por rol",
+        meta=[
+            ("icon", "database"),
+            ("route", "/settings/knowledge-areas"),
+            ("name", "Knowledge areas"),
+        ],
+    )
     permissions = Shield.can(
         "settings.permissions",
         "read",

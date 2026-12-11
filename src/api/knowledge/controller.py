@@ -63,6 +63,7 @@ from src.modules.knowledge.commit.schemas import (
 )
 from src.modules.knowledge.area.schemas import KnowledgeAreaWrite
 from src.modules.knowledge.area.services import KnowledgeAreaService
+from src.modules.knowledge.area_access.services import RoleKnowledgeAreaService
 from src.modules.knowledge.actor.schemas import KnowledgeActorWrite
 from src.modules.knowledge.actor.services import KnowledgeActorService
 from src.modules.knowledge.commit.services import KnowledgeCommitService
@@ -264,6 +265,7 @@ def _commit_response(
 @Services(
     UsersService,
     KnowledgeAreaService,
+    RoleKnowledgeAreaService,
     KnowledgeDocumentService,
     KnowledgeActorService,
     KnowledgeCommitService,
@@ -276,6 +278,7 @@ def _commit_response(
 class KnowledgeController(Controller):
     UsersService: UsersService
     KnowledgeAreaService: KnowledgeAreaService
+    RoleKnowledgeAreaService: RoleKnowledgeAreaService
     KnowledgeDocumentService: KnowledgeDocumentService
     KnowledgeActorService: KnowledgeActorService
     KnowledgeCommitService: KnowledgeCommitService
@@ -363,7 +366,14 @@ class KnowledgeController(Controller):
         db: AsyncSession = Depends(get_async_db),
     ):
         """Public cache validator; area names and descriptions stay protected."""
-        result, error = await self.KnowledgeAreaService.get_context(db=db)
+        access_version, error = await self.RoleKnowledgeAreaService.get_access_version(
+            db=db
+        )
+        if error:
+            return api_error(error, correlation_id(request))
+        result, error = await self.KnowledgeAreaService.get_context(
+            access_version=access_version or "", db=db
+        )
         if error:
             return api_error(error, correlation_id(request))
         assert result is not None

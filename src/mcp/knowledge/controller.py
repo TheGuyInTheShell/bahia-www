@@ -1,6 +1,7 @@
 from typing import Annotated, Literal
 
 from pydantic import Field
+from fastmcp.server.dependencies import get_http_request
 
 from core.database import SessionAsync
 from core.lib.decorators import Services, Tool
@@ -13,14 +14,41 @@ from src.modules.documents.search.schemas import (
 )
 from src.modules.knowledge.find.services import KnowledgeFindService
 from src.modules.knowledge.search.services import KnowledgeSearchService
+from src.modules.knowledge.area_access.services import RoleKnowledgeAreaService
+from fastapi import HTTPException
 
 
 @Shield.register(context="MCP")
-@Services(KnowledgeSearchService, KnowledgeFindService, KnowledgeAreaService)
+@Services(
+    KnowledgeSearchService,
+    KnowledgeFindService,
+    KnowledgeAreaService,
+    RoleKnowledgeAreaService,
+)
 class KnowledgeMCP(MCP):
     KnowledgeSearchService: KnowledgeSearchService
     KnowledgeFindService: KnowledgeFindService
     KnowledgeAreaService: KnowledgeAreaService
+    RoleKnowledgeAreaService: RoleKnowledgeAreaService
+
+    async def _allowed_areas(self, db) -> set[tuple[str, str]]:
+        role_id = getattr(get_http_request().state, "mcp_role_id", None)
+        if role_id is None:
+            raise HTTPException(status_code=401, detail="Authenticated role is missing.")
+        areas, error = await self.RoleKnowledgeAreaService.list_allowed_area_keys(
+            role_id, db=db
+        )
+        if error:
+            raise HTTPException(status_code=500, detail=error.message)
+        return areas or set()
+
+    async def _access_version(self, db) -> str:
+        version, error = await self.RoleKnowledgeAreaService.get_access_version(
+            db=db
+        )
+        if error:
+            raise HTTPException(status_code=500, detail=error.message)
+        return version or ""
 
     @Tool(
         name="context",
@@ -34,7 +62,12 @@ class KnowledgeMCP(MCP):
     )
     async def context(self) -> dict:
         async with SessionAsync() as db:
-            result, error = await self.KnowledgeAreaService.get_context(db=db)
+            allowed_areas = await self._allowed_areas(db)
+            result, error = await self.KnowledgeAreaService.get_context(
+                allowed_areas=allowed_areas,
+                access_version=await self._access_version(db),
+                db=db,
+            )
         if error:
             return {"status": "error", "code": error.code, "message": error.message}
         assert result is not None
@@ -68,12 +101,14 @@ class KnowledgeMCP(MCP):
         ] = "references",
     ) -> dict:
         async with SessionAsync() as db:
+            allowed_areas = await self._allowed_areas(db)
             result, error = await self.KnowledgeSearchService.guided_search(
                 mode=mode,
                 query=query,
                 area=area,
                 limit=limit,
                 db=db,
+                allowed_areas=allowed_areas,
             )
             if result is not None and error is None:
                 if mode == "search:one":
@@ -88,6 +123,7 @@ class KnowledgeMCP(MCP):
                         hits,
                         output_format=output_format,
                         db=db,
+                        allowed_areas=allowed_areas,
                     )
                 )
             else:
@@ -159,11 +195,13 @@ class KnowledgeMCP(MCP):
         ] = "synthesis",
     ) -> dict:
         async with SessionAsync() as db:
+            allowed_areas = await self._allowed_areas(db)
             result, error = await self.KnowledgeFindService.find(
                 query,
                 area=area,
                 db=db,
                 output_format=output_format,
+                allowed_areas=allowed_areas,
             )
         if error:
             return {"status": "error", "code": error.code, "message": error.message}
@@ -212,6 +250,7 @@ class KnowledgeMCP(MCP):
         items: Annotated[list[KnowledgeGetItemInput], Field(min_length=1, max_length=50)],
     ) -> dict:
         async with SessionAsync() as db:
+            allowed_areas = await self._allowed_areas(db)
             result, error = await self.KnowledgeSearchService.get(
                 [
                     KnowledgeGetRequest(
@@ -222,6 +261,7 @@ class KnowledgeMCP(MCP):
                     for item in items
                 ],
                 db=db,
+                allowed_areas=allowed_areas,
             )
         if error:
             return {"status": "error", "code": error.code, "message": error.message}

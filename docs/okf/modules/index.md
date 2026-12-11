@@ -5,7 +5,7 @@ description: Catálogo de los módulos que existen en src/modules/ de bah-ia, co
 resource: src/modules/
 tags: [modules, catalog, backend]
 status: stable
-generated: { by: openai/gpt-6-luna, at: 2026-10-23T15:30:00Z }
+generated: { by: openai/gpt-6-luna, at: 2026-12-11T00:00:00Z }
 sources:
   - id: modules-tree
     resource: src/modules/
@@ -33,6 +33,7 @@ con sus `models.py`, `schemas.py`, `repository.py` y `services.py`.
 
 - [Workspaces](./workspaces.md) - workspaces, membresías, actores contextuales, invitaciones, sesiones, mensajes, operaciones, auditoría y documentos. **Implementado.**
 - [Knowledge](./knowledge.md) - Actor global, áreas, corpus global, procedencia y promoción. **Implementado.**
+- [Knowledge area access](./knowledge-area-access.md) - asignación de áreas del corpus global de Knowledge a roles para el acceso MCP. **Implementado.**
 - [Knowledge Actor](./knowledge-actor.md) - perfil global de contexto por User y API propia. **Implementado.**
 - [Documents](./documents.md) - corpus canónico en Git: lectura, propuesta, edición, fusión e índice. **Implementado.**
 - [AI](./ai.md) - runtime de operaciones: clasificación, herramientas, síntesis y embeddings. **Implementado.**
@@ -74,7 +75,7 @@ concepto, con su propio `models.py`, `schemas.py`, `repository.py` y
 | Módulo | Submódulos |
 |---|---|
 | `workspaces` | `workspace`, `membership`, `actor`, `invitation`, `session`, `message`, `operation`, `audit`, `document`, `embedding`, `command`, `search`, `recovery`, `authorization` |
-| `knowledge` | `actor`, `area`, `document`, `relation`, `embedding`, `promotion` |
+| `knowledge` | `actor`, `area`, `area_access`, `document`, `relation`, `embedding`, `promotion` |
 | `documents` | `git`, `search`, `proposal`, `edit`, `index` |
 | `ai` | `providers`, `commands`, `classifier`, `synthesis`, `embedding`, `tools`, `graph` |
 

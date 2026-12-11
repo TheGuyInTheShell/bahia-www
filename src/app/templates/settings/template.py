@@ -138,6 +138,54 @@ class SettingsTemplate(Template):
             },
         )
 
+    @Get("/knowledge-areas", response_class=HTMLResponse)
+    @Shield.need(
+        name="settings.knowledge_areas",
+        action="read",
+        type="template",
+        description="Manage Knowledge area access by role",
+    )
+    @enqueue_css(
+        css_tag=str(
+            Style(href="/app-static/css/app.css", type="text/css", media="all")
+        ),
+        position=CssSite.HEAD,
+    )
+    @enqueue_js(
+        js_tag=str(
+            Script(src="/app-static/ts/includes/toast.js", type="module", defer=True)
+        ),
+        position=Site.HEAD,
+    )
+    @enqueue_js(
+        js_tag=str(Script(src="/app-static/ts/icons.js", type="module", defer=True)),
+        position=Site.HEAD,
+    )
+    @enqueue_js(
+        js_tag=str(
+            Script(
+                src="/app-static/ts/pages/settings/knowledge-areas.js",
+                type="module",
+                defer=True,
+            )
+        ),
+        position=Site.BODY_AFTER,
+    )
+    @CSRF()
+    async def knowledge_areas(self, request: Request) -> HTMLResponse:
+        return self.templates.TemplateResponse(
+            request,
+            name="pages/settings/knowledge-areas.html",
+            context={
+                "request": request,
+                "app": "settings",
+                "app_name": "Settings",
+                "menu": await self.MenuService.get_menu_component(
+                    request, app="settings"
+                ),
+            },
+        )
+
     @Get("/users", response_class=HTMLResponse)
     @Shield.need(
         name="users.admin.read",
