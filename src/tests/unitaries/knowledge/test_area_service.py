@@ -59,7 +59,7 @@ class FakeFolderService:
         self, category, slug, title, description, user_id=0, db=None
     ):
         self.created = (category, slug, title, description, user_id)
-        return f"{category}/{slug}/index.md", None
+        return (f"{category}/{slug}/index.md", title, description), None
 
 
 def build_service(repository=None, folders=None) -> KnowledgeAreaService:
@@ -104,6 +104,42 @@ class TestAreaCreation:
         assert repository.created["index_path"] == "definitions/sistemas/index.md"
         assert area is not None
         assert area.category == "definitions"
+
+    @pytest.mark.asyncio
+    async def test_catalog_uses_metadata_from_an_existing_index(self):
+        repository = FakeAreaRepository()
+
+        class ExistingFolderService(FakeFolderService):
+            async def create_area_folder(
+                self, category, slug, title, description, user_id=0, db=None
+            ):
+                return (
+                    f"{category}/{slug}/index.md",
+                    "Título canónico",
+                    "Descripción canónica.",
+                ), None
+
+        service = build_service(repository, ExistingFolderService())
+
+        area, error = await service.create_area(
+            KnowledgeAreaWrite(
+                category="artifacts",
+                slug="sistemas",
+                title="Título enviado",
+                description="Descripción enviada.",
+            ),
+            user_id=7,
+            db=AsyncMock(),
+        )
+
+        assert error is None and area is not None
+        assert repository.created == {
+            "category": "artifacts",
+            "slug": "sistemas",
+            "title": "Título canónico",
+            "description": "Descripción canónica.",
+            "index_path": "artifacts/sistemas/index.md",
+        }
 
 
 class TestKnowledgeContext:

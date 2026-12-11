@@ -65,6 +65,17 @@ class BahiaAreasTemplate(Template):
         type="template",
         description="Crea un área con su carpeta e index.md.",
     )
+    @page_assets
+    @enqueue_js(
+        js_tag=str(
+            Script(
+                src="/app-static/ts/pages/bahia-areas.js",
+                type="module",
+                defer=True,
+            )
+        ),
+        position=Site.BODY_AFTER,
+    )
     async def create(
         self,
         request: Request,
@@ -96,7 +107,7 @@ class BahiaAreasTemplate(Template):
             message_parts = []
             if result.created:
                 message_parts.append(
-                    "Áreas creadas: "
+                    "Áreas registradas: "
                     + ", ".join(area.category for area in result.created)
                 )
             if result.skipped:
@@ -146,6 +157,17 @@ class BahiaAreasTemplate(Template):
         action="update",
         type="template",
         description="Actualiza el título, la descripción y el index.md de un área.",
+    )
+    @page_assets
+    @enqueue_js(
+        js_tag=str(
+            Script(
+                src="/app-static/ts/pages/bahia-areas.js",
+                type="module",
+                defer=True,
+            )
+        ),
+        position=Site.BODY_AFTER,
     )
     async def update(
         self,

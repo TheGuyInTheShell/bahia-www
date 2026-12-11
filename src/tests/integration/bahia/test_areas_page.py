@@ -66,7 +66,7 @@ def test_areas_page_creates_a_folder_and_index(client, admin_session, monkeypatc
     )
 
     response = client.post(
-        "/bahia/areas",
+        "/bahia/areas/",
         data={
             "category": "definitions",
             "slug": "sistemas",
@@ -76,7 +76,11 @@ def test_areas_page_creates_a_folder_and_index(client, admin_session, monkeypatc
     )
 
     assert response.status_code in (200, 201)
+    assert response.history == []
     assert "definitions/sistemas/index.md" in response.text
+    assert "/app-static/css/app.css" in response.text
+    assert "/app-static/ts/index.js" in response.text
+    assert "/app-static/ts/pages/bahia-areas.js" in response.text
 
 
 def test_an_existing_folder_without_index_is_reported(
@@ -87,7 +91,7 @@ def test_an_existing_folder_without_index_is_reported(
     _stub_service(monkeypatch, (None, AreaAlreadyExistsError()))
 
     response = client.post(
-        "/bahia/areas",
+        "/bahia/areas/",
         data={
             "category": "definitions",
             "slug": "sistemas",
@@ -122,6 +126,7 @@ def test_the_sidebar_links_to_areas(client, admin_session, monkeypatch):
     assert 'class="menu-active"' in body
     assert 'id="area-all-categories"' in body
     assert 'name="all_categories"' in body
+    assert 'action="/bahia/areas/"' in body
     assert 'src="/app-static/ts/pages/bahia-areas.js"' in body
 
 
@@ -155,7 +160,7 @@ def test_creating_in_all_categories_skips_the_ones_that_already_exist(
     monkeypatch.setattr(KnowledgeAreaService, "list_areas", list_areas)
 
     response = client.post(
-        "/bahia/areas",
+        "/bahia/areas/",
         data={
             "all_categories": "1",
             "category": "definitions",
@@ -166,7 +171,7 @@ def test_creating_in_all_categories_skips_the_ones_that_already_exist(
     )
 
     assert response.status_code == 201
-    assert "Áreas creadas" in response.text
+    assert "Áreas registradas" in response.text
     assert "definitions" in response.text
     assert "artifacts" in response.text
     assert "Ya existían: reports" in response.text

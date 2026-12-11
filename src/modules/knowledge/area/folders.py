@@ -16,6 +16,7 @@ from ...documents.commit_index.pipeline import (
 )
 from ...documents.commit_index.services import CommitIndexService
 from ...documents.constants import CATEGORY_TYPES, KNOWLEDGE_SHARED_AREA, SCOPE_KNOWLEDGE
+from ...documents.search.services import document_title, read_frontmatter
 from ...documents.git.locator import RepositoryLocator
 from ...documents.git.schemas import CommitContext
 from ...documents.git.services import GitService
@@ -23,7 +24,7 @@ from ...documents.index.services import IndexService
 from ..document.services import KnowledgeDocumentService
 from ..embedding.services import KnowledgeEmbeddingService
 from ..exceptions import ValidationFailedError
-from .exceptions import AreaAlreadyExistsError, AreaNotFoundError
+from .exceptions import AreaNotFoundError
 
 
 class KnowledgeAreaFolderService(Service):
@@ -82,13 +83,24 @@ class KnowledgeAreaFolderService(Service):
         description: str,
         user_id: int = 0,
         db=None,
-    ) -> ServiceResult[str]:
-        """Crea la carpeta, su índice y un commit por la operación."""
+    ) -> ServiceResult[tuple[str, str, str]]:
+        """Crea el índice o devuelve su metadata canónica para registrarlo."""
         self._validate(category, slug)
         git = self._git_service()
         path = area_index_path(category, slug)
         if git.exists(path):
-            return None, AreaAlreadyExistsError()
+            content = git.read(path)
+            fields = read_frontmatter(content)
+            if fields.get("type") != CATEGORY_TYPES[category]:
+                return None, ValidationFailedError(
+                    f"The existing area index must have type "
+                    f"{CATEGORY_TYPES[category]}."
+                )
+            return (
+                path,
+                document_title(content, fallback=title),
+                fields.get("description", description),
+            ), None
 
         _, error = await self._coordinator(git, db).commit_content(
             scope=SCOPE_KNOWLEDGE,
@@ -109,7 +121,7 @@ class KnowledgeAreaFolderService(Service):
         )
         if error:
             return None, error
-        return path, None
+        return (path, title, description), None
 
     @handle_service_errors
     async def update_area_folder(

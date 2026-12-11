@@ -25,7 +25,7 @@ class TestAreaFolderCreation:
     async def test_creating_an_area_writes_the_folder_index_and_commit(self, git):
         service = KnowledgeAreaFolderService(git=git)
 
-        path, error = await service.create_area_folder(
+        folder, error = await service.create_area_folder(
             category="definitions",
             slug="sistemas",
             title="Sistemas",
@@ -34,7 +34,12 @@ class TestAreaFolderCreation:
         )
 
         assert error is None
-        assert path == "definitions/sistemas/index.md"
+        assert folder == (
+            "definitions/sistemas/index.md",
+            "Sistemas",
+            "Conceptos y manuales de sistemas.",
+        )
+        path, _title, _description = folder
         content = git.read(path)
         assert read_frontmatter(content)["type"] == "definition"
         assert git.head_commit_for(path)
@@ -70,17 +75,45 @@ class TestAreaFolderCreation:
         assert error.code == "VALIDATION_FAILED"
 
     @pytest.mark.asyncio
-    async def test_an_area_cannot_be_created_twice(self, git):
+    async def test_existing_area_index_is_adopted_without_being_overwritten(self, git):
         service = KnowledgeAreaFolderService(git=git)
-        await service.create_area_folder(
+        path = git.root / "definitions/sistemas/index.md"
+        path.parent.mkdir(parents=True)
+        original = (
+            "---\n"
+            "type: definition\n"
+            'title: "Catálogo canónico"\n'
+            'description: "Definición original."\n'
+            "---\n\n# Catálogo canónico\n"
+        )
+        path.write_text(original, encoding="utf-8")
+        original_head = git.head_commit()
+
+        existing, error = await service.create_area_folder(
             category="definitions",
             slug="sistemas",
-            title="Sistemas",
-            description="",
+            title="Otro título",
+            description="Otra descripción",
             user_id=1,
         )
 
-        _path, error = await service.create_area_folder(
+        assert error is None
+        assert existing == (
+            "definitions/sistemas/index.md",
+            "Catálogo canónico",
+            "Definición original.",
+        )
+        assert path.read_text(encoding="utf-8") == original
+        assert git.head_commit() == original_head
+
+    @pytest.mark.asyncio
+    async def test_existing_area_index_with_wrong_category_type_is_rejected(self, git):
+        service = KnowledgeAreaFolderService(git=git)
+        path = git.root / "definitions/sistemas/index.md"
+        path.parent.mkdir(parents=True)
+        path.write_text("---\ntype: report\n---\n", encoding="utf-8")
+
+        _area, error = await service.create_area_folder(
             category="definitions",
             slug="sistemas",
             title="Sistemas",
@@ -89,4 +122,5 @@ class TestAreaFolderCreation:
         )
 
         assert error is not None
-        assert error.code == "KNOWLEDGE_AREA_ALREADY_EXISTS"
+        assert error.code == "VALIDATION_FAILED"
+        assert path.read_text(encoding="utf-8") == "---\ntype: report\n---\n"

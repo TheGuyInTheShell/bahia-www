@@ -145,7 +145,7 @@ class KnowledgeAreaService(Service):
         if existing is not None:
             return None, AreaAlreadyExistsError()
 
-        index_path, error = await self.KnowledgeAreaFolderService.create_area_folder(
+        folder, error = await self.KnowledgeAreaFolderService.create_area_folder(
             category=category,
             slug=slug,
             title=payload.title,
@@ -155,12 +155,14 @@ class KnowledgeAreaService(Service):
         )
         if error:
             return None, error
+        assert folder is not None
+        index_path, title, description = folder
 
         area = await self.KnowledgeAreaRepository.create_area(
             category=category,
             slug=slug,
-            title=payload.title,
-            description=payload.description,
+            title=title,
+            description=description,
             index_path=index_path,
             db=db,
         )
