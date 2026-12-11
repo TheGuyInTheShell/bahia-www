@@ -38,6 +38,7 @@ def make_resolver(
         decode_token=lambda token: (
             SimpleNamespace(
                 type="access",
+                id="11",
                 role="7",
                 sid="session-abc",
                 client_id=client_id,
@@ -46,6 +47,10 @@ def make_resolver(
             None,
         )
     )
+    async def get_user_by_id(user_id):
+        return SimpleNamespace(id=user_id, role=7), None
+
+    resolver.AuthService.get_user_by_id = get_user_by_id
 
     class Sessions:
         async def is_active(self, sid):
@@ -72,16 +77,36 @@ def make_resolver(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("mode", ["PRODUCTION", "DEVELOPMENT"])
-@pytest.mark.parametrize("client_id_kind", ["opencode", "device"])
+@pytest.mark.parametrize(
+    "client_id_kind", ["opencode", "device", "chatgpt", "confidential"]
+)
 async def test_mcp_token_cannot_authorize_api_permissions(
     monkeypatch, mode, client_id_kind
 ):
     monkeypatch.setattr(settings, "MODE", mode)
+    if client_id_kind == "confidential":
+        from pydantic import SecretStr
+
+        from core.config.settings import OAuthConfidentialClient
+
+        monkeypatch.setattr(
+            settings,
+            "AUTH_OAUTH_CONFIDENTIAL_CLIENTS",
+            {
+                "gemini-mcp-client": OAuthConfidentialClient(
+                    client_secret=SecretStr("s" * 32),
+                    redirect_uris=["https://gemini.example/callback"],
+                )
+            },
+        )
     resolver = make_resolver(
         has_permission=True,
-        client_id=(
-            settings.AUTH_MCP_CLIENT_ID if client_id_kind == "opencode" else "bahia-mcp"
-        ),
+        client_id={
+            "opencode": settings.AUTH_MCP_CLIENT_ID,
+            "device": "bahia-mcp",
+            "chatgpt": "https://chatgpt.com/oauth/test/client.json",
+            "confidential": "gemini-mcp-client",
+        }[client_id_kind],
     )
 
     with pytest.raises(HTTPException) as exc_info:
@@ -100,7 +125,34 @@ async def test_mcp_token_cannot_authorize_api_permissions(
 
 
 @pytest.mark.asyncio
-async def test_mcp_resolver_enforces_token_scope(monkeypatch):
+async def test_mcp_tools_do_not_require_role_permissions_or_token_scopes(monkeypatch):
+    monkeypatch.setattr(settings, "MODE", "PRODUCTION")
+    resolver = make_resolver(
+        has_permission=False,
+        resolver_class=AuthShieldMCP,
+        client_id=settings.AUTH_MCP_CLIENT_ID,
+        scope="knowledge.documents.read",
+    )
+
+    request = make_request(FastAPI())
+    result = await resolver.resolve(
+        name="workspace.documents.write",
+        type_str="mcp",
+        action="write",
+        context="MCP",
+        scopes=None,
+        request=request,
+    )
+
+    assert result is True
+    assert request.state.mcp_role_id == 7
+    permissions = cast(Any, resolver.PermissionsService)
+    assert permissions.get_calls == []
+    assert permissions.check_calls == []
+
+
+@pytest.mark.asyncio
+async def test_mcp_area_catalog_tool_is_available_without_area_grants(monkeypatch):
     monkeypatch.setattr(settings, "MODE", "PRODUCTION")
     resolver = make_resolver(
         has_permission=True,
@@ -109,19 +161,21 @@ async def test_mcp_resolver_enforces_token_scope(monkeypatch):
         scope="knowledge.documents.read",
     )
 
-    with pytest.raises(HTTPException) as exc_info:
-        await resolver.resolve(
-            name="workspace.documents.write",
-            type_str="mcp",
-            action="write",
-            context="MCP",
-            scopes=None,
-            request=make_request(FastAPI()),
-        )
+    request = make_request(FastAPI())
+    result = await resolver.resolve(
+        name="knowledge.areas.read",
+        type_str="mcp",
+        action="read",
+        context="MCP",
+        scopes=None,
+        request=request,
+    )
 
-    assert exc_info.value.status_code == 403
+    assert result is True
+    assert request.state.mcp_role_id == 7
     permissions = cast(Any, resolver.PermissionsService)
     assert permissions.get_calls == []
+    assert permissions.check_calls == []
 
 
 @pytest.mark.asyncio
@@ -209,22 +263,23 @@ async def test_mcp_shield_requires_a_request_even_in_development(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_mcp_shield_checks_role_permission_in_development(monkeypatch):
+async def test_mcp_shield_ignores_role_permissions_in_development(monkeypatch):
     monkeypatch.setattr(settings, "MODE", "DEVELOPMENT")
     app = FastAPI()
     resolver = make_resolver(False, resolver_class=AuthShieldMCP)
 
-    with pytest.raises(HTTPException) as exc_info:
-        await resolver.resolve(
-            name="knowledge.documents.read",
-            type_str="mcp",
-            action="read",
-            context="MCP",
-            scopes=None,
-            request=make_request(app),
-        )
+    request = make_request(app)
+    result = await resolver.resolve(
+        name="knowledge.documents.read",
+        type_str="mcp",
+        action="read",
+        context="MCP",
+        scopes=None,
+        request=request,
+    )
 
-    assert exc_info.value.status_code == 403
+    assert result is True
+    assert request.state.mcp_role_id == 7
 
 
 @pytest.mark.asyncio

@@ -1,7 +1,10 @@
-from pydantic_settings import BaseSettings, SettingsConfigDict
 import os
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlparse
+
+from pydantic import BaseModel, Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 #get port from env uvicorn command
 PORT = os.getenv("PORT", 8000)
@@ -10,6 +13,15 @@ PORT = os.getenv("PORT", 8000)
 BASE_DIR = Path(__file__).resolve().parents[2]
 
 _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+class OAuthConfidentialClient(BaseModel):
+    client_secret: SecretStr = Field(min_length=32)
+    redirect_uris: list[str]
+    token_endpoint_auth_method: Literal[
+        "client_secret_post", "client_secret_basic"
+    ] = "client_secret_post"
+
 
 class Settings(BaseSettings):
 
@@ -27,6 +39,10 @@ class Settings(BaseSettings):
     AUTH_EXTENSION_ORIGINS: str = ""
     AUTH_DEVICE_CLIENT_IDS: str = "bahia-cli,bahia-mcp"
     AUTH_MCP_CLIENT_ID: str = "https://opencode.ai/oauth/opencode/client.json"
+    AUTH_OAUTH_CIMD_ALLOWED_HOSTS: str = "chatgpt.com,opencode.ai"
+    AUTH_OAUTH_CONFIDENTIAL_CLIENTS: dict[str, OAuthConfidentialClient] = Field(
+        default_factory=dict
+    )
 
     def socket_allowed_origins(self) -> list[str]:
         """Orígenes permitidos por HTTP y por Socket.IO.

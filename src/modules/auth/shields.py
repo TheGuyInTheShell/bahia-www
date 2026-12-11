@@ -16,6 +16,7 @@ from core.security.shield.socket import (
 )
 from src.modules.options.services import OptionsService
 from core.config.settings import settings
+from src.modules.auth.oauth_clients import is_mcp_oauth_client
 
 
 @Services(PermissionsService, AuthService, ClientSessionService)
@@ -45,8 +46,12 @@ class AuthShieldApi(ResolverProvider):
                         )
                         if (
                             payload
-                            and getattr(payload, "client_id", None)
-                            in {settings.AUTH_MCP_CLIENT_ID, "bahia-mcp"}
+                            and (
+                                is_mcp_oauth_client(
+                                    getattr(payload, "client_id", None)
+                                )
+                                or bool(getattr(payload, "scope", None))
+                            )
                             and context != "MCP"
                         ):
                             raise HTTPException(
@@ -77,9 +82,8 @@ class AuthShieldApi(ResolverProvider):
             if payload.type != "access":
                 raise HTTPException(status_code=401, detail="Invalid token type")
             if (
-                getattr(payload, "client_id", None)
-                in {settings.AUTH_MCP_CLIENT_ID, "bahia-mcp"}
-                and context != "MCP"
+                is_mcp_oauth_client(getattr(payload, "client_id", None))
+                or bool(getattr(payload, "scope", None))
             ):
                 if context != "MCP":
                     raise HTTPException(

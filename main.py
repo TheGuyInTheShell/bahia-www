@@ -48,13 +48,14 @@ app: FastAPI = FastAPI(
 )
 
 _MCP_RESOURCE_METADATA = f"{settings.URL.rstrip('/')}/.well-known/oauth-protected-resource/mcp"
+_MCP_RESOURCE_IDENTIFIER = f"{settings.URL.rstrip('/')}/"
 
 
 @app.get("/.well-known/oauth-protected-resource/mcp", include_in_schema=False)
 async def mcp_protected_resource_metadata():
     return JSONResponse(
         {
-            "resource": f"{settings.URL.rstrip('/')}/mcp/",
+            "resource": _MCP_RESOURCE_IDENTIFIER,
             "authorization_servers": [settings.URL.rstrip("/")],
             "bearer_methods_supported": ["header"],
             "scopes_supported": ["knowledge.documents.read"],
@@ -70,10 +71,21 @@ async def oauth_authorization_server_metadata():
             "issuer": base,
             "authorization_endpoint": f"{base}/api/v1/auth/authorize",
             "token_endpoint": f"{base}/api/v1/auth/token",
+            "revocation_endpoint": f"{base}/api/v1/auth/revoke",
             "response_types_supported": ["code"],
             "grant_types_supported": ["authorization_code", "refresh_token"],
             "code_challenge_methods_supported": ["S256"],
-            "token_endpoint_auth_methods_supported": ["none"],
+            "resource_parameter_supported": True,
+            "token_endpoint_auth_methods_supported": [
+                "none",
+                "client_secret_post",
+                "client_secret_basic",
+            ],
+            "revocation_endpoint_auth_methods_supported": [
+                "none",
+                "client_secret_post",
+                "client_secret_basic",
+            ],
             "scopes_supported": ["knowledge.documents.read"],
             "client_id_metadata_document_supported": True,
         }

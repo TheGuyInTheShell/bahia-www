@@ -1,16 +1,22 @@
 ---
 type: Application Module
 title: Auth
-description: Autenticación web y API de primera parte con JWT, refresh tokens, PKCE, autorización de dispositivos, 2FA/TOTP y resolvers Shield.
+description: Autenticación web y API con JWT, OAuth PKCE para clientes MCP públicos y confidenciales, autorización de dispositivos, 2FA/TOTP y resolvers Shield.
 resource: src/modules/auth/
 tags: [module, auth, jwt, otp, shield, security]
 status: stable
-generated: { by: openai/gpt-6-luna, at: 2026-12-07T00:00:00Z }
+generated: { by: openai/gpt-6-luna, at: 2026-12-10T00:00:00Z }
 sources:
   - id: auth-module
     resource: src/modules/auth/
     title: Módulo auth de bah-ia
     author: human:elies
+  - id: oauth-client-auth
+    resource: src/api/auth/controller.py
+    title: Autorización OAuth de clientes MCP
+  - id: oauth-client-validation
+    resource: src/api/auth/helpers.py
+    title: Resolución y autenticación de clientes OAuth
 ---
 
 # Auth
@@ -25,11 +31,30 @@ sesión API; no reciben ni guardan la contraseña del User. Ningún flujo de aut
 selecciona Workspace ni Actor. La configuración del autenticador puede
 representarse como URI y QR base64.
 
-OpenCode usa el Client ID Metadata Document publicado por OpenCode con
-Authorization Code + PKCE S256. Sus redirect URIs se limitan a callbacks
-loopback en rutas conocidas; no se habilita registro dinámico genérico.
-Los metadatos OAuth del recurso MCP y del authorization server permiten que
-OpenCode descubra este flujo sin configurar un token manualmente.
+OpenCode conserva su Client ID Metadata Document público y callbacks loopback
+en rutas conocidas. Otros clientes públicos pueden usar Client ID Metadata
+Documents HTTPS alojados únicamente en `AUTH_OAUTH_CIMD_ALLOWED_HOSTS`
+(predeterminados: `chatgpt.com,opencode.ai`); el documento debe identificarse a
+sí mismo y declarar la URI exacta de callback. No se aceptan redirecciones HTTP
+externas ni se sigue un redirect al descargar metadatos.
+
+Los clientes confidenciales de MCP se registran mediante
+`AUTH_OAUTH_CONFIDENTIAL_CLIENTS`, un objeto JSON de configuración indexado por
+Client ID con `client_secret`, `redirect_uris` exactas y
+`token_endpoint_auth_method` (`client_secret_post` o `client_secret_basic`).
+Los secretos deben tener al menos 32 caracteres aleatorios y se configuran
+fuera del repositorio. Para Gemini, se registra allí el Client ID, un secreto
+aleatorio y la URI copiada desde su configuración; los mismos valores se
+introducen en el cliente Gemini. La autorización conserva Authorization Code + PKCE S256;
+el endpoint anuncia métodos `none`, `client_secret_post` y
+`client_secret_basic`, y valida el secreto en canje, renovación y revocación.
+
+Bahía muestra una confirmación antes de autorizar a cualquier cliente MCP. El
+scope se limita a `knowledge.documents.read` y el resource indicator se valida
+contra el origen configurado de Bahía. Todos los tokens MCP quedan restringidos
+a recursos MCP; cada herramienta sigue comprobando permisos actuales mediante
+Shield. No se habilita registro dinámico abierto ni un client ID concede
+capacidades por sí solo.
 
 La extensión usa Authorization Code + PKCE S256 y guarda sus tokens separados
 de la configuración del backend. `/authorize` continúa por el formulario web

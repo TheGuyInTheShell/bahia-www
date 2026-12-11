@@ -130,6 +130,36 @@ async def test_revoking_one_session_keeps_the_other_alive(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_revoking_access_token_revokes_its_client_session(monkeypatch):
+    service, _, auth = make_service()
+    user = SimpleNamespace(
+        id=17,
+        username="alice",
+        email="alice@example.test",
+        role="member",
+        full_name="Alice",
+    )
+    disconnected: list[str] = []
+
+    async def fake_disconnect(session_id: str) -> int:
+        disconnected.append(session_id)
+        return 0
+
+    monkeypatch.setattr(
+        services_module, "disconnect_session_sockets", fake_disconnect
+    )
+
+    tokens = await service.issue_tokens(user, WEB_CLIENT_ID)
+    payload, _ = auth.decode_token(tokens.access_token)
+    assert payload is not None and payload.sid
+
+    assert await service.revoke(tokens.access_token, WEB_CLIENT_ID) is True
+    assert await service.is_active(payload.sid) is False
+    assert await service.rotate_tokens(tokens.refresh_token, WEB_CLIENT_ID) is None
+    assert disconnected == [payload.sid]
+
+
+@pytest.mark.asyncio
 async def test_concurrent_rotation_lets_exactly_one_request_win(monkeypatch):
     service, _, _ = make_service()
     user = SimpleNamespace(

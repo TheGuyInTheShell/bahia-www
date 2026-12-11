@@ -17,6 +17,7 @@ def test_public_client_auth_routes_are_registered(client):
     assert "/api/v1/auth/device/code" in paths
     assert "/api/v1/auth/device/verify" in paths
     assert "/api/v1/auth/authorize" in paths
+    assert "/api/v1/auth/authorize/decision" in paths
     assert "/api/v1/auth/token" in paths
     assert "/api/v1/auth/revoke" in paths
     assert "/api/v1/auth/refresh" in paths
@@ -29,10 +30,342 @@ def test_oauth_discovery_publishes_opencode_cimd_and_pkce(client):
 
     assert authorization.status_code == 200
     assert authorization.json()["client_id_metadata_document_supported"] is True
+    assert authorization.json()["revocation_endpoint"].endswith(
+        "/api/v1/auth/revoke"
+    )
     assert authorization.json()["code_challenge_methods_supported"] == ["S256"]
-    assert authorization.json()["token_endpoint_auth_methods_supported"] == ["none"]
+    assert authorization.json()["resource_parameter_supported"] is True
+    assert authorization.json()["token_endpoint_auth_methods_supported"] == [
+        "none",
+        "client_secret_post",
+        "client_secret_basic",
+    ]
     assert resource.status_code == 200
     assert resource.json()["scopes_supported"] == ["knowledge.documents.read"]
+    assert resource.json()["resource"].endswith("/")
+
+
+def test_authorize_accepts_chatgpt_cimd_client_with_declared_redirect(client):
+    from src.api.auth.helpers import OAuthClient
+    from core.config.settings import settings
+
+    client_id = "https://chatgpt.com/oauth/test/client.json"
+    redirect_uri = "https://chatgpt.com/connector/oauth/test"
+    oauth_client = OAuthClient(
+        client_id=client_id,
+        redirect_uris=(redirect_uri,),
+        token_endpoint_auth_method="none",
+        client_secret=None,
+        is_mcp=True,
+    )
+    with patch(
+        "src.api.auth.controller.resolve_oauth_client",
+        new_callable=AsyncMock,
+        side_effect=[oauth_client, oauth_client],
+    ), patch(
+        "src.api.auth.controller.AuthController._current_user_id",
+        new_callable=AsyncMock,
+        side_effect=[23, 23],
+    ), patch(
+        "src.modules.auth.client_grants.services.ClientGrantService.create_authorization_code",
+        new_callable=AsyncMock,
+        return_value="opaque-code",
+    ):
+        consent = client.get(
+            "/api/v1/auth/authorize",
+            params={
+                "response_type": "code",
+                "client_id": client_id,
+                "redirect_uri": redirect_uri,
+                "state": "state-value-long-enough",
+                "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+                "code_challenge_method": "S256",
+                "scope": "knowledge.documents.read",
+                "resource": f"{settings.URL.rstrip('/')}/",
+            },
+        )
+        import re
+
+        csrf_match = re.search(
+            r'name="csrf_token" value="([^"]+)"', consent.text
+        )
+        assert csrf_match is not None
+        csrf_token = csrf_match.group(1)
+        response = client.post(
+            "/api/v1/auth/authorize/decision",
+            data={
+                "csrf_token": csrf_token,
+                "decision": "approve",
+                "response_type": "code",
+                "client_id": client_id,
+                "redirect_uri": redirect_uri,
+                "state": "state-value-long-enough",
+                "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+                "code_challenge_method": "S256",
+                "scope": "knowledge.documents.read",
+                "resource": f"{settings.URL.rstrip('/')}/",
+            },
+            follow_redirects=False,
+        )
+
+    assert consent.status_code == 200
+    assert "Autorizar acceso a Knowledge" in consent.text
+    assert response.status_code == 302
+    assert response.headers["location"].startswith(
+        f"{redirect_uri}?code=opaque-code&state="
+    )
+
+
+def test_confidential_mcp_client_requires_secret_at_token_exchange(client):
+    from src.api.auth.helpers import OAuthClient
+    from src.api.auth.types import TokenResponse
+    from core.config.settings import settings
+
+    client_id = "gemini-mcp-client"
+    oauth_client = OAuthClient(
+        client_id=client_id,
+        redirect_uris=("https://gemini.example/callback",),
+        token_endpoint_auth_method="client_secret_post",
+        client_secret="test-secret",
+        is_mcp=True,
+    )
+    user = type("User", (), {"id": 23})()
+    with patch(
+        "src.api.auth.helpers.resolve_oauth_client",
+        new_callable=AsyncMock,
+        return_value=oauth_client,
+    ), patch(
+        "src.modules.auth.client_grants.services.ClientGrantService.consume_authorization_code",
+        new_callable=AsyncMock,
+        return_value=23,
+    ), patch(
+        "src.modules.auth.services.AuthService.get_user_by_id",
+        new_callable=AsyncMock,
+        return_value=(user, None),
+    ), patch(
+        "src.modules.auth.client_sessions.services.ClientSessionService.issue_tokens",
+        new_callable=AsyncMock,
+        return_value=TokenResponse(
+            access_token="access.jwt",
+            expires_in=3600,
+            refresh_token="refresh.jwt",
+        ),
+    ) as issue_tokens:
+        rejected = client.post(
+            "/api/v1/auth/token",
+            data={
+                "grant_type": "authorization_code",
+                "client_id": client_id,
+                "client_secret": "wrong-secret",
+                "redirect_uri": "https://gemini.example/callback",
+                "code": "single-use-code",
+                "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+                "resource": f"{settings.URL.rstrip('/')}/",
+            },
+        )
+        accepted = client.post(
+            "/api/v1/auth/token",
+            data={
+                "grant_type": "authorization_code",
+                "client_id": client_id,
+                "client_secret": "test-secret",
+                "redirect_uri": "https://gemini.example/callback",
+                "code": "single-use-code",
+                "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+            },
+        )
+
+    assert rejected.status_code == 401
+    assert rejected.json() == {"error": "invalid_client"}
+    assert accepted.status_code == 200
+    assert accepted.json()["scope"] == "knowledge.documents.read"
+    issue_tokens.assert_awaited_once()
+
+
+def test_cimd_metadata_fetch_rejects_untrusted_hosts():
+    from src.api.auth.helpers import fetch_cimd_metadata
+
+    import asyncio
+
+    assert asyncio.run(fetch_cimd_metadata("https://attacker.invalid/client.json")) is None
+
+
+def test_cimd_metadata_fetch_validates_client_identity_and_redirect(monkeypatch):
+    import asyncio
+    import json
+
+    from src.api.auth.helpers import fetch_cimd_metadata
+
+    client_id = "https://chatgpt.com/oauth/test/client.json"
+    metadata = {
+        "client_id": client_id,
+        "redirect_uris": ["https://chatgpt.com/connector/oauth/test"],
+        "grant_types": ["authorization_code", "refresh_token"],
+        "response_types": ["code"],
+        "token_endpoint_auth_method": "none",
+    }
+
+    class MockResponse:
+        status_code = 200
+        headers = {"content-length": str(len(json.dumps(metadata)))}
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            return None
+
+        async def aiter_bytes(self):
+            yield json.dumps(metadata).encode()
+
+    class MockClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_):
+            return None
+
+        def stream(self, *_args, **_kwargs):
+            return MockResponse()
+
+    monkeypatch.setattr(
+        "src.api.auth.helpers.httpx.AsyncClient",
+        lambda **_kwargs: MockClient(),
+    )
+
+    assert asyncio.run(fetch_cimd_metadata(client_id)) == metadata
+
+
+def test_confidential_oauth_client_is_loaded_from_backend_configuration(monkeypatch):
+    import asyncio
+
+    from pydantic import SecretStr
+
+    from core.config.settings import OAuthConfidentialClient, settings
+    from src.api.auth.helpers import resolve_oauth_client
+
+    client_id = "gemini-client-id"
+    monkeypatch.setattr(
+        settings,
+        "AUTH_OAUTH_CONFIDENTIAL_CLIENTS",
+        {
+            client_id: OAuthConfidentialClient(
+                client_secret=SecretStr("s" * 32),
+                redirect_uris=["https://gemini.example/callback"],
+                token_endpoint_auth_method="client_secret_basic",
+            )
+        },
+    )
+
+    oauth_client = asyncio.run(resolve_oauth_client(client_id))
+
+    assert oauth_client is not None
+    assert oauth_client.is_mcp is True
+    assert oauth_client.token_endpoint_auth_method == "client_secret_basic"
+    assert oauth_client.redirect_uris == ("https://gemini.example/callback",)
+
+
+def test_confidential_oauth_client_supports_client_secret_basic(monkeypatch):
+    import asyncio
+    import base64
+
+    from fastapi import Request
+    from src.api.auth.helpers import OAuthClient, authenticate_oauth_client
+
+    secret = "test-secret"
+    credentials = base64.b64encode(
+        f"gemini-client-id:{secret}".encode()
+    ).decode()
+    request = Request(
+        {
+            "type": "http",
+            "headers": [(b"authorization", f"Basic {credentials}".encode())],
+        }
+    )
+    oauth_client = OAuthClient(
+        client_id="gemini-client-id",
+        redirect_uris=("https://gemini.example/callback",),
+        token_endpoint_auth_method="client_secret_basic",
+        client_secret=secret,
+        is_mcp=True,
+    )
+    assert secret not in repr(oauth_client)
+    with patch(
+        "src.api.auth.helpers.resolve_oauth_client",
+        new_callable=AsyncMock,
+        return_value=oauth_client,
+    ):
+        authenticated = asyncio.run(
+            authenticate_oauth_client(request, None, None)
+        )
+
+    assert authenticated == oauth_client
+
+
+def test_oauth_revocation_accepts_standard_token_parameter(client):
+    from src.api.auth.helpers import OAuthClient
+
+    with patch(
+        "src.api.auth.controller.authenticate_oauth_client",
+        new_callable=AsyncMock,
+        return_value=OAuthClient(
+            client_id="https://chatgpt.com/oauth/test/client.json",
+            redirect_uris=(),
+            token_endpoint_auth_method="none",
+            client_secret=None,
+            is_mcp=True,
+        ),
+    ), patch(
+        "src.modules.auth.client_sessions.services.ClientSessionService.revoke",
+        new_callable=AsyncMock,
+        return_value=False,
+    ) as revoke:
+        response = client.post(
+            "/api/v1/auth/revoke",
+            data={
+                "token": "an-unknown-token",
+                "client_id": "https://chatgpt.com/oauth/test/client.json",
+            },
+        )
+
+    assert response.status_code == 200
+    assert response.json() == {}
+    revoke.assert_awaited_once_with(
+        "an-unknown-token",
+        "https://chatgpt.com/oauth/test/client.json",
+    )
+
+
+def test_authorize_rejects_wrong_mcp_resource(client):
+    from src.api.auth.helpers import OAuthClient
+
+    client_id = "https://chatgpt.com/oauth/test/client.json"
+    with patch(
+        "src.api.auth.controller.resolve_oauth_client",
+        new_callable=AsyncMock,
+        return_value=OAuthClient(
+            client_id=client_id,
+            redirect_uris=("https://chatgpt.com/connector/oauth/test",),
+            token_endpoint_auth_method="none",
+            client_secret=None,
+            is_mcp=True,
+        ),
+    ):
+        response = client.get(
+            "/api/v1/auth/authorize",
+            params={
+                "response_type": "code",
+                "client_id": client_id,
+                "redirect_uri": "https://chatgpt.com/connector/oauth/test",
+                "state": "state-value-long-enough",
+                "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+                "code_challenge_method": "S256",
+                "resource": "https://attacker.invalid/",
+            },
+        )
+
+    assert response.status_code == 400
+    assert response.json() == {"error": "invalid_target"}
 
 
 def test_generic_mcp_endpoint_advertises_oauth_metadata(client):
@@ -322,13 +655,13 @@ def test_authorize_accepts_opencode_loopback_callback_with_dynamic_port(client):
     with patch(
         "src.api.auth.controller.AuthController._current_user_id",
         new_callable=AsyncMock,
-        return_value=23,
+        side_effect=[23, 23],
     ), patch(
         "src.modules.auth.client_grants.services.ClientGrantService.create_authorization_code",
         new_callable=AsyncMock,
         return_value="opaque-code",
     ):
-        response = client.get(
+        consent = client.get(
             "/api/v1/auth/authorize",
             params={
                 "response_type": "code",
@@ -338,9 +671,31 @@ def test_authorize_accepts_opencode_loopback_callback_with_dynamic_port(client):
                 "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
                 "code_challenge_method": "S256",
             },
+        )
+        import re
+
+        csrf_match = re.search(
+            r'name="csrf_token" value="([^"]+)"', consent.text
+        )
+        assert csrf_match is not None
+        csrf_token = csrf_match.group(1)
+        response = client.post(
+            "/api/v1/auth/authorize/decision",
+            data={
+                "csrf_token": csrf_token,
+                "decision": "approve",
+                "response_type": "code",
+                "client_id": settings.AUTH_MCP_CLIENT_ID,
+                "redirect_uri": "http://127.0.0.1:52817/callback",
+                "state": "state-value-long-enough",
+                "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+                "code_challenge_method": "S256",
+                "scope": "knowledge.documents.read",
+            },
             follow_redirects=False,
         )
 
+    assert consent.status_code == 200
     assert response.status_code == 302
     assert response.headers["location"].startswith(
         "http://127.0.0.1:52817/callback?code=opaque-code&state="

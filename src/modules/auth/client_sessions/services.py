@@ -156,12 +156,12 @@ class ClientSessionService(Service):
             await disconnect_session_sockets(sid)
         return changed
 
-    async def revoke(self, refresh_token: str, client_id: str) -> bool:
-        payload, error = self.AuthService.decode_token(refresh_token)
+    async def revoke(self, token: str, client_id: str) -> bool:
+        payload, error = self.AuthService.decode_token(token)
         if (
             error
             or not payload
-            or getattr(payload, "type", "") != "refresh"
+            or getattr(payload, "type", "") not in {"access", "refresh"}
             or getattr(payload, "client_id", None) != client_id
         ):
             return False
