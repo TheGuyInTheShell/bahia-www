@@ -24,7 +24,50 @@ def test_public_client_auth_routes_are_registered(client):
     assert "/api/v1/auth/session" in paths
 
 
+def test_oauth_token_route_disables_guard_suspicious_detection():
+    from core.security.guards import guard
+
+    route_id = "src.api.auth.controller.AuthController.token"
+    route_config = guard.get_route_config(route_id)
+
+    assert route_config is not None
+    assert route_config.enable_suspicious_detection is False
+
+
+def test_oauth_authorize_decision_route_disables_guard_suspicious_detection():
+    from types import SimpleNamespace
+
+    from core.security.guards import guard
+    from core.security.guards.extension import AppSecurityMiddleware
+    from guard.adapters import StarletteGuardRequest
+    from starlette.requests import Request
+
+    path = "/api/v1/auth/authorize/decision"
+    request = Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": path,
+            "headers": [],
+            "query_string": b"",
+            "app": app,
+            "route": SimpleNamespace(endpoint=lambda: None),
+        }
+    )
+    guard_request = StarletteGuardRequest(request)
+    middleware = object.__new__(AppSecurityMiddleware)
+    middleware._populate_guard_state(guard_request, request)
+    route_id = guard_request.state.guard_route_id
+    route_config = guard.get_route_config(route_id)
+
+    assert route_id == "src.api.auth.controller.AuthController.decide_oauth_authorization"
+    assert route_config is not None
+    assert route_config.enable_suspicious_detection is False
+
+
 def test_oauth_discovery_publishes_opencode_cimd_and_pkce(client):
+    from core.config.settings import settings
+
     authorization = client.get("/.well-known/oauth-authorization-server")
     resource = client.get("/.well-known/oauth-protected-resource/mcp")
 
@@ -42,7 +85,7 @@ def test_oauth_discovery_publishes_opencode_cimd_and_pkce(client):
     ]
     assert resource.status_code == 200
     assert resource.json()["scopes_supported"] == ["knowledge.documents.read"]
-    assert resource.json()["resource"].endswith("/")
+    assert resource.json()["resource"] == f"{settings.URL.rstrip('/')}/mcp/"
 
 
 def test_authorize_accepts_chatgpt_cimd_client_with_declared_redirect(client):
@@ -81,7 +124,7 @@ def test_authorize_accepts_chatgpt_cimd_client_with_declared_redirect(client):
                 "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
                 "code_challenge_method": "S256",
                 "scope": "knowledge.documents.read",
-                "resource": f"{settings.URL.rstrip('/')}/",
+                "resource": f"{settings.URL.rstrip('/')}/mcp/",
             },
         )
         import re
@@ -103,7 +146,7 @@ def test_authorize_accepts_chatgpt_cimd_client_with_declared_redirect(client):
                 "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
                 "code_challenge_method": "S256",
                 "scope": "knowledge.documents.read",
-                "resource": f"{settings.URL.rstrip('/')}/",
+                "resource": f"{settings.URL.rstrip('/')}/mcp/",
             },
             follow_redirects=False,
         )
@@ -160,7 +203,7 @@ def test_confidential_mcp_client_requires_secret_at_token_exchange(client):
                 "redirect_uri": "https://gemini.example/callback",
                 "code": "single-use-code",
                 "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
-                "resource": f"{settings.URL.rstrip('/')}/",
+                "resource": f"{settings.URL.rstrip('/')}/mcp/",
             },
         )
         accepted = client.post(
@@ -178,7 +221,13 @@ def test_confidential_mcp_client_requires_secret_at_token_exchange(client):
     assert rejected.status_code == 401
     assert rejected.json() == {"error": "invalid_client"}
     assert accepted.status_code == 200
-    assert accepted.json()["scope"] == "knowledge.documents.read"
+    assert accepted.json() == {
+        "access_token": "access.jwt",
+        "token_type": "bearer",
+        "expires_in": 3600,
+        "refresh_token": "refresh.jwt",
+        "scope": "knowledge.documents.read",
+    }
     issue_tokens.assert_awaited_once()
 
 
@@ -368,6 +417,39 @@ def test_authorize_rejects_wrong_mcp_resource(client):
     assert response.json() == {"error": "invalid_target"}
 
 
+def test_authorize_rejects_noncanonical_mcp_resource(client):
+    from src.api.auth.helpers import OAuthClient
+    from core.config.settings import settings
+
+    client_id = "https://chatgpt.com/oauth/test/client.json"
+    with patch(
+        "src.api.auth.controller.resolve_oauth_client",
+        new_callable=AsyncMock,
+        return_value=OAuthClient(
+            client_id=client_id,
+            redirect_uris=("https://chatgpt.com/connector/oauth/test",),
+            token_endpoint_auth_method="none",
+            client_secret=None,
+            is_mcp=True,
+        ),
+    ):
+        response = client.get(
+            "/api/v1/auth/authorize",
+            params={
+                "response_type": "code",
+                "client_id": client_id,
+                "redirect_uri": "https://chatgpt.com/connector/oauth/test",
+                "state": "state-value-long-enough",
+                "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+                "code_challenge_method": "S256",
+                "resource": f"{settings.URL.rstrip('/')}/",
+            },
+        )
+
+    assert response.status_code == 400
+    assert response.json() == {"error": "invalid_target"}
+
+
 def test_generic_mcp_endpoint_advertises_oauth_metadata(client):
     response = client.post("/mcp/", json={})
 
@@ -376,6 +458,12 @@ def test_generic_mcp_endpoint_advertises_oauth_metadata(client):
     assert "resource_metadata=" in challenge
     assert "/.well-known/oauth-protected-resource/mcp" in challenge
     assert 'scope="knowledge.documents.read"' in challenge
+
+    from core.config.settings import settings
+
+    metadata = client.get("/.well-known/oauth-protected-resource/mcp")
+    assert metadata.status_code == 200
+    assert metadata.json()["resource"] == f"{settings.URL.rstrip('/')}/mcp/"
 
 
 def test_protected_api_rejects_an_access_token_whose_session_ended(client):
@@ -590,7 +678,7 @@ def test_pkce_token_exchange_returns_common_bearer_session(client, monkeypatch):
     assert response.status_code == 200
     assert response.json() == {
         "access_token": "access.jwt",
-        "token_type": "Bearer",
+        "token_type": "bearer",
         "expires_in": 3600,
         "refresh_token": "refresh.jwt",
         "scope": "",

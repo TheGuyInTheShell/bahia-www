@@ -12,6 +12,14 @@ class AppSecurityMiddleware(SecurityMiddleware):
             guard_request.state.guard_route_id = (
                 "src.api.auth.controller.AuthController.authorize_client"
             )
+        elif request.url.path == "/api/v1/auth/authorize/decision":
+            guard_request.state.guard_route_id = (
+                "src.api.auth.controller.AuthController.decide_oauth_authorization"
+            )
+        elif request.url.path == "/api/v1/auth/token":
+            guard_request.state.guard_route_id = (
+                "src.api.auth.controller.AuthController.token"
+            )
         elif request.url.path == "/api/v1/options/ai/openrouter":
             guard_request.state.guard_route_id = (
                 "src.api.options.controller.OptionsController.update_openrouter_settings"

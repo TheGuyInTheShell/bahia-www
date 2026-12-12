@@ -191,6 +191,7 @@ class AuthController(Controller):
             code_challenge,
         )
 
+    @guard.suspicious_detection(enabled=False)
     @Post("/authorize/decision")
     async def decide_oauth_authorization(
         self,
@@ -266,6 +267,7 @@ class AuthController(Controller):
         )
         return RedirectResponse(callback, status_code=302)
 
+    @guard.suspicious_detection(enabled=False)
     @Post("/token")
     async def token(
         self,
@@ -596,16 +598,14 @@ def _authorization_error_redirect(redirect_uri: str, state: str) -> RedirectResp
 
 
 def _valid_mcp_resource(resource: str | None) -> bool:
-    if resource is None:
-        return True
-    base = settings.URL.rstrip("/")
-    return resource in {base, f"{base}/", f"{base}/mcp/"}
+    return resource is None or resource == f"{settings.URL.rstrip('/')}/mcp/"
 
 
 def _token_response(
     tokens: TokenResponse, client_id: str, is_mcp_client: bool = False
 ) -> JSONResponse:
     response = tokens.model_dump(mode="json")
+    response["token_type"] = "bearer"
     if is_mcp_client or is_mcp_oauth_client(client_id):
         response["scope"] = "knowledge.documents.read"
     return JSONResponse(status_code=200, content=response)

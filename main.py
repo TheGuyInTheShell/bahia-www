@@ -48,7 +48,7 @@ app: FastAPI = FastAPI(
 )
 
 _MCP_RESOURCE_METADATA = f"{settings.URL.rstrip('/')}/.well-known/oauth-protected-resource/mcp"
-_MCP_RESOURCE_IDENTIFIER = f"{settings.URL.rstrip('/')}/"
+_MCP_RESOURCE_IDENTIFIER = f"{settings.URL.rstrip('/')}/mcp/"
 
 
 @app.get("/.well-known/oauth-protected-resource/mcp", include_in_schema=False)

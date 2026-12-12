@@ -28,13 +28,25 @@ def test_mcp_server_uses_one_generic_endpoint() -> None:
     assert any(getattr(route, "path", None) == "/mcp" for route in app.routes)
 
 
+def test_knowledge_mcp_advertises_knowledge_mcp_server_name() -> None:
+    from src.mcp.knowledge.controller import KnowledgeMCP
+
+    app = object()
+    auth = object()
+    controller = object.__new__(KnowledgeMCP)
+    with patch("core.lib.register.mcp.FastMCP") as fastmcp:
+        MCP.__init__(controller, app, "/mcp", "src/mcp", auth)
+
+    fastmcp.assert_called_once_with(name="KnowledgeMCP", auth=auth)
+
+
 def test_mcp_tool_decorator_records_public_name_and_description() -> None:
-    class KnowledgeMCP(MCP):
+    class ExampleMCP(MCP):
         @Tool(name="search", description="Search global knowledge.")
         async def search(self, query: str) -> str:
             return query
 
-    definitions = mcp_registry._extract_tool_definitions(KnowledgeMCP)
+    definitions = mcp_registry._extract_tool_definitions(ExampleMCP)
 
     assert [(tool.name, tool.description, tool.handler_name) for tool in definitions] == [
         ("search", "Search global knowledge.", "search")

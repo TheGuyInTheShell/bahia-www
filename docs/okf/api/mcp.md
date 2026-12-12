@@ -25,7 +25,8 @@ sources:
 
 ## Transporte y autenticación
 
-FastMCP monta un endpoint Streamable HTTP genérico bajo `/mcp/`. Los clientes
+FastMCP publica el nombre de servidor `KnowledgeMCP` y monta un endpoint Streamable
+HTTP genérico bajo `/mcp/`. Los clientes
 presentan un access token Bahía como Bearer. El servidor valida la firma del
 JWT HS256; Shield vuelve a comprobar en cada llamada que el token sea de tipo
 access y que la sesión siga activa. Todo usuario autenticado puede invocar las
