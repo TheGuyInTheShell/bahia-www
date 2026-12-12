@@ -898,6 +898,141 @@ def test_web_sign_in_continuation_accepts_only_local_paths():
     assert safe_local_continuation("\\\\attacker.invalid") == "/dashboard"
 
 
+@pytest.fixture
+def oauth_browser(monkeypatch):
+    from main import app_templates
+    from src.domain.services.system_personalization import DEFAULT_PERSONALIZATION
+
+    # Exercise HTTP middleware without starting database or background services.
+    monkeypatch.setattr(
+        app_templates,
+        "context_processors",
+        [
+            *app_templates.context_processors,
+            lambda request: {"personalization": DEFAULT_PERSONALIZATION},
+        ],
+    )
+    return TestClient(app, client=("203.0.113.71", 50071))
+
+
+def test_mcp_authorize_reaches_sign_in_with_oauth_continuation(oauth_browser):
+    from html import unescape
+    from urllib.parse import parse_qs, urlencode, urlsplit
+
+    from core.config.settings import settings
+    from src.api.auth.helpers import OAuthClient
+
+    oauth_client = OAuthClient(
+        client_id="bahia-gemini-test",
+        redirect_uris=("https://oauth-redirect.googleusercontent.com/r/test",),
+        token_endpoint_auth_method="client_secret_post",
+        client_secret=None,
+        is_mcp=True,
+    )
+    with patch(
+        "src.api.auth.controller.resolve_oauth_client",
+        new_callable=AsyncMock,
+        return_value=oauth_client,
+    ), patch(
+        "src.api.auth.controller.AuthController._current_user_id",
+        new_callable=AsyncMock,
+        return_value=None,
+    ), patch(
+        "src.modules.auth.client_grants.services.ClientGrantService.create_authorization_code",
+        new_callable=AsyncMock,
+    ) as create_code:
+        query = urlencode(
+            {
+                "response_type": "code",
+                "client_id": oauth_client.client_id,
+                "redirect_uri": oauth_client.redirect_uris[0],
+                "state": "test-state-" + "a" * 700,
+                "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+                "code_challenge_method": "S256",
+                "scope": "knowledge.documents.read",
+                "resource": f"{settings.URL.rstrip('/')}/mcp/",
+            },
+            safe=":/",
+        )
+        response = oauth_browser.get(f"/api/v1/auth/authorize?{query}")
+
+    assert response.status_code == 200
+    assert response.url.path == "/sign/in"
+    continuation = parse_qs(urlsplit(str(response.url)).query)["next"][0]
+    assert continuation in unescape(response.text)
+    assert 'hx-post="/partials/sign/in"' in response.text
+    create_code.assert_not_awaited()
+
+
+def test_sign_in_post_preserves_valid_oauth_continuation(oauth_browser):
+    from types import SimpleNamespace
+    from urllib.parse import urlencode
+
+    from src.api.auth.types import TokenResponse
+
+    assert oauth_browser.get("/sign/in").status_code == 200
+    continuation = "/api/v1/auth/authorize?" + urlencode(
+        {
+            "redirect_uri": "https://oauth-redirect.googleusercontent.com/r/test",
+            "resource": "https://example.test/mcp/",
+            "state": "test-state-" + "a" * 700,
+        }
+    )
+    with patch(
+        "src.modules.auth.services.AuthService.authenticate_user",
+        new_callable=AsyncMock,
+        return_value=(SimpleNamespace(id=23), None),
+    ), patch(
+        "src.modules.auth.client_sessions.services.ClientSessionService.issue_tokens",
+        new_callable=AsyncMock,
+        return_value=TokenResponse(
+            access_token="test-access.jwt",
+            expires_in=3600,
+            refresh_token="test-refresh.jwt",
+        ),
+    ):
+        response = oauth_browser.post(
+            "/partials/sign/in",
+            data={
+                "username": "test-user",
+                "password": "test-password",
+                "csrf_token": oauth_browser.cookies["csrf_token"],
+                "next": continuation,
+            },
+            follow_redirects=False,
+        )
+
+    assert response.status_code == 200
+    assert response.headers["hx-redirect"] == continuation
+
+
+@pytest.mark.parametrize(
+    "continuation",
+    ["https://attacker.invalid/", "//attacker.invalid/", "\\\\attacker.invalid"],
+)
+def test_sign_in_does_not_render_external_continuations(oauth_browser, continuation):
+    response = oauth_browser.get("/sign/in", params={"next": continuation})
+
+    assert response.status_code == 200
+    assert 'name="next" value="/dashboard"' in response.text
+    assert continuation not in response.text
+
+
+def test_sign_in_post_still_requires_csrf(oauth_browser):
+    assert oauth_browser.get("/sign/in").status_code == 200
+    with patch(
+        "src.modules.auth.services.AuthService.authenticate_user",
+        new_callable=AsyncMock,
+    ) as authenticate:
+        response = oauth_browser.post(
+            "/partials/sign/in",
+            data={"username": "test-user", "password": "test-password"},
+        )
+
+    assert response.status_code == 403
+    authenticate.assert_not_awaited()
+
+
 def test_device_approval_post_requires_csrf_token(client):
     response = client.post(
         "/api/v1/auth/device/verify",

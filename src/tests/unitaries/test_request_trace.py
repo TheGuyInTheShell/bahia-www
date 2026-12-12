@@ -1,5 +1,8 @@
 """Registro de peticiones: qué cliente llama, con qué host y con qué estado."""
 
+import json
+
+import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 from fastapi.responses import JSONResponse
@@ -127,6 +130,105 @@ def test_mcp_failures_log_safe_protocol_diagnostics(debug_messages, monkeypatch)
     assert any('"mcp_failure": "bearer_token_missing"' in message for message in messages)
     assert all("secret-token" not in message for message in messages)
     assert all("private request data" not in message for message in messages)
+
+
+@pytest.mark.parametrize("sse", [False, True])
+def test_mcp_handshake_logs_validated_result_without_payloads(
+    debug_messages, monkeypatch, sse
+):
+    from fastapi.responses import Response
+
+    monkeypatch.setattr(settings, "DEBUG_TRACE", True)
+    app = FastAPI()
+    app.add_middleware(RequestTraceMiddleware)
+
+    @app.post("/mcp/")
+    async def mcp(request: Request):
+        message = await request.json()
+        result = (
+            {
+                "protocolVersion": "2025-11-25",
+                "serverInfo": {"name": "KnowledgeMCP", "version": "test"},
+                "capabilities": {},
+                "instructions": "private instructions",
+            }
+            if message["method"] == "initialize"
+            else {
+                "tools": [
+                    {
+                        "name": "context",
+                        "description": "private description",
+                        "inputSchema": {"type": "object"},
+                    }
+                ]
+            }
+        )
+        payload = json.dumps({"jsonrpc": "2.0", "id": message["id"], "result": result})
+        return Response(
+            content=f"event: message\ndata: {payload}\n\n" if sse else payload,
+            media_type="text/event-stream" if sse else "application/json",
+        )
+
+    client = TestClient(app)
+    for method in ("initialize", "tools/list"):
+        client.post(
+            "/mcp/",
+            json={"jsonrpc": "2.0", "id": 1, "method": method},
+            headers={"Authorization": "Bearer private-token"},
+        )
+
+    messages = request_messages(debug_messages)
+    assert any('"mcp_method": "initialize"' in message for message in messages)
+    assert any('"mcp_method": "tools/list"' in message for message in messages)
+    assert all('"mcp_rpc_success": true' in message for message in messages)
+    assert any('"mcp_server_name": "KnowledgeMCP"' in message for message in messages)
+    assert any('"mcp_tool_count": 1' in message for message in messages)
+    assert all("private" not in message for message in messages)
+
+
+def test_mcp_http_success_does_not_hide_rpc_error(debug_messages, monkeypatch):
+    monkeypatch.setattr(settings, "DEBUG_TRACE", True)
+    app = FastAPI()
+    app.add_middleware(RequestTraceMiddleware)
+
+    @app.post("/mcp/")
+    async def mcp(request: Request):
+        message = await request.json()
+        return JSONResponse(
+            {"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32603}}
+        )
+
+    TestClient(app).post(
+        "/mcp/", json={"jsonrpc": "2.0", "id": 1, "method": "initialize"}
+    )
+    [message] = request_messages(debug_messages)
+    assert '"status": 200' in message
+    assert '"mcp_rpc_success": false' in message
+
+
+@pytest.mark.parametrize(
+    "request_body,response_body",
+    [
+        (b"not-json", b"{}"),
+        (b"[]", b"{}"),
+        (b'{"jsonrpc":"2.0","id":1,"method":[]}', b"{}"),
+        (
+            b'{"jsonrpc":"2.0","id":1,"method":"initialize"}',
+            b'{"jsonrpc":"2.0","id":2,"result":{}}',
+        ),
+        (
+            b'{"jsonrpc":"2.0","id":1,"method":"initialize"}',
+            b'{"jsonrpc":"2.0","id":1,"result":{}}',
+        ),
+    ],
+)
+def test_mcp_diagnostics_do_not_confirm_invalid_or_unmatched_results(
+    request_body, response_body
+):
+    from core.lib.debug.middleware import _mcp_handshake_fields
+
+    fields = _mcp_handshake_fields(request_body, response_body)
+    assert fields.get("mcp_rpc_success") is not True
 
 
 def test_correlation_header_is_kept_for_the_request(debug_messages, monkeypatch):

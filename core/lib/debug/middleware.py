@@ -11,8 +11,11 @@ import time
 import uuid
 
 from loguru import logger
+from mcp.types import InitializeResult, ListToolsResult
+from pydantic import ValidationError
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from core.config.settings import settings
 from .trace import bind_correlation, reset_correlation, trace
 
 CORRELATION_HEADER = b"x-correlation-id"
@@ -23,6 +26,57 @@ PREFIX = "request_trace"
 #: Las peticiones de health se vigilan: son las que consultan las probes.
 HEALTH_MARKER = "health"
 MCP_ERROR_BODY_LIMIT = 8192
+MCP_DIAGNOSTIC_BODY_LIMIT = 65536
+
+
+def _mcp_handshake_fields(request_body: bytes, response_body: bytes) -> dict[str, object]:
+    """Expose only schema-validated handshake metadata, never RPC payloads."""
+    try:
+        request = json.loads(request_body)
+    except (ValueError, UnicodeDecodeError):
+        return {}
+    if not isinstance(request, dict) or request.get("jsonrpc") != "2.0":
+        return {}
+    method = request.get("method")
+    if (
+        not isinstance(method, str)
+        or method not in {"initialize", "tools/list"}
+        or request.get("id") is None
+    ):
+        return {}
+    fields: dict[str, object] = {"mcp_method": method}
+    candidates = [response_body] + [
+        line[5:].strip()
+        for line in response_body.splitlines()
+        if line.startswith(b"data:")
+    ]
+    for candidate in candidates:
+        try:
+            response = json.loads(candidate)
+        except (ValueError, UnicodeDecodeError):
+            continue
+        if (
+            not isinstance(response, dict)
+            or response.get("jsonrpc") != "2.0"
+            or response.get("id") != request["id"]
+        ):
+            continue
+        fields["mcp_rpc_success"] = False
+        if "error" in response:
+            return fields
+        try:
+            if method == "initialize":
+                initialized = InitializeResult.model_validate(response.get("result"))
+                fields["mcp_server_name"] = initialized.serverInfo.name
+                fields["mcp_negotiated_protocol"] = initialized.protocolVersion
+            else:
+                tools = ListToolsResult.model_validate(response.get("result"))
+                fields["mcp_tool_count"] = len(tools.tools)
+        except ValidationError:
+            return fields
+        fields["mcp_rpc_success"] = True
+        return fields
+    return fields
 
 
 def _mcp_failure_category(
@@ -88,6 +142,16 @@ class RequestTraceMiddleware:
         mcp_error_body = bytearray()
         is_mcp = path == "/mcp" or path.startswith("/mcp/")
         authorization_present = bool(_header(scope, b"authorization"))
+        diagnose_mcp = is_mcp and settings.DEBUG_TRACE and scope.get("method") == "POST"
+        mcp_request_body = bytearray()
+        mcp_response_body = bytearray()
+
+        async def receive_wrapper() -> Message:
+            message = await receive()
+            if diagnose_mcp and message["type"] == "http.request":
+                remaining = MCP_DIAGNOSTIC_BODY_LIMIT - len(mcp_request_body)
+                mcp_request_body.extend(message.get("body", b"")[:remaining])
+            return message
 
         async def send_wrapper(message: Message) -> None:
             nonlocal status, response_headers
@@ -102,20 +166,23 @@ class RequestTraceMiddleware:
             ):
                 remaining = MCP_ERROR_BODY_LIMIT - len(mcp_error_body)
                 mcp_error_body.extend(message.get("body", b"")[:remaining])
+            if diagnose_mcp and message["type"] == "http.response.body":
+                remaining = MCP_DIAGNOSTIC_BODY_LIMIT - len(mcp_response_body)
+                mcp_response_body.extend(message.get("body", b"")[:remaining])
             await send(message)
 
         try:
-            await self.app(scope, receive, send_wrapper)
+            await self.app(scope, receive_wrapper, send_wrapper)
         except Exception as exc:
             # El error middleware vive por dentro: aquí aún no hay respuesta.
             status = 500
             error = type(exc).__name__
             raise
         finally:
-            fields = {
+            fields: dict[str, object] = {
                 "method": scope.get("method", ""),
                 "path": path,
-                "query": scope.get("query_string", b"").decode("latin-1"),
+                "query": "[redacted]" if scope.get("query_string") else "",
                 "host": _header(scope, b"host"),
                 "forwarded_for": _header(scope, b"x-forwarded-for"),
                 "client": (scope.get("client") or ("", 0))[0],
@@ -125,6 +192,12 @@ class RequestTraceMiddleware:
                 "elapsed_ms": round((time.perf_counter() - started) * 1000, 1),
             }
             if is_mcp:
+                if diagnose_mcp:
+                    fields.update(
+                        _mcp_handshake_fields(
+                            bytes(mcp_request_body), bytes(mcp_response_body)
+                        )
+                    )
                 fields.update(
                     {
                         "authorization_present": authorization_present,

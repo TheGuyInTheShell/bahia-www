@@ -1,5 +1,7 @@
 import asyncio
 import importlib
+import json
+import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -28,11 +30,99 @@ def test_mcp_server_uses_one_generic_endpoint() -> None:
     assert any(getattr(route, "path", None) == "/mcp" for route in app.routes)
 
 
+def test_mcp_transport_requires_auth_then_initializes_and_lists_tools() -> None:
+    import jwt
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from fastmcp.server.auth.providers.jwt import JWTVerifier
+
+    key = "isolated-mcp-transport-test-signing-key"
+    app = FastAPI()
+    mcp_registry.auto_router_mcp(
+        app,
+        "src/mcp",
+        auth=JWTVerifier(public_key=key, algorithm="HS256", base_url="http://testserver"),
+    )
+    initialize = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-11-25",
+            "capabilities": {},
+            "clientInfo": {"name": "isolated-transport-test", "version": "1"},
+        },
+    }
+    token = jwt.encode(
+        {
+            "sub": "test-user",
+            "client_id": "bahia-gemini-test",
+            "scope": "knowledge.documents.read",
+            "exp": int(time.time()) + 60,
+        },
+        key,
+        algorithm="HS256",
+    )
+
+    def result(response):
+        assert response.status_code == 200
+        if response.headers["content-type"].startswith("text/event-stream"):
+            payload = json.loads(
+                next(
+                    line[5:]
+                    for line in response.text.splitlines()
+                    if line.startswith("data:")
+                )
+            )
+        else:
+            payload = response.json()
+        assert "error" not in payload
+        return payload["result"]
+
+    with TestClient(app) as client:
+        headers = {"Accept": "application/json, text/event-stream"}
+        assert client.post("/mcp/", json=initialize, headers=headers).status_code == 401
+        rejected = client.post(
+            "/mcp/",
+            json=initialize,
+            headers={**headers, "Authorization": "Bearer invalid-test-token"},
+        )
+        assert rejected.status_code == 401
+
+        headers["Authorization"] = f"Bearer {token}"
+        response = client.post("/mcp/", json=initialize, headers=headers)
+        initialized = result(response)
+        assert initialized["serverInfo"]["name"] == "KnowledgeMCP"
+        headers["MCP-Session-Id"] = response.headers["mcp-session-id"]
+        headers["MCP-Protocol-Version"] = initialized["protocolVersion"]
+        notified = client.post(
+            "/mcp/",
+            json={"jsonrpc": "2.0", "method": "notifications/initialized"},
+            headers=headers,
+        )
+        assert notified.status_code == 202
+        listed = result(
+            client.post(
+                "/mcp/",
+                json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+                headers=headers,
+            )
+        )
+        assert {tool["name"] for tool in listed["tools"]} == {
+            "context",
+            "search",
+            "find",
+            "get",
+        }
+
+
 def test_knowledge_mcp_advertises_knowledge_mcp_server_name() -> None:
+    from fastapi import FastAPI
+    from fastmcp.server.auth.providers.jwt import JWTVerifier
     from src.mcp.knowledge.controller import KnowledgeMCP
 
-    app = object()
-    auth = object()
+    app = FastAPI()
+    auth = JWTVerifier(public_key="test-key", algorithm="HS256")
     controller = object.__new__(KnowledgeMCP)
     with patch("core.lib.register.mcp.FastMCP") as fastmcp:
         MCP.__init__(controller, app, "/mcp", "src/mcp", auth)
@@ -94,6 +184,7 @@ def test_knowledge_mcp_context_returns_catalog_and_version() -> None:
         get_access_version=AsyncMock(return_value=("sha256:access", None)),
     )
     request = SimpleNamespace(state=SimpleNamespace(mcp_role_id=7))
+    controller = object.__new__(KnowledgeMCP)
 
     class FakeSession:
         async def __aenter__(self):
@@ -108,19 +199,16 @@ def test_knowledge_mcp_context_returns_catalog_and_version() -> None:
             "src.mcp.knowledge.controller.get_http_request",
             return_value=request,
         ),
+        patch.multiple(
+            controller,
+            KnowledgeAreaService=service,
+            RoleKnowledgeAreaService=area_access_service,
+            _allowed_areas=AsyncMock(return_value={("definitions", "sistemas")}),
+            _access_version=AsyncMock(return_value="sha256:access"),
+            create=True,
+        ),
     ):
-        result = asyncio.run(
-            KnowledgeMCP.context(
-                SimpleNamespace(
-                    KnowledgeAreaService=service,
-                    RoleKnowledgeAreaService=area_access_service,
-                    _allowed_areas=AsyncMock(
-                        return_value={("definitions", "sistemas")}
-                    ),
-                    _access_version=AsyncMock(return_value="sha256:access"),
-                )
-            )
-        )
+        result = asyncio.run(controller.context())
 
     assert result == {
         "status": "ok",

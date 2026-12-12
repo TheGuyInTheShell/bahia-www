@@ -1,3 +1,5 @@
+import secrets
+
 from core.lib.decorators import Post, Get, Services
 from core.lib.register import Partial
 from core.config.settings import settings
@@ -38,7 +40,14 @@ class SignPartial(Partial):
         username: Annotated[str, FastAPIForm()],
         password: Annotated[str, FastAPIForm()],
         next: Annotated[str | None, FastAPIForm()] = None,
+        csrf_token: Annotated[str | None, FastAPIForm()] = None,
     ) -> HTMLResponse:
+
+        expected_csrf = getattr(request.state, "csrf_token", "")
+        if not csrf_token or not expected_csrf or not secrets.compare_digest(
+            csrf_token, expected_csrf
+        ):
+            return HTMLResponse(status_code=403)
 
         translator = get_translator(request)
         user, error = await self.AuthService.authenticate_user(username, password)
