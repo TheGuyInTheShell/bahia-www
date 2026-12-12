@@ -314,6 +314,35 @@ def test_confidential_oauth_client_is_loaded_from_backend_configuration(monkeypa
     assert oauth_client.redirect_uris == ("https://gemini.example/callback",)
 
 
+def test_database_oauth_client_profile_is_resolved_for_mcp(monkeypatch):
+    import asyncio
+
+    from src.api.auth.helpers import resolve_oauth_client
+    from src.modules.auth.confidential_clients.schemas import OAuthClientCredentials
+    from src.modules.auth.confidential_clients.services import (
+        ConfidentialOAuthClientService,
+    )
+
+    profile = OAuthClientCredentials(
+        client_id="bahia-gemini-generated-profile",
+        redirect_uris=["https://gemini.example/callback"],
+        token_endpoint_auth_method="client_secret_post",
+        client_secret="a-profile-secret",
+    )
+    monkeypatch.setattr(
+        ConfidentialOAuthClientService,
+        "get_credentials",
+        AsyncMock(return_value=(profile, None)),
+    )
+
+    oauth_client = asyncio.run(resolve_oauth_client(profile.client_id))
+
+    assert oauth_client is not None
+    assert oauth_client.is_mcp is True
+    assert oauth_client.client_secret == "a-profile-secret"
+    assert oauth_client.redirect_uris == ("https://gemini.example/callback",)
+
+
 def test_confidential_oauth_client_supports_client_secret_basic(monkeypatch):
     import asyncio
     import base64

@@ -1,4 +1,5 @@
 import { translate } from "../lib/i18n";
+import { notifyError, notifySuccess } from "../includes/toast";
 import {
   catalogOptions,
   changedSettings,
@@ -11,10 +12,15 @@ import {
   type ProbeResponse,
 } from "./options-form";
 
-const m = (key: string, fallback: string, values: Record<string, string | number> = {}) =>
-  translate(`scripts.pages.options.${key}`, fallback, values);
+const m = (
+  key: string,
+  fallback: string,
+  values: Record<string, string | number> = {},
+) => translate(`scripts.pages.options.${key}`, fallback, values);
 
-const csrfToken = () => document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? "";
+const csrfToken = () =>
+  document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ??
+  "";
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
@@ -22,16 +28,39 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     ...init,
     headers: {
       ...(init?.headers ?? {}),
-      ...(init?.method && init.method !== "GET" ? { "X-CSRF-Token": csrfToken() } : {}),
+      ...(init?.method && init.method !== "GET"
+        ? { "X-CSRF-Token": csrfToken() }
+        : {}),
       ...(init?.body ? { "Content-Type": "application/json" } : {}),
     },
   });
-  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    const message = body?.error?.message ?? body?.detail;
+    throw new Error(
+      typeof message === "string"
+        ? message
+        : `Request failed (${response.status})`,
+    );
+  }
   return response.json() as Promise<T>;
 }
 
 type Tone = "neutral" | "ok" | "bad" | "warning" | "info";
 type ProbeKind = "idle" | "json" | "not_json" | "other";
+type OAuthClientProfile = {
+  provider: "gemini" | "perplexity";
+  name: string;
+  client_id: string;
+  redirect_uris: string[];
+  token_endpoint_auth_method: "client_secret_post" | "client_secret_basic";
+};
+type OAuthClientProfileDraft = {
+  provider: OAuthClientProfile["provider"];
+  name: string;
+  redirect_uris: string;
+  token_endpoint_auth_method: OAuthClientProfile["token_endpoint_auth_method"];
+};
 
 type Draft = {
   base_url: string;
@@ -64,6 +93,12 @@ type OptionsPageState = {
   probeAnswer: string;
   probeMessage: string;
   probePayload: unknown;
+  oauthProfiles: OAuthClientProfile[];
+  oauthDraft: OAuthClientProfileDraft;
+  oauthEdit: OAuthClientProfileDraft;
+  editingOAuthClientId: string;
+  oauthSecret: string;
+  savingOAuth: boolean;
 
   readonly probeVisible: boolean;
   readonly mappingValid: boolean;
@@ -93,6 +128,12 @@ type OptionsPageState = {
   modelLabel(model: CatalogItem): string;
   savedLabel(id: string): string;
   decisionLabel(model: CatalogItem): string;
+  loadOAuthProfiles(): Promise<void>;
+  createOAuthProfile(): Promise<void>;
+  beginOAuthEdit(profile: OAuthClientProfile): void;
+  cancelOAuthEdit(): void;
+  updateOAuthProfile(clientId: string): Promise<void>;
+  deleteOAuthProfile(clientId: string): Promise<void>;
 };
 
 const MODEL_FIELDS: ModelField[] = [
@@ -161,6 +202,22 @@ function optionsPage(): OptionsPageState {
     probeAnswer: "",
     probeMessage: "",
     probePayload: null,
+    oauthProfiles: [],
+    oauthDraft: {
+      provider: "gemini",
+      name: "",
+      redirect_uris: "",
+      token_endpoint_auth_method: "client_secret_post",
+    },
+    oauthEdit: {
+      provider: "gemini",
+      name: "",
+      redirect_uris: "",
+      token_endpoint_auth_method: "client_secret_post",
+    },
+    editingOAuthClientId: "",
+    oauthSecret: "",
+    savingOAuth: false,
 
     get probeVisible(): boolean {
       return this.probeKind !== "idle";
@@ -219,7 +276,142 @@ function optionsPage(): OptionsPageState {
     },
 
     async init(): Promise<void> {
-      await this.loadSettings();
+      await Promise.all([this.loadSettings(), this.loadOAuthProfiles()]);
+    },
+
+    async loadOAuthProfiles(): Promise<void> {
+      try {
+        this.oauthProfiles = await request<OAuthClientProfile[]>(
+          "/api/v1/options/oauth/clients",
+        );
+      } catch (error) {
+        notifyError(
+          error instanceof Error
+            ? error.message
+            : m(
+                "oauth_load_error",
+                "No se pudieron cargar los perfiles OAuth.",
+              ),
+        );
+      }
+    },
+
+    async createOAuthProfile(): Promise<void> {
+      const draft = this.oauthDraft;
+      this.savingOAuth = true;
+      this.oauthSecret = "";
+      try {
+        const created = await request<
+          OAuthClientProfile & { client_secret: string }
+        >("/api/v1/options/oauth/clients", {
+          method: "POST",
+          body: JSON.stringify({
+            provider: draft.provider,
+            name: draft.name.trim(),
+            redirect_uris: draft.redirect_uris
+              .split(/\r?\n/)
+              .map((uri) => uri.trim())
+              .filter(Boolean),
+            token_endpoint_auth_method: draft.token_endpoint_auth_method,
+          }),
+        });
+        this.oauthSecret = created.client_secret;
+        this.oauthProfiles = [created, ...this.oauthProfiles];
+        this.oauthDraft.name = "";
+        this.oauthDraft.redirect_uris = "";
+        notifySuccess(
+          m(
+            "oauth_created",
+            "Perfil creado. Copia el secreto ahora; no volverá a mostrarse.",
+          ),
+        );
+      } catch (error) {
+        notifyError(
+          error instanceof Error
+            ? error.message
+            : m("oauth_create_error", "No se pudo crear el perfil OAuth."),
+        );
+      } finally {
+        this.savingOAuth = false;
+      }
+    },
+
+    beginOAuthEdit(profile: OAuthClientProfile): void {
+      this.editingOAuthClientId = profile.client_id;
+      this.oauthEdit = {
+        provider: profile.provider,
+        name: profile.name,
+        redirect_uris: profile.redirect_uris.join("\n"),
+        token_endpoint_auth_method: profile.token_endpoint_auth_method,
+      };
+    },
+
+    cancelOAuthEdit(): void {
+      this.editingOAuthClientId = "";
+    },
+
+    async updateOAuthProfile(clientId: string): Promise<void> {
+      this.savingOAuth = true;
+      try {
+        await request<OAuthClientProfile>(
+          `/api/v1/options/oauth/clients/${encodeURIComponent(clientId)}`,
+          {
+            method: "PUT",
+            body: JSON.stringify({
+              name: this.oauthEdit.name.trim(),
+              redirect_uris: this.oauthEdit.redirect_uris
+                .split(/\r?\n/)
+                .map((uri) => uri.trim())
+                .filter(Boolean),
+              token_endpoint_auth_method:
+                this.oauthEdit.token_endpoint_auth_method,
+            }),
+          },
+        );
+        await this.loadOAuthProfiles();
+        this.editingOAuthClientId = "";
+        notifySuccess(m("oauth_updated", "Perfil actualizado."));
+      } catch (error) {
+        notifyError(
+          error instanceof Error
+            ? error.message
+            : m("oauth_update_error", "No se pudo actualizar el perfil OAuth."),
+        );
+      } finally {
+        this.savingOAuth = false;
+      }
+    },
+
+    async deleteOAuthProfile(clientId: string): Promise<void> {
+      if (
+        !window.confirm(
+          m("oauth_delete_confirm", "¿Eliminar este perfil OAuth?"),
+        )
+      )
+        return;
+      this.savingOAuth = true;
+      try {
+        await request(
+          `/api/v1/options/oauth/clients/${encodeURIComponent(clientId)}`,
+          {
+            method: "DELETE",
+          },
+        );
+        this.oauthProfiles = this.oauthProfiles.filter(
+          (profile) => profile.client_id !== clientId,
+        );
+        if (this.editingOAuthClientId === clientId)
+          this.editingOAuthClientId = "";
+        notifySuccess(m("oauth_deleted", "Perfil eliminado."));
+      } catch (error) {
+        notifyError(
+          error instanceof Error
+            ? error.message
+            : m("oauth_delete_error", "No se pudo eliminar el perfil OAuth."),
+        );
+      } finally {
+        this.savingOAuth = false;
+      }
     },
 
     apply(settings: OpenRouterSettings): void {
@@ -247,9 +439,13 @@ function optionsPage(): OptionsPageState {
     async loadSettings(): Promise<void> {
       this.loading = true;
       try {
-        const settings = await request<OpenRouterSettings>("/api/v1/options/ai/openrouter");
+        const settings = await request<OpenRouterSettings>(
+          "/api/v1/options/ai/openrouter",
+        );
         this.apply(settings);
-        await Promise.all(CAPABILITIES.map((capability) => this.loadModels(capability)));
+        await Promise.all(
+          CAPABILITIES.map((capability) => this.loadModels(capability)),
+        );
       } catch {
         this.message = m(
           "load_error",
@@ -354,13 +550,17 @@ function optionsPage(): OptionsPageState {
       this.probeTone = "warning";
       this.probeBadge = m("no_response", "Sin respuesta");
       this.probeMessage =
-        data.message || m("probe_failed", "No se pudo obtener una respuesta del modelo.");
+        data.message ||
+        m("probe_failed", "No se pudo obtener una respuesta del modelo.");
     },
 
     async probe(): Promise<void> {
       const model = this.draft.commit_normalizer_model;
       if (!model) {
-        this.message = m("select_model", "Selecciona un modelo antes de probarlo.");
+        this.message = m(
+          "select_model",
+          "Selecciona un modelo antes de probarlo.",
+        );
         return;
       }
       this.probing = true;
@@ -373,10 +573,13 @@ function optionsPage(): OptionsPageState {
       this.probeBadge = m("probe_loading", "Consultando modelo");
       this.message = "";
       try {
-        const result = await request<ProbeResponse>("/api/v1/options/ai/openrouter/probe", {
-          method: "POST",
-          body: JSON.stringify({ model }),
-        });
+        const result = await request<ProbeResponse>(
+          "/api/v1/options/ai/openrouter/probe",
+          {
+            method: "POST",
+            body: JSON.stringify({ model }),
+          },
+        );
         this.renderProbe(result);
       } catch {
         this.probeKind = "other";
@@ -394,11 +597,18 @@ function optionsPage(): OptionsPageState {
 
     async save(): Promise<void> {
       if (!this.settings) {
-        this.message = m("options_not_loaded", "Carga las opciones antes de guardar.");
+        this.message = m(
+          "options_not_loaded",
+          "Carga las opciones antes de guardar.",
+        );
         return;
       }
       const mappingPath = this.mappingPath.trim();
-      if (mappingPath && mappingPath !== this.savedMapping && !this.mappingValid) {
+      if (
+        mappingPath &&
+        mappingPath !== this.savedMapping &&
+        !this.mappingValid
+      ) {
         this.message = m(
           "mapping_invalid_submit",
           "La ruta del mapeo no resuelve a un texto en la respuesta probada.",
@@ -444,7 +654,12 @@ function optionsPage(): OptionsPageState {
       try {
         const settings = await request<OpenRouterSettings>(
           "/api/v1/options/ai/openrouter",
-          { method: "PUT", body: JSON.stringify({ commit_normalizer_mapping: { document: path } }) },
+          {
+            method: "PUT",
+            body: JSON.stringify({
+              commit_normalizer_mapping: { document: path },
+            }),
+          },
         );
         this.settings = settings;
         this.savedMapping = path;
@@ -479,11 +694,16 @@ function optionsPage(): OptionsPageState {
         return m("price_unavailable", "precio no disponible");
       }
       if (input === 0 && output === 0) return m("price_free", "Gratis");
-      const amount = (value: number) => `$${value < 0.01 ? value.toFixed(4) : value.toFixed(2)}`;
-      return m("price_format", "{input} entrada · {output} salida por 1M tokens", {
-        input: amount(input),
-        output: amount(output),
-      });
+      const amount = (value: number) =>
+        `$${value < 0.01 ? value.toFixed(4) : value.toFixed(2)}`;
+      return m(
+        "price_format",
+        "{input} entrada · {output} salida por 1M tokens",
+        {
+          input: amount(input),
+          output: amount(output),
+        },
+      );
     },
 
     modelLabel(model: CatalogItem): string {

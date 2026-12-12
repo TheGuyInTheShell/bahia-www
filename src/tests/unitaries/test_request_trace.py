@@ -1,7 +1,8 @@
 """Registro de peticiones: qué cliente llama, con qué host y con qué estado."""
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
+from fastapi.responses import JSONResponse
 
 from core.config.settings import settings
 from core.lib.debug import RequestTraceMiddleware, current_correlation
@@ -84,6 +85,48 @@ def test_every_request_is_logged_with_debug(debug_messages, monkeypatch):
     assert "debug_trace request" in message
     assert '"path": "/api/v1/health/"' in message
     assert '"status": 200' in message
+
+
+def test_mcp_failures_log_safe_protocol_diagnostics(debug_messages, monkeypatch):
+    monkeypatch.setattr(settings, "DEBUG_TRACE", True)
+    app = FastAPI()
+    app.add_middleware(RequestTraceMiddleware)
+
+    @app.api_route("/mcp/", methods=["POST", "DELETE"])
+    async def mcp(request: Request):
+        if request.method == "DELETE":
+            return JSONResponse(
+                {"error": "invalid_token", "error_description": "Authentication required"},
+                status_code=401,
+                headers={"WWW-Authenticate": 'Bearer error="invalid_token"'},
+            )
+        return JSONResponse(
+            {
+                "jsonrpc": "2.0",
+                "id": "server-error",
+                "error": {"code": -32700, "message": "Parse error: private request data"},
+            },
+            status_code=400,
+        )
+
+    client = TestClient(app)
+    client.post(
+        "/mcp/",
+        headers={
+            "Authorization": "Bearer secret-token",
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+            "MCP-Protocol-Version": "2025-06-18",
+        },
+        content="{}",
+    )
+    client.delete("/mcp/")
+
+    messages = request_messages(debug_messages)
+    assert any('"mcp_failure": "json_parse_error"' in message for message in messages)
+    assert any('"mcp_failure": "bearer_token_missing"' in message for message in messages)
+    assert all("secret-token" not in message for message in messages)
+    assert all("private request data" not in message for message in messages)
 
 
 def test_correlation_header_is_kept_for_the_request(debug_messages, monkeypatch):

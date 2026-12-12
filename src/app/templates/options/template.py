@@ -24,8 +24,14 @@ class OptionsTemplate(Template):
         description="Manage system options.",
     )
     @enqueue_js(
-        js_tag=str(Script(src="/app-static/ts/pages/options.js", type="module", defer=True)),
-        position=Site.HEAD,
+        js_tag=str(
+            Script(
+                src="/app-static/ts/pages/options.js?v=2",
+                type="module",
+                defer=True,
+            )
+        ),
+        position=Site.BODY_BEFORE,
     )
     @page_assets
     @CSRF()

@@ -156,6 +156,12 @@ class ClientSessionService(Service):
             await disconnect_session_sockets(sid)
         return changed
 
+    async def revoke_client_sessions(self, client_id: str) -> int:
+        """Revoca todas las sesiones emitidas a un cliente OAuth."""
+        return await self.ClientSessionRepository.revoke_by_client_id(
+            client_id, now=datetime.now(timezone.utc)
+        )
+
     async def revoke(self, token: str, client_id: str) -> bool:
         payload, error = self.AuthService.decode_token(token)
         if (

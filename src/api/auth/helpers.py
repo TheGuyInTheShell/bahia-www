@@ -12,7 +12,7 @@ import httpx
 from fastapi import Request
 
 from core.config.settings import settings
-from src.modules.auth.oauth_clients import trusted_cimd_host
+from src.modules.auth.oauth_clients import safe_oauth_redirect_uri, trusted_cimd_host
 
 OAuthTokenAuthMethod = Literal[
     "none", "client_secret_post", "client_secret_basic"
@@ -32,23 +32,7 @@ class OAuthClient:
 
 
 def _safe_redirect_uri(uri: object) -> bool:
-    if not isinstance(uri, str) or not uri or len(uri) > 500 or "*" in uri:
-        return False
-    try:
-        parsed = urlsplit(uri)
-        port = parsed.port
-    except ValueError:
-        return False
-    if parsed.username is not None or parsed.password is not None or parsed.fragment:
-        return False
-    if parsed.scheme == "https":
-        return bool(parsed.hostname)
-    return (
-        parsed.scheme == "http"
-        and parsed.hostname in {"localhost", "127.0.0.1"}
-        and port is not None
-        and 1 <= port <= 65535
-    )
+    return safe_oauth_redirect_uri(uri)
 
 
 def _metadata_redirects(metadata: object) -> tuple[str, ...] | None:
@@ -163,6 +147,22 @@ async def resolve_oauth_client(client_id: str) -> OAuthClient | None:
             tuple(confidential.redirect_uris),
             confidential.token_endpoint_auth_method,
             confidential.client_secret.get_secret_value(),
+            True,
+        )
+    from core.lib.register.container import resolve
+    from src.modules.auth.confidential_clients.services import (
+        ConfidentialOAuthClientService,
+    )
+
+    profile, error = await resolve(ConfidentialOAuthClientService).get_credentials(
+        client_id
+    )
+    if error is None and profile is not None:
+        return OAuthClient(
+            profile.client_id,
+            tuple(profile.redirect_uris),
+            profile.token_endpoint_auth_method,
+            profile.client_secret,
             True,
         )
     metadata = await fetch_cimd_metadata(client_id)

@@ -55,6 +55,18 @@ class TokenExpiredError(TokenError):
     status_code = 400
 
 
+class OAuthClientProfileError(AuthError):
+    message = "The OAuth client profile is invalid."
+    code = "OAUTH_CLIENT_PROFILE_INVALID"
+    status_code = 422
+
+
+class OAuthClientProfileNotFoundError(AuthError):
+    message = "OAuth client profile not found."
+    code = "OAUTH_CLIENT_PROFILE_NOT_FOUND"
+    status_code = 404
+
+
 class OTPError(AuthError):
     message = "Invalid OTP code."
     code = "OTP_INVALID"

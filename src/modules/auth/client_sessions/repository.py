@@ -102,3 +102,23 @@ class ClientSessionRepository(Repository):
         if changed:
             await db.commit()
         return changed
+
+    @injectable
+    async def revoke_by_client_id(
+        self,
+        client_id: str,
+        now: datetime,
+        db: AsyncSession = Depends(get_async_db),
+    ) -> int:
+        result = await db.execute(
+            update(ClientSession)
+            .where(
+                ClientSession.client_id == client_id,
+                ClientSession.revoked_at.is_(None),
+            )
+            .values(revoked_at=now)
+        )
+        changed = result.rowcount or 0
+        if changed:
+            await db.commit()
+        return changed

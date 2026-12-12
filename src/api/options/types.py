@@ -3,6 +3,11 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from src.modules.auth.confidential_clients.schemas import (
+    OAuthProvider,
+    OAuthTokenAuthMethod,
+)
+
 
 class OpenRouterSettingsUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -69,3 +74,24 @@ class ModelCatalogResponse(BaseModel):
 
 
 ModelCapability = Literal["classifier", "embedding", "jev-decision", "commit-normalizer"]
+
+
+class OAuthClientProfileCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    provider: OAuthProvider
+    name: str = Field(min_length=1, max_length=100)
+    redirect_uris: list[str] = Field(min_length=1, max_length=20)
+    token_endpoint_auth_method: OAuthTokenAuthMethod
+
+
+class OAuthClientProfileUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=100)
+    redirect_uris: list[str] = Field(min_length=1, max_length=20)
+    token_endpoint_auth_method: OAuthTokenAuthMethod
+
+
+class OAuthClientProfileDeleteResponse(BaseModel):
+    deleted: bool

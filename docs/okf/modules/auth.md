@@ -5,7 +5,7 @@ description: Autenticación web y API con JWT, OAuth PKCE para clientes MCP púb
 resource: src/modules/auth/
 tags: [module, auth, jwt, otp, shield, security]
 status: stable
-generated: { by: openai/gpt-6-luna, at: 2026-12-10T00:00:00Z }
+generated: { by: openai/gpt-6-luna, at: 2026-12-11T00:00:00Z }
 sources:
   - id: auth-module
     resource: src/modules/auth/
@@ -17,6 +17,9 @@ sources:
   - id: oauth-client-validation
     resource: src/api/auth/helpers.py
     title: Resolución y autenticación de clientes OAuth
+  - id: confidential-oauth-profiles
+    resource: src/modules/auth/confidential_clients/
+    title: Perfiles confidenciales OAuth administrados desde Options
 ---
 
 # Auth
@@ -38,16 +41,24 @@ Documents HTTPS alojados únicamente en `AUTH_OAUTH_CIMD_ALLOWED_HOSTS`
 sí mismo y declarar la URI exacta de callback. No se aceptan redirecciones HTTP
 externas ni se sigue un redirect al descargar metadatos.
 
-Los clientes confidenciales de MCP se registran mediante
-`AUTH_OAUTH_CONFIDENTIAL_CLIENTS`, un objeto JSON de configuración indexado por
-Client ID con `client_secret`, `redirect_uris` exactas y
-`token_endpoint_auth_method` (`client_secret_post` o `client_secret_basic`).
-Los secretos deben tener al menos 32 caracteres aleatorios y se configuran
-fuera del repositorio. Para Gemini, se registra allí el Client ID, un secreto
-aleatorio y la URI copiada desde su configuración; los mismos valores se
-introducen en el cliente Gemini. La autorización conserva Authorization Code + PKCE S256;
-el endpoint anuncia métodos `none`, `client_secret_post` y
-`client_secret_basic`, y valida el secreto en canje, renovación y revocación.
+Los clientes confidenciales de MCP pueden seguir configurándose mediante
+`AUTH_OAUTH_CONFIDENTIAL_CLIENTS`, un objeto JSON indexado por Client ID, o
+administrarse en Options. Cada perfil de Options genera un Client ID y un
+secreto aleatorio, guarda el secreto cifrado con `API_KEY_ENC_SECRET` y solo lo
+devuelve al crearlo; las lecturas posteriores nunca lo incluyen. Los perfiles
+aceptan URI(s) exactas y `client_secret_post` o `client_secret_basic`. Al borrar
+un perfil se elimina su registro y se revocan las sesiones emitidas para su
+Client ID; al editar sus parámetros también se revocan para que el cliente
+vuelva a autorizar. Para Gemini o Perplexity, se copian el Client ID y el
+secreto al cliente junto con
+la URI de retorno correspondiente. ChatGPT usa su CIMD público y no necesita
+un perfil confidencial ni un secreto generado por Bahía. La autorización
+conserva Authorization Code + PKCE S256; el endpoint anuncia los métodos
+`none`, `client_secret_post` y `client_secret_basic`.
+
+`API_KEY_ENC_SECRET` debe ser un valor privado, estable y de al menos 32
+caracteres antes de crear perfiles; cambiarlo impide descifrar secretos ya
+guardados.
 
 Bahía muestra una confirmación antes de autorizar a cualquier cliente MCP. El
 scope se limita a `knowledge.documents.read` y el resource indicator se valida
@@ -76,6 +87,8 @@ rotativo y revocación registrada; se persisten hashes de los secretos.
 - `client_grants/`: persistencia y ciclo de vida de códigos PKCE y
   autorizaciones de dispositivo para clientes públicos.
 - `client_sessions/`: persistencia y rotación/revocación de sesiones API.
+- `confidential_clients/`: perfiles OAuth confidenciales, cifrado del secreto,
+  URI(s) permitidas y resolución de credenciales administradas.
 
 El módulo **no tiene `models.py`**: el modelo `User` vive en
 [Users](./users.md), y el repository de auth lee ese modelo.

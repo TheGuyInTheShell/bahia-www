@@ -48,7 +48,7 @@ La separación service/repository **no es uniforme**. Solo estos módulos tienen
 
 | Módulo | `models.py` | `schemas.py` | `repository.py` | `services.py` |
 |---|---|---|---|---|
-| `auth` | no | sí | sí | sí |
+| `auth` | no (sí en `confidential_clients/`) | sí | sí | sí |
 | `media` | sí | sí | sí | sí |
 | `options` | sí | sí | sí | sí |
 | `permissions` | sí (+ `meta/`) | sí | **no** | sí |
@@ -78,6 +78,7 @@ concepto, con su propio `models.py`, `schemas.py`, `repository.py` y
 | `knowledge` | `actor`, `area`, `area_access`, `document`, `relation`, `embedding`, `promotion` |
 | `documents` | `git`, `search`, `proposal`, `edit`, `index` |
 | `ai` | `providers`, `commands`, `classifier`, `synthesis`, `embedding`, `tools`, `graph` |
+| `auth` | `client_grants`, `client_sessions`, `confidential_clients` |
 
 Los submódulos que tienen metadata propia también tienen `exceptions.py` y
 `constants.py`. El padre guarda lo transversal: capacidades, códec de cursores,

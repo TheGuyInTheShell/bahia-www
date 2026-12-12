@@ -1,13 +1,14 @@
 import secrets
 from typing import Optional
 
-from core.lib.decorators import Get, Post, Put
+from core.lib.decorators import Delete, Get, Post, Put
+from core.lib.decorators.exceptions import SystemError
 from core.lib.register import Controller
 from core.security.shield import Shield
 from core.config.settings import settings
 from core.lib.decorators.services import Services
 from core.lib.http.errors import api_error, correlation_id
-from fastapi import Request
+from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 from core.security.guards import guard
 from core.security.csrf.csrf import CSRF
@@ -24,15 +25,31 @@ from src.api.options.types import (
     OpenRouterProbeResponse,
     OpenRouterSettingsResponse,
     OpenRouterSettingsUpdate,
+    OAuthClientProfileCreate,
+    OAuthClientProfileDeleteResponse,
+    OAuthClientProfileUpdate,
+)
+from src.modules.auth.confidential_clients.services import (
+    ConfidentialOAuthClientService,
+)
+from src.modules.auth.confidential_clients.schemas import (
+    CreatedOAuthClientProfile,
+    OAuthClientProfile,
 )
 
 
 @Shield.register(context="Options API")
-@Services(OptionsService, AIConfigurationService, CommitNormalizerService)
+@Services(
+    OptionsService,
+    AIConfigurationService,
+    CommitNormalizerService,
+    ConfidentialOAuthClientService,
+)
 class OptionsController(Controller):
     OptionsService: OptionsService
     AIConfigurationService: AIConfigurationService
     CommitNormalizerService: CommitNormalizerService
+    ConfidentialOAuthClientService: ConfidentialOAuthClientService
 
     @staticmethod
     def _cache(request: Request):
@@ -118,6 +135,117 @@ class OptionsController(Controller):
         if error:
             return api_error(error, correlation_id(request))
         return OpenRouterSettingsResponse(**result.model_dump())
+
+    @Get("/oauth/clients", response_model=None)
+    @Shield.need(
+        name="options.oauth.read",
+        action="read",
+        type="endpoint",
+        description="List confidential OAuth clients without returning their secrets.",
+    )
+    async def list_oauth_client_profiles(
+        self, request: Request
+    ) -> list[OAuthClientProfile] | JSONResponse:
+        result, error = await self.ConfidentialOAuthClientService.list_profiles()
+        if error:
+            return api_error(error, correlation_id(request))
+        if result is None:
+            return api_error(SystemError(), correlation_id(request))
+        return result
+
+    @guard.suspicious_detection(enabled=False)
+    @Post("/oauth/clients", response_model=None)
+    @Shield.need(
+        name="options.oauth.update",
+        action="create",
+        type="endpoint",
+        description="Create a confidential OAuth client and return its secret once.",
+    )
+    @CSRF(sources=["header"])
+    async def create_oauth_client_profile(
+        self,
+        request: Request,
+        response: Response,
+        payload: OAuthClientProfileCreate,
+    ) -> CreatedOAuthClientProfile | JSONResponse:
+        expected_csrf = getattr(request.state, "csrf_token", "")
+        provided_csrf = request.headers.get("x-csrf-token", "")
+        if not expected_csrf or not secrets.compare_digest(provided_csrf, expected_csrf):
+            return JSONResponse(
+                status_code=403,
+                content={"error": {"code": "CSRF_FAILED", "message": "CSRF validation failed."}},
+            )
+        result, error = await self.ConfidentialOAuthClientService.create_profile(
+            payload.provider,
+            payload.name,
+            payload.redirect_uris,
+            payload.token_endpoint_auth_method,
+        )
+        if error:
+            return api_error(error, correlation_id(request))
+        if result is None:
+            return api_error(SystemError(), correlation_id(request))
+        response.headers["Cache-Control"] = "no-store"
+        return result
+
+    @guard.suspicious_detection(enabled=False)
+    @Put("/oauth/clients/{client_id}", response_model=None)
+    @Shield.need(
+        name="options.oauth.update",
+        action="update",
+        type="endpoint",
+        description="Update an OAuth client profile without exposing its secret.",
+    )
+    @CSRF(sources=["header"])
+    async def update_oauth_client_profile(
+        self, request: Request, client_id: str, payload: OAuthClientProfileUpdate
+    ) -> OAuthClientProfile | JSONResponse:
+        expected_csrf = getattr(request.state, "csrf_token", "")
+        provided_csrf = request.headers.get("x-csrf-token", "")
+        if not expected_csrf or not secrets.compare_digest(provided_csrf, expected_csrf):
+            return JSONResponse(
+                status_code=403,
+                content={"error": {"code": "CSRF_FAILED", "message": "CSRF validation failed."}},
+            )
+        result, error = await self.ConfidentialOAuthClientService.update_profile(
+            client_id,
+            payload.name,
+            payload.redirect_uris,
+            payload.token_endpoint_auth_method,
+        )
+        if error:
+            return api_error(error, correlation_id(request))
+        if result is None:
+            return api_error(SystemError(), correlation_id(request))
+        return result
+
+    @guard.suspicious_detection(enabled=False)
+    @Delete("/oauth/clients/{client_id}", response_model=None)
+    @Shield.need(
+        name="options.oauth.update",
+        action="delete",
+        type="endpoint",
+        description="Delete a confidential OAuth client profile.",
+    )
+    @CSRF(sources=["header"])
+    async def delete_oauth_client_profile(
+        self, request: Request, client_id: str
+    ) -> OAuthClientProfileDeleteResponse | JSONResponse:
+        expected_csrf = getattr(request.state, "csrf_token", "")
+        provided_csrf = request.headers.get("x-csrf-token", "")
+        if not expected_csrf or not secrets.compare_digest(provided_csrf, expected_csrf):
+            return JSONResponse(
+                status_code=403,
+                content={"error": {"code": "CSRF_FAILED", "message": "CSRF validation failed."}},
+            )
+        result, error = await self.ConfidentialOAuthClientService.delete_profile(
+            client_id
+        )
+        if error:
+            return api_error(error, correlation_id(request))
+        if result is None:
+            return api_error(SystemError(), correlation_id(request))
+        return OAuthClientProfileDeleteResponse(deleted=result)
 
     @Get("/ai/models", response_model=None)
     @Shield.need(

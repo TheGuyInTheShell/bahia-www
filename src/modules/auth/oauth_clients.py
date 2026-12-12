@@ -37,5 +37,28 @@ def is_mcp_oauth_client(client_id: str | None) -> bool:
     return (
         client_id in {settings.AUTH_MCP_CLIENT_ID, "bahia-mcp"}
         or client_id in settings.AUTH_OAUTH_CONFIDENTIAL_CLIENTS
+        or client_id.startswith(("bahia-gemini-", "bahia-perplexity-"))
         or trusted_cimd_host(client_id) is not None
+    )
+
+
+def safe_oauth_redirect_uri(uri: object) -> bool:
+    if not isinstance(uri, str) or not uri or len(uri) > 500 or "*" in uri:
+        return False
+    if uri != uri.strip() or any(ord(char) < 32 for char in uri):
+        return False
+    try:
+        parsed = urlsplit(uri)
+        port = parsed.port
+    except ValueError:
+        return False
+    if parsed.username is not None or parsed.password is not None or parsed.fragment:
+        return False
+    if parsed.scheme == "https":
+        return bool(parsed.hostname)
+    return (
+        parsed.scheme == "http"
+        and parsed.hostname in {"localhost", "127.0.0.1"}
+        and port is not None
+        and 1 <= port <= 65535
     )

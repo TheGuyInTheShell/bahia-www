@@ -41,9 +41,93 @@ def test_options_page_renders_every_model_selector(client, allow_options_page):
     assert 'id="probe-panel"' in response.text
     assert 'id="mapping-document"' in response.text
     assert 'id="save-mapping"' in response.text
+    assert 'id="oauth-clients-heading"' in response.text
     assert "/app-static/ts/index.js" in response.text
-    assert "/app-static/ts/pages/options.js" in response.text
+    assert "/app-static/ts/pages/options.js?v=2" in response.text
+    assert response.text.index("/app-static/ts/pages/options.js?v=2") < response.text.index(
+        "/app-static/ts/index.js"
+    )
     assert '<meta name="csrf-token" content="' in response.text
+
+
+def test_oauth_client_profile_listing_never_returns_a_secret(
+    client, allow_options_api, monkeypatch
+):
+    from core.lib.register.container import resolve
+    from src.modules.auth.confidential_clients.schemas import OAuthClientProfile
+    from src.modules.auth.confidential_clients.services import (
+        ConfidentialOAuthClientService,
+    )
+
+    service = resolve(ConfidentialOAuthClientService)
+    monkeypatch.setattr(
+        service,
+        "list_profiles",
+        AsyncMock(
+            return_value=(
+                [
+                    OAuthClientProfile(
+                        provider="gemini",
+                        name="Gemini personal",
+                        client_id="bahia-gemini-generated",
+                        redirect_uris=["https://gemini.example/callback"],
+                        token_endpoint_auth_method="client_secret_post",
+                    )
+                ],
+                None,
+            )
+        ),
+    )
+
+    response = client.get("/api/v1/options/oauth/clients")
+
+    assert response.status_code == 200
+    assert response.json()[0]["client_id"] == "bahia-gemini-generated"
+    assert "client_secret" not in response.text
+    assert "encrypted_secret" not in response.text
+
+
+def test_oauth_client_creation_returns_the_secret_once(
+    client, allow_options_api, monkeypatch
+):
+    from core.lib.register.container import resolve
+    from src.modules.auth.confidential_clients.schemas import CreatedOAuthClientProfile
+    from src.modules.auth.confidential_clients.services import (
+        ConfidentialOAuthClientService,
+    )
+
+    service = resolve(ConfidentialOAuthClientService)
+    create = AsyncMock(
+        return_value=(
+            CreatedOAuthClientProfile(
+                provider="perplexity",
+                name="Perplexity",
+                client_id="bahia-perplexity-generated",
+                client_secret="one-time-test-secret",
+                redirect_uris=["https://perplexity.example/callback"],
+                token_endpoint_auth_method="client_secret_basic",
+            ),
+            None,
+        )
+    )
+    monkeypatch.setattr(service, "create_profile", create)
+    csrf_token = client.app.state.csrf.generate_token()
+    client.cookies.set("csrf_token", csrf_token)
+
+    response = client.post(
+        "/api/v1/options/oauth/clients",
+        json={
+            "provider": "perplexity",
+            "name": "Perplexity",
+            "redirect_uris": ["https://perplexity.example/callback"],
+            "token_endpoint_auth_method": "client_secret_basic",
+        },
+        headers={"X-CSRF-Token": csrf_token},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["client_secret"] == "one-time-test-secret"
+    create.assert_awaited_once()
 
 
 def test_openrouter_api_routes_are_registered_and_do_not_allow_anonymous_reads(client):
@@ -53,6 +137,9 @@ def test_openrouter_api_routes_are_registered_and_do_not_allow_anonymous_reads(c
     ):
         response = client.get(path)
         assert response.status_code in {401, 403}
+
+    oauth_response = client.get("/api/v1/options/oauth/clients")
+    assert oauth_response.status_code in {401, 403}
 
 
 def test_probe_route_does_not_allow_anonymous_calls(client):
