@@ -1245,8 +1245,8 @@
     "semantic_hash": ""
   },
   "src/api/auth/controller.py": {
-    "mtime": 1797041075.5505896,
-    "ast_hash": "de7a0ec612b053e559e906b261c06de0",
+    "mtime": 1797086265.1252854,
+    "ast_hash": "8dc2b74dc9437d5c352900a0f572fe13",
     "semantic_hash": ""
   },
   "src/api/auth/types.py": {
@@ -2960,8 +2960,8 @@
     "semantic_hash": ""
   },
   "src/tests/integration/auth/test_client_auth_api.py": {
-    "mtime": 1797083747.4746015,
-    "ast_hash": "b4452d4ed6cdc464ea16b35f81827fd8",
+    "mtime": 1797086265.1242864,
+    "ast_hash": "0eb9e74892e5f84f22cba8c9ee9dbf7b",
     "semantic_hash": ""
   },
   "src/tests/integration/bahia/test_bahia_api.py": {
@@ -4815,23 +4815,23 @@
     "semantic_hash": ""
   },
   "core/lib/register/mcp.py": {
-    "mtime": 1796672606.217329,
-    "ast_hash": "ef7589a6a88539f4a6c5b271cd824adf",
+    "mtime": 1797085882.7733603,
+    "ast_hash": "449f3f9408ed3a0bc2b12597ef94d1b4",
     "semantic_hash": ""
   },
   "core/tests/test_mcp_registry.py": {
-    "mtime": 1797084332.569826,
-    "ast_hash": "ab2f33716db937fbb31a3c86d5ea6df2",
+    "mtime": 1797085882.7745998,
+    "ast_hash": "e06afeba3d167d35a6a195537cd028e1",
     "semantic_hash": ""
   },
   "src/mcp/knowledge/controller.py": {
-    "mtime": 1797041505.0505059,
-    "ast_hash": "cc66cf92ac2cb6e594f154933c3da1b3",
+    "mtime": 1797085882.8492298,
+    "ast_hash": "5b790ea702be9ff45cc3d3dc217d1c00",
     "semantic_hash": ""
   },
   "docs/okf/api/mcp.md": {
-    "mtime": 1797041505.0544245,
-    "ast_hash": "28da2d7200052b0e111f67e96ad893f7",
+    "mtime": 1797177736.2894056,
+    "ast_hash": "b9cfc9b1f8204a67c153e2b14899a9a7",
     "semantic_hash": ""
   },
   "src/tests/unitaries/knowledge/test_context_script.py": {
