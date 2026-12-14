@@ -5,7 +5,7 @@ description: Interfaz MCP autenticada con un endpoint genérico y acceso a Knowl
 resource: core/lib/register/auto_router_mcp.py
 tags: [api, mcp, knowledge, auth, shield]
 status: stable
-generated: { by: openai/gpt-6-luna, at: 2026-12-11T00:00:00Z }
+generated: { by: opencode/deepseek-v4.1-flash, at: 2026-12-13T00:00:00Z }
 sources:
   - id: mcp-knowledge-controller
     resource: src/mcp/knowledge/controller.py
@@ -57,6 +57,15 @@ operación de Knowledge filtra por las áreas permitidas al rol actual; scopes,
 Client ID, Actor y catálogo en caché no otorgan acceso. Los roles sin áreas
 asignadas no reciben contenido. El flujo de dispositivo `bahia-mcp` sigue
 disponible.
+
+## Conexión desde Gemini Apps
+
+Gemini limita a una conexión de app personalizada nueva o modificada por día. El
+OAuth de Bahía completa —autorización, decisión y retorno—, pero después Gemini
+consulta los detalles del servidor y falla con el código interno `13` junto al
+aviso de cuota de Gemini. No es un defecto del servidor: un segundo intento el
+mismo día tampoco conecta y consume la misma cuota. Los HAR de estos intentos
+contienen códigos OAuth y no deben publicarse.
 
 ## Conexión local desde OpenCode
 
