@@ -19,6 +19,7 @@ from core.lib.register.extension_loader import load_extensions
 from core.lib.register.auto_router_sockets import auto_router_sockets
 from core.lib.register.auto_router_partials import auto_router_partials
 from core.lib.register.auto_router_mcp import auto_router_mcp
+from core.lib.register.mcp import MCPServerConfig
 from core.lib.register.addon_loader import load_addons
 from core.lib.hooks.lifespan import on_app_init
 from core.lib.register.plugin_loader import load_lifespan_modules
@@ -46,6 +47,10 @@ app: FastAPI = FastAPI(
     openapi_url=openapi_url,
     lifespan=plugin_lifespan,
 )
+
+servers: dict[str, MCPServerConfig] = {
+    "bahia": {"name": "BahiaMCP", "path": "/mcp/"},
+}
 
 _MCP_RESOURCE_METADATA = f"{settings.URL.rstrip('/')}/.well-known/oauth-protected-resource/mcp"
 _MCP_RESOURCE_IDENTIFIER = f"{settings.URL.rstrip('/')}/mcp/"
@@ -202,7 +207,7 @@ auto_router_api(
 auto_router_mcp(
     app=app,
     controllers_path="src/mcp",
-    prefix="/mcp",
+    servers=servers,
     auth=JWTVerifier(
         public_key=settings.JWT_KEY,
         algorithm=settings.JWT_ALG,

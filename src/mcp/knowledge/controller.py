@@ -1,10 +1,12 @@
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Mapping
 
 from pydantic import Field
 from fastmcp.server.dependencies import get_http_request
 
 from core.database import SessionAsync
 from core.lib.decorators import Services, Tool
+from core.lib.decorators.exceptions import SystemError
+from core.lib.mcp.errors import mcp_error
 from core.lib.register import MCP
 from core.security.shield import Shield
 from src.modules.knowledge.area.services import KnowledgeAreaService
@@ -26,6 +28,8 @@ from fastapi import HTTPException
     RoleKnowledgeAreaService,
 )
 class KnowledgeMCP(MCP):
+    mcp_server = "bahia"
+
     KnowledgeSearchService: KnowledgeSearchService
     KnowledgeFindService: KnowledgeFindService
     KnowledgeAreaService: KnowledgeAreaService
@@ -60,7 +64,7 @@ class KnowledgeMCP(MCP):
         type="mcp",
         description="Read the global Knowledge area catalog.",
     )
-    async def context(self) -> dict:
+    async def context(self) -> Mapping[str, object]:
         async with SessionAsync() as db:
             allowed_areas = await self._allowed_areas(db)
             result, error = await self.KnowledgeAreaService.get_context(
@@ -69,7 +73,7 @@ class KnowledgeMCP(MCP):
                 db=db,
             )
         if error:
-            return {"status": "error", "code": error.code, "message": error.message}
+            return mcp_error(error)
         assert result is not None
         return {
             "status": "ok",
@@ -99,7 +103,7 @@ class KnowledgeMCP(MCP):
         output_format: Literal[
             "references", "raw", "summary", "synthesis", "mixed"
         ] = "references",
-    ) -> dict:
+    ) -> Mapping[str, object]:
         async with SessionAsync() as db:
             allowed_areas = await self._allowed_areas(db)
             result, error = await self.KnowledgeSearchService.guided_search(
@@ -131,15 +135,11 @@ class KnowledgeMCP(MCP):
                 presentation_error = None
 
         if error:
-            return {"status": "error", "code": error.code, "message": error.message}
+            return mcp_error(error)
         if result is None:
-            return {"status": "error", "code": "SEARCH_FAILED"}
+            return mcp_error(SystemError("Knowledge search failed.", code="SEARCH_FAILED"))
         if presentation_error:
-            return {
-                "status": "error",
-                "code": presentation_error.code,
-                "message": presentation_error.message,
-            }
+            return mcp_error(presentation_error)
         assert presentation is not None
         generated, documents = presentation
         return {
@@ -193,7 +193,7 @@ class KnowledgeMCP(MCP):
         output_format: Literal[
             "references", "raw", "summary", "synthesis", "mixed"
         ] = "synthesis",
-    ) -> dict:
+    ) -> Mapping[str, object]:
         async with SessionAsync() as db:
             allowed_areas = await self._allowed_areas(db)
             result, error = await self.KnowledgeFindService.find(
@@ -204,7 +204,7 @@ class KnowledgeMCP(MCP):
                 allowed_areas=allowed_areas,
             )
         if error:
-            return {"status": "error", "code": error.code, "message": error.message}
+            return mcp_error(error)
         if result is None:
             return {"status": "ok", "output_format": output_format, "sources": []}
         return {
@@ -248,7 +248,7 @@ class KnowledgeMCP(MCP):
     async def get(
         self,
         items: Annotated[list[KnowledgeGetItemInput], Field(min_length=1, max_length=50)],
-    ) -> dict:
+    ) -> Mapping[str, object]:
         async with SessionAsync() as db:
             allowed_areas = await self._allowed_areas(db)
             result, error = await self.KnowledgeSearchService.get(
@@ -264,7 +264,7 @@ class KnowledgeMCP(MCP):
                 allowed_areas=allowed_areas,
             )
         if error:
-            return {"status": "error", "code": error.code, "message": error.message}
+            return mcp_error(error)
         assert result is not None
         return {
             "status": "ok",

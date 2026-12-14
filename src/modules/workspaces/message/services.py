@@ -100,6 +100,7 @@ class MessageService(Service):
                     "session_id": payload.session_id,
                     "recipient_session_id": payload.recipient_session_id,
                     "text": payload.text,
+                    "correlation_id": payload.correlation_id,
                 },
                 workspace_id=workspace_id,
                 db=db,

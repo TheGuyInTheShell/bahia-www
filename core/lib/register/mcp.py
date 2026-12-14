@@ -1,25 +1,29 @@
-"""Base class for FastMCP controllers mounted in the FastAPI application."""
+"""Tool controllers belonging to explicitly configured MCP servers."""
+
+from typing import ClassVar, TypedDict
 
 from fastmcp import FastMCP
-from fastmcp.server.auth import AuthProvider
 from fastapi import FastAPI
 
 
-class MCP:
-    """An endpoint-specific MCP server.
+class MCPServerConfig(TypedDict):
+    name: str
+    path: str
 
-    Controllers are instantiated by ``auto_router_mcp`` with an explicit
-    authentication provider; anonymous servers are not supported.
-    """
+
+class MCP:
+    """A tool controller bound to a server created by ``auto_router_mcp``."""
+
+    mcp_server: ClassVar[str]
 
     def __init__(
         self,
         app: FastAPI,
         endpoint: str,
         controllers_path: str,
-        auth: AuthProvider,
+        mcp: FastMCP,
     ) -> None:
         self.app = app
         self.endpoint = endpoint
         self.controllers_path = controllers_path
-        self.mcp = FastMCP(name=type(self).__name__, auth=auth)
+        self.mcp = mcp

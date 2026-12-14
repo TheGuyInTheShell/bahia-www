@@ -110,6 +110,13 @@ class OperationService(Service):
             db=db,
         )
         if operation is None:
+            existing = await self.OperationRepository.get_operation_by_idempotency(
+                actor_user_id, idempotency_key, db=db
+            )
+            if existing is not None:
+                if existing.request_hash != fingerprint:
+                    return None, IdempotencyKeyReusedError()
+                return OperationOutcome(existing, replay=True), None
             return None, OperationNotFoundError()
         return OperationOutcome(operation, replay=False), None
 

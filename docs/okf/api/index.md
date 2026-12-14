@@ -5,7 +5,7 @@ description: Los controllers HTTP registrados bajo /api/v1 y sus rutas, más las
 resource: src/api/
 tags: [api, http, fastapi, routes, controllers]
 status: stable
-generated: { by: openai/gpt-6-luna, at: 2026-12-08T00:00:00Z }
+generated: { by: openai/gpt-6.1-sol, at: 2026-12-14T00:00:00Z }
 sources:
   - id: api-tree
     resource: src/api/
@@ -21,7 +21,7 @@ método, `Shield.need`, schemas de entrada/salida y services inyectados.
 ## Superficies
 
 Además de HTTP, el backend monta la interfaz agnóstica de herramientas
-[MCP Knowledge](./mcp.md) bajo `/mcp/knowledge`.
+[MCP Bahía](./mcp.md) bajo `/mcp/`, con herramientas de Knowledge y Workspaces.
 
 | Base | Controller | Rutas | Estado |
 |---|---|---|---|

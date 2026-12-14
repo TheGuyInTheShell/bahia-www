@@ -265,8 +265,8 @@
     "semantic_hash": ""
   },
   "core/lib/register/__init__.py": {
-    "mtime": 1796672606.3343117,
-    "ast_hash": "ee04caaa8ba94a796535b62b2263b093",
+    "mtime": 1797270436.9351044,
+    "ast_hash": "b80c460c418eb3f810c842bbe6350d07",
     "semantic_hash": ""
   },
   "core/lib/register/addon.py": {
@@ -565,8 +565,8 @@
     "semantic_hash": ""
   },
   "main.py": {
-    "mtime": 1797040356.814759,
-    "ast_hash": "0ae5cbb34cd49145f4ab45d86f85c22c",
+    "mtime": 1797270436.93999,
+    "ast_hash": "5ac06371a13c072fc2170d36119b8286",
     "semantic_hash": ""
   },
   "nodemon.json": {
@@ -2795,8 +2795,8 @@
     "semantic_hash": ""
   },
   "src/modules/workspaces/message/services.py": {
-    "mtime": 1793886401.5784633,
-    "ast_hash": "f8669ff2732e8e41ebee714c723b4374",
+    "mtime": 1797268754.0181203,
+    "ast_hash": "7eff78c928f21333e9ac0a8333c384eb",
     "semantic_hash": ""
   },
   "src/modules/workspaces/operation/__init__.py": {
@@ -2820,8 +2820,8 @@
     "semantic_hash": ""
   },
   "src/modules/workspaces/operation/repository.py": {
-    "mtime": 1793063391.640757,
-    "ast_hash": "6544e312e036d663385347305f90bf8c",
+    "mtime": 1797268919.2832427,
+    "ast_hash": "d58f4a658884a0a512e5439f8ef93c42",
     "semantic_hash": ""
   },
   "src/modules/workspaces/operation/schemas.py": {
@@ -2830,8 +2830,8 @@
     "semantic_hash": ""
   },
   "src/modules/workspaces/operation/services.py": {
-    "mtime": 1793063391.6438725,
-    "ast_hash": "051125f88ad0aa7fdc845d8cbd32f5ea",
+    "mtime": 1797270436.9419913,
+    "ast_hash": "aad360d08d7632d42e82c255ac548b72",
     "semantic_hash": ""
   },
   "src/modules/workspaces/recovery/services.py": {
@@ -3210,8 +3210,8 @@
     "semantic_hash": ""
   },
   "src/tests/unitaries/workspaces/test_messaging.py": {
-    "mtime": 1795032721.2882054,
-    "ast_hash": "25f066b3fc148c0d5bccd5c37c92770e",
+    "mtime": 1797270639.049763,
+    "ast_hash": "ff7c4350931c9d1a5e795386a069c189",
     "semantic_hash": ""
   },
   "src/tests/unitaries/workspaces/test_reconciliation.py": {
@@ -3315,8 +3315,8 @@
     "semantic_hash": ""
   },
   "docs/okf/api/index.md": {
-    "mtime": 1796763500.667428,
-    "ast_hash": "b034034c35ac92a68b1a3b20c1e13359",
+    "mtime": 1797270545.3395064,
+    "ast_hash": "3c915b3a7b47d72f8d679bf85d67981c",
     "semantic_hash": ""
   },
   "docs/okf/architecture.md": {
@@ -3695,8 +3695,8 @@
     "semantic_hash": ""
   },
   "src/tests/unitaries/workspaces/test_operation_actor_gate.py": {
-    "mtime": 1793063391.779797,
-    "ast_hash": "fa30c3b6eb215353b7a9a94bbb889542",
+    "mtime": 1797270349.756646,
+    "ast_hash": "a06850b0fa6909c28462f8765ff41e8a",
     "semantic_hash": ""
   },
   "docs/okf/modules/knowledge-actor.md": {
@@ -4810,28 +4810,28 @@
     "semantic_hash": ""
   },
   "core/lib/register/auto_router_mcp.py": {
-    "mtime": 1796755032.3018284,
-    "ast_hash": "7c1880c2bb18a0a244196f94e7418bb2",
+    "mtime": 1797270436.9342444,
+    "ast_hash": "2124cae9f9f559c1eb31c296db1dcdeb",
     "semantic_hash": ""
   },
   "core/lib/register/mcp.py": {
-    "mtime": 1797085882.7733603,
-    "ast_hash": "449f3f9408ed3a0bc2b12597ef94d1b4",
+    "mtime": 1797270436.9333267,
+    "ast_hash": "ec5cb5d37b9227d5eeef06e0581e0182",
     "semantic_hash": ""
   },
   "core/tests/test_mcp_registry.py": {
-    "mtime": 1797085882.7745998,
-    "ast_hash": "e06afeba3d167d35a6a195537cd028e1",
+    "mtime": 1797270639.0487401,
+    "ast_hash": "be7979b153bc1b0fab88019a7607b83e",
     "semantic_hash": ""
   },
   "src/mcp/knowledge/controller.py": {
-    "mtime": 1797085882.8492298,
-    "ast_hash": "5b790ea702be9ff45cc3d3dc217d1c00",
+    "mtime": 1797271188.343673,
+    "ast_hash": "7c4af131a11a4b3941b5ed883bfb68f1",
     "semantic_hash": ""
   },
   "docs/okf/api/mcp.md": {
-    "mtime": 1797177736.2894056,
-    "ast_hash": "b9cfc9b1f8204a67c153e2b14899a9a7",
+    "mtime": 1797271069.4006045,
+    "ast_hash": "7f23415afb9034e4a4bc8eaea791eb6c",
     "semantic_hash": ""
   },
   "src/tests/unitaries/knowledge/test_context_script.py": {
@@ -4947,6 +4947,46 @@
   "src/tests/unitaries/test_http_log_redaction.py": {
     "mtime": 1797083864.5095694,
     "ast_hash": "23aaac647bf7998ccf7e57a00f1ffd9f",
+    "semantic_hash": ""
+  },
+  "core/tests/test_mcp_server_groups.py": {
+    "mtime": 1797270639.0477688,
+    "ast_hash": "4132e39a47a0be96d2c9873b8be11d25",
+    "semantic_hash": ""
+  },
+  "src/mcp/workspaces/__init__.py": {
+    "mtime": 1797267436.4187953,
+    "ast_hash": "64926acfd8098bd8521845757cd64912",
+    "semantic_hash": ""
+  },
+  "src/mcp/workspaces/controller.py": {
+    "mtime": 1797271069.3980618,
+    "ast_hash": "18da343da8f9c5ab668beb3fb554c0af",
+    "semantic_hash": ""
+  },
+  "src/mcp/workspaces/types.py": {
+    "mtime": 1797271069.3963244,
+    "ast_hash": "a8ad278bcb087e6f71bc95c93b32c3ff",
+    "semantic_hash": ""
+  },
+  "src/tests/integration/workspaces/test_mcp_http_messaging.py": {
+    "mtime": 1797270436.9478648,
+    "ast_hash": "8b99b20be1a75f738a02a23163a67e81",
+    "semantic_hash": ""
+  },
+  "src/tests/unitaries/workspaces/test_workspaces_mcp.py": {
+    "mtime": 1797270436.9442918,
+    "ast_hash": "e65000bdd523f1c65267132c34fc3bec",
+    "semantic_hash": ""
+  },
+  "core/lib/mcp/errors.py": {
+    "mtime": 1797271069.3935087,
+    "ast_hash": "8fabfd5444a89cba814809db1966ac3a",
+    "semantic_hash": ""
+  },
+  "core/tests/test_mcp_errors.py": {
+    "mtime": 1797271188.3443344,
+    "ast_hash": "af6fa9b91c48d31ff394eddb09fd8da1",
     "semantic_hash": ""
   }
 }

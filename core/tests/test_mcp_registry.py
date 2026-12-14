@@ -6,9 +6,12 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from core.lib.decorators.mcp import Tool
-from core.lib.register.mcp import MCP
+from core.lib.register.mcp import MCP, MCPServerConfig
 
 mcp_registry = importlib.import_module("core.lib.register.auto_router_mcp")
+SERVERS: dict[str, MCPServerConfig] = {
+    "bahia": {"name": "BahiaMCP", "path": "/mcp/"},
+}
 
 
 def test_mcp_server_uses_one_generic_endpoint() -> None:
@@ -24,7 +27,7 @@ def test_mcp_server_uses_one_generic_endpoint() -> None:
             algorithm="HS256",
             base_url="http://localhost",
         ),
-        prefix="/mcp",
+        servers=SERVERS,
     )
 
     assert any(getattr(route, "path", None) == "/mcp" for route in app.routes)
@@ -41,6 +44,7 @@ def test_mcp_transport_requires_auth_then_initializes_and_lists_tools() -> None:
     mcp_registry.auto_router_mcp(
         app,
         "src/mcp",
+        servers=SERVERS,
         auth=JWTVerifier(public_key=key, algorithm="HS256", base_url="http://testserver"),
     )
     initialize = {
@@ -92,7 +96,7 @@ def test_mcp_transport_requires_auth_then_initializes_and_lists_tools() -> None:
         headers["Authorization"] = f"Bearer {token}"
         response = client.post("/mcp/", json=initialize, headers=headers)
         initialized = result(response)
-        assert initialized["serverInfo"]["name"] == "KnowledgeMCP"
+        assert initialized["serverInfo"]["name"] == "BahiaMCP"
         headers["MCP-Session-Id"] = response.headers["mcp-session-id"]
         headers["MCP-Protocol-Version"] = initialized["protocolVersion"]
         notified = client.post(
@@ -113,21 +117,34 @@ def test_mcp_transport_requires_auth_then_initializes_and_lists_tools() -> None:
             "search",
             "find",
             "get",
+            "workspace_list",
+            "actor_list",
+            "actor_create",
+            "actor_update",
+            "workspace_session_list",
+            "workspace_session_open",
+            "workspace_recipients",
+            "workspace_messages",
+            "workspace_message_send",
         }
 
 
-def test_knowledge_mcp_advertises_knowledge_mcp_server_name() -> None:
+def test_knowledge_controller_uses_registered_server_without_creating_another() -> None:
     from fastapi import FastAPI
+    from fastmcp import FastMCP
     from fastmcp.server.auth.providers.jwt import JWTVerifier
     from src.mcp.knowledge.controller import KnowledgeMCP
 
     app = FastAPI()
     auth = JWTVerifier(public_key="test-key", algorithm="HS256")
+    server = FastMCP(name="BahiaMCP", auth=auth)
     controller = object.__new__(KnowledgeMCP)
     with patch("core.lib.register.mcp.FastMCP") as fastmcp:
-        MCP.__init__(controller, app, "/mcp", "src/mcp", auth)
+        MCP.__init__(controller, app, "/mcp", "src/mcp", server)
 
-    fastmcp.assert_called_once_with(name="KnowledgeMCP", auth=auth)
+    fastmcp.assert_not_called()
+    assert controller.mcp is server
+    assert controller.mcp_server == "bahia"
 
 
 def test_mcp_tool_decorator_records_public_name_and_description() -> None:

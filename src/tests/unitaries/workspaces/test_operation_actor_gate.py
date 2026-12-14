@@ -19,6 +19,18 @@ def build_service() -> OperationService:
 
 
 class TestOperationActorGate:
+    @pytest.mark.parametrize("method", ["get_operation", "reject"])
+    @pytest.mark.asyncio
+    async def test_missing_operation_returns_not_found(self, method):
+        service = build_service()
+        service.OperationRepository.get_operation.return_value = None
+
+        result, error = await getattr(service, method)(999, user_id=1)
+
+        assert result is None
+        assert getattr(error, "code", None) == "OPERATION_NOT_FOUND"
+        service.OperationRepository.get_operation_by_idempotency.assert_not_awaited()
+
     @pytest.mark.asyncio
     async def test_reading_workspace_operation_requires_actor(self):
         service = build_service()

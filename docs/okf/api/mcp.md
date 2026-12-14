@@ -1,11 +1,11 @@
 ---
 type: API
 title: MCP
-description: Interfaz MCP autenticada con un endpoint genérico y acceso a Knowledge filtrado por rol y área.
+description: Servidores MCP explícitos, con herramientas de Knowledge y Workspace agrupadas en Bahía y autorización independiente por operación.
 resource: core/lib/register/auto_router_mcp.py
-tags: [api, mcp, knowledge, auth, shield]
+tags: [api, mcp, knowledge, workspaces, auth, shield]
 status: stable
-generated: { by: opencode/deepseek-v4.1-flash, at: 2026-12-13T00:00:00Z }
+generated: { by: openai/gpt-6.1-sol, at: 2026-12-14T00:00:00Z }
 sources:
   - id: mcp-knowledge-controller
     resource: src/mcp/knowledge/controller.py
@@ -19,14 +19,24 @@ sources:
   - id: mcp-auth
     resource: src/api/auth/controller.py
     title: Flujos OAuth y Device Authorization
+  - id: mcp-servers
+    resource: main.py
+    title: Declaración de servidores MCP
+  - id: mcp-workspaces-controller
+    resource: src/mcp/workspaces/controller.py
+    title: Controller MCP de Actors, sesiones y mensajes
+  - id: mcp-errors
+    resource: core/lib/mcp/errors.py
+    title: Sobre compartido de errores MCP
 ---
 
 # MCP
 
 ## Transporte y autenticación
 
-FastMCP publica el nombre de servidor `KnowledgeMCP` y monta un endpoint Streamable
-HTTP genérico bajo `/mcp/`. Los clientes
+FastMCP publica el nombre de servidor `BahiaMCP` y monta un endpoint Streamable
+HTTP genérico bajo `/mcp/`. Knowledge y Workspaces aportan herramientas al mismo
+servidor; no requieren conexiones separadas. Los clientes
 presentan un access token Bahía como Bearer. El servidor valida la firma del
 JWT HS256; Shield vuelve a comprobar en cada llamada que el token sea de tipo
 access y que la sesión siga activa. Todo usuario autenticado puede invocar las
@@ -79,7 +89,8 @@ uv run uvicorn main:app --reload --host 127.0.0.1 --port 8001
 ```
 
 Configura el servidor remoto de OpenCode con `http://127.0.0.1:8001/mcp/` y
-autorízalo desde `/mcps`.
+autorízalo desde `/mcps`. El alias elegido en OpenCode es independiente del
+nombre público `BahiaMCP`; el cambio de nombre no modifica la URL ni OAuth.
 
 ## Herramientas
 
@@ -94,9 +105,24 @@ autorízalo desde `/mcps`.
 `synthesis` y `mixed` permiten que el cliente elija cómo recibir la evidencia.
 `get` solo resuelve referencias del corpus global vigentes y vuelve a comprobar
 la autorización del área en cada lectura; no acepta rutas arbitrarias,
-referencias de commit ni documentos de Workspace. La superficie MCP
-no expone herramientas de Workspace, Actors, mensajería ni aprobación de
-contribuciones.
+referencias de commit ni documentos de Workspace. La aprobación de contribuciones
+no se expone por MCP.
+
+### Workspace, Actors y mensajería
+
+El mismo servidor publica `workspace_list`, `actor_list`, `actor_create`,
+`actor_update`, `workspace_session_list`, `workspace_session_open`,
+`workspace_recipients`, `workspace_messages` y `workspace_message_send`.
+La identidad procede de Shield (`request.state.mcp_user_id`), nunca de un
+argumento del cliente. Los services existentes comprueban membresía actual,
+propiedad de Actors/sesiones y participación en cada operación.
+
+El envío exige sesiones explícitas y una clave idempotente. Una respuesta usa
+`correlation_id` y las sesiones originales invertidas, verificadas por el backend.
+La lectura desde OpenCode es bajo demanda y paginada por cursor: estas herramientas
+no despiertan un agente inactivo. Los mensajes no conceden acceso documental ni
+permisos de edición o promoción. La extensión de Gemini consume la misma lógica
+por la API de Bahía.
 
 `GET /api/v1/knowledge/context/version` es público y devuelve únicamente el
 hash opaco del catálogo. El script portable
@@ -112,9 +138,40 @@ asignaciones de áreas a roles, para invalidar contextos cacheados.
 
 ## Implementación
 
-`src/mcp/<area>/controller.py` define un controller derivado de `MCP`.
-`auto_router_mcp` agrupa sus herramientas en el endpoint genérico; cada método
-publicado usa `@Tool` y declara su protección con `@Shield.need`. La ruta no
+Los controllers comparten `mcp_error(error)` y su tipo `McpErrorResult` desde
+`core.lib.mcp.errors`. El helper devuelve `status`, `code`, `message` y
+`status_code` directamente del `BaseError`; no mantiene un mapa de códigos.
+Knowledge y Workspaces usan el mismo sobre para los errores de dominio
+devueltos por sus herramientas. Los rechazos de autenticación siguen siendo
+errores del transporte, no respuestas de éxito.
+
+`main.py` declara los servidores mediante un registro tipado:
+
+```python
+servers: dict[str, MCPServerConfig] = {
+    "bahia": {"name": "BahiaMCP", "path": "/mcp/"},
+}
+```
+
+Cada `src/mcp/<area>/controller.py` define un controller derivado de `MCP`
+y declara `mcp_server = "bahia"` (Knowledge y Workspaces lo hacen).
+`auto_router_mcp(..., servers=servers, auth=...)` crea una sola instancia FastMCP
+por servidor configurado y la comparte entre sus controllers. El nombre público
+no depende de las clases ni del orden de descubrimiento.
+
+Para separar otro grupo se declara una nueva clave con su nombre y endpoint
+y se asignan sus controllers a esa clave. El registrador rechaza servidores
+desconocidos, nombres vacíos, rutas inválidas o duplicadas y herramientas con
+nombres repetidos dentro de un servidor. Dos servidores distintos pueden publicar
+una herramienta con el mismo nombre. Los endpoints anidados se montan antes que
+sus padres y cada servidor participa en el lifespan y exige autenticación.
+No hay un servidor Reporting de producción: solo se utiliza como ejemplo en tests.
+Los metadatos/challenge OAuth de la aplicación siguen configurados para Bahía en
+`/mcp/`; un servidor adicional necesita revisar su descubrimiento OAuth además de
+declarar su endpoint. El registrador no genera metadatos OAuth nuevos.
+
+Cada método publicado usa `@Tool` y declara su protección con `@Shield.need`.
+La ruta no
 determina el rol ni la disponibilidad de herramientas. La asignación de áreas
 se administra en una vista independiente de Settings, junto a Roles; la falta
 de asignaciones deniega contenido por defecto.

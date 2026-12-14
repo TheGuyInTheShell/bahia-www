@@ -8,15 +8,16 @@ import warnings
 from contextlib import AsyncExitStack, asynccontextmanager
 from functools import wraps
 from importlib import import_module
-from typing import Any
+from typing import Any, Mapping
 
 from fastapi import FastAPI
+from fastmcp import FastMCP
 from fastmcp.server.auth import AuthProvider
 from fastmcp.server.dependencies import get_http_request
-from starlette.types import ASGIApp
+from fastmcp.server.http import StarletteWithLifespan
 
 from core.lib.decorators.mcp import ToolDefinition
-from core.lib.register.mcp import MCP
+from core.lib.register.mcp import MCP, MCPServerConfig
 from core.security.shield import Shield
 
 _IGNORED_DIRECTORIES = frozenset(
@@ -76,15 +77,32 @@ def auto_router_mcp(
     app: FastAPI,
     controllers_path: str,
     *,
+    servers: Mapping[str, MCPServerConfig],
     auth: AuthProvider,
-    prefix: str = "/mcp",
 ) -> FastAPI:
-    """Mount every authenticated MCP tool on one generic Streamable HTTP endpoint."""
+    """Group tool controllers into the named, authenticated servers declared by the app."""
     base = controllers_path.replace("\\", "/").rstrip("/")
-    route = f"/{prefix.strip('/')}"
-    server = None
-    mounted: list[tuple[str, ASGIApp]] = []
-    tool_names: set[str] = set()
+    routes: dict[str, str] = {}
+    for server_id, config in servers.items():
+        route = config["path"].rstrip("/")
+        if not server_id.strip() or not config["name"].strip():
+            raise ValueError("MCP server keys and names must not be empty.")
+        if (
+            not route.startswith("/")
+            or any(part in {"", ".", ".."} for part in route[1:].split("/"))
+            or any(char in route for char in ("?", "#", "\\", "%", "{", "}"))
+        ):
+            raise ValueError(f"Invalid MCP server path: {config['path']!r}.")
+        if route in routes.values():
+            raise ValueError(f"Duplicate MCP server path: {route}.")
+        routes[server_id] = route
+
+    mcp_servers = {
+        server_id: FastMCP(name=config["name"], auth=auth)
+        for server_id, config in servers.items()
+    }
+    tool_names: dict[str, set[str]] = {server_id: set() for server_id in servers}
+    mounted: list[tuple[str, StarletteWithLifespan]] = []
 
     for root, directories, files in os.walk(base):
         directories[:] = sorted(
@@ -110,24 +128,31 @@ def auto_router_mcp(
                 f"{controller_class.__name__} must declare @Shield.register."
             )
 
-        controller = controller_class(app, route, controllers_path, auth)
-        if server is None:
-            server = controller.mcp
+        server_id = getattr(controller_class, "mcp_server", None)
+        if not isinstance(server_id, str) or server_id not in servers:
+            raise ValueError(
+                f"{controller_class.__name__} references an undeclared MCP server: "
+                f"{server_id!r}."
+            )
+        server = mcp_servers[server_id]
+        controller = controller_class(app, routes[server_id], controllers_path, server)
         definitions = _extract_tool_definitions(controller_class)
         if not definitions:
             raise ValueError(f"{controller_class.__name__} must declare at least one @Tool.")
         for definition in definitions:
-            if definition.name in tool_names:
-                raise ValueError(f"Duplicate MCP tool name: {definition.name}.")
-            tool_names.add(definition.name)
+            if definition.name in tool_names[server_id]:
+                raise ValueError(
+                    f"Duplicate MCP tool name in server {server_id!r}: {definition.name}."
+                )
+            tool_names[server_id].add(definition.name)
             handler = getattr(controller, definition.handler_name)
             server.tool(
                 name=definition.name,
                 description=definition.description,
             )(_shielded_handler(handler))
 
-    if server is not None:
-        mounted.append((route, server.http_app(path="/")))
+    for server_id, server in mcp_servers.items():
+        mounted.append((routes[server_id], server.http_app(path="/")))
 
     if mounted:
         # Register nested mounts first so a parent mount cannot swallow a child.

@@ -798,6 +798,7 @@ class TestIdempotency:
             "session_id": SENDER_SESSION,
             "recipient_session_id": RECIPIENT_SESSION,
             "text": "hola",
+            "correlation_id": None,
         }
 
     @pytest.mark.asyncio

@@ -7,6 +7,7 @@ from typing import Optional
 
 from fastapi import Depends
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.database import get_async_db
@@ -56,7 +57,11 @@ class OperationRepository(Repository):
             request_hash=request_hash,
             idempotency_key=idempotency_key,
         )
-        await row.save(db)
+        try:
+            await row.save(db)
+        except IntegrityError:
+            await db.rollback()
+            return None
         return self._to_schema(row)
 
     @injectable
@@ -82,7 +87,11 @@ class OperationRepository(Repository):
             return None
         for field, value in data.items():
             setattr(row, field, value)
-        await row.save(db)
+        try:
+            await row.save(db)
+        except IntegrityError:
+            await db.rollback()
+            return None
         return self._to_schema(row)
 
     @injectable
