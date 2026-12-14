@@ -36,6 +36,7 @@ from src.modules.auth.oauth_clients import (
 from src.modules.auth.services import AuthService
 
 _PKCE_S256_CHALLENGE = re.compile(r"^[A-Za-z0-9_-]{43}$")
+_MAX_OAUTH_STATE_LENGTH = 2048
 
 
 @Services(AuthService, ClientGrantService, ClientSessionService)
@@ -146,7 +147,7 @@ class AuthController(Controller):
         if (
             response_type != "code"
             or code_challenge_method != "S256"
-            or not 16 <= len(state) <= 1024
+            or not 16 <= len(state) <= _MAX_OAUTH_STATE_LENGTH
             or not _PKCE_S256_CHALLENGE.fullmatch(code_challenge)
         ):
             return JSONResponse(status_code=400, content={"error": "invalid_request"})
@@ -221,7 +222,7 @@ class AuthController(Controller):
             decision not in {"approve", "deny"}
             or response_type != "code"
             or code_challenge_method != "S256"
-            or not 16 <= len(state) <= 1024
+            or not 16 <= len(state) <= _MAX_OAUTH_STATE_LENGTH
             or not _PKCE_S256_CHALLENGE.fullmatch(code_challenge)
             or not oauth_redirect_allowed(oauth_client, redirect_uri)
         ):

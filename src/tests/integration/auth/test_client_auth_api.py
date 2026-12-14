@@ -94,6 +94,7 @@ def test_authorize_accepts_chatgpt_cimd_client_with_declared_redirect(client):
 
     client_id = "https://chatgpt.com/oauth/test/client.json"
     redirect_uri = "https://chatgpt.com/connector/oauth/test"
+    state = "state-" + "s" * 1033
     oauth_client = OAuthClient(
         client_id=client_id,
         redirect_uris=(redirect_uri,),
@@ -120,13 +121,14 @@ def test_authorize_accepts_chatgpt_cimd_client_with_declared_redirect(client):
                 "response_type": "code",
                 "client_id": client_id,
                 "redirect_uri": redirect_uri,
-                "state": "state-value-long-enough",
+                "state": state,
                 "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
                 "code_challenge_method": "S256",
                 "scope": "knowledge.documents.read",
                 "resource": f"{settings.URL.rstrip('/')}/mcp/",
             },
         )
+        assert consent.status_code == 200
         import re
 
         csrf_match = re.search(
@@ -142,7 +144,7 @@ def test_authorize_accepts_chatgpt_cimd_client_with_declared_redirect(client):
                 "response_type": "code",
                 "client_id": client_id,
                 "redirect_uri": redirect_uri,
-                "state": "state-value-long-enough",
+                "state": state,
                 "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
                 "code_challenge_method": "S256",
                 "scope": "knowledge.documents.read",
@@ -154,9 +156,13 @@ def test_authorize_accepts_chatgpt_cimd_client_with_declared_redirect(client):
     assert consent.status_code == 200
     assert "Autorizar acceso a Knowledge" in consent.text
     assert response.status_code == 302
-    assert response.headers["location"].startswith(
-        f"{redirect_uri}?code=opaque-code&state="
-    )
+    from urllib.parse import parse_qs, urlsplit
+
+    assert response.headers["location"].startswith(f"{redirect_uri}?")
+    assert parse_qs(urlsplit(response.headers["location"]).query) == {
+        "code": ["opaque-code"],
+        "state": [state],
+    }
 
 
 def test_confidential_mcp_client_requires_secret_at_token_exchange(client):
