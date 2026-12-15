@@ -32,6 +32,26 @@ def test_platform_manifest_accepts_other_provider():
     assert draft.client == "chatgpt-web"
 
 
+def test_platform_manifest_accepts_notebooklm_without_provider_specific_api():
+    draft = PlatformManifestDraft.model_validate(manifest(
+        manifest_id="notebooklm-web",
+        client="notebooklm-web",
+        domains=["notebook.google.com", "notebooklm.google.com"],
+        selectors={
+            "message_container": "chat-panel chat-message",
+            "message_body": '[data-testid="chat-message-text"]',
+            "message_role": ".from-user-container, .to-user-container",
+            "composer": "chat-panel query-box textarea.query-box-input",
+            "send_control": 'chat-panel query-box [data-testid="chat-submit-button"] button',
+        },
+        role_values={"user": ["from-user-container"], "assistant": ["to-user-container"]},
+        composer_kind="textarea",
+        submit_mode="click_control",
+    ))
+    assert draft.client == "notebooklm-web"
+    assert draft.domains == ["notebook.google.com", "notebooklm.google.com"]
+
+
 @pytest.mark.parametrize("updates", [
     {"script": "alert(1)"},
     {"domains": ["javascript:alert(1)"]},

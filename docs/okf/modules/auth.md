@@ -5,7 +5,7 @@ description: Autenticación web y API con JWT, OAuth PKCE para clientes MCP púb
 resource: src/modules/auth/
 tags: [module, auth, jwt, otp, shield, security]
 status: stable
-generated: { by: openai/gpt-6-luna, at: 2026-12-11T00:00:00Z }
+generated: { by: openai/gpt-6.1-sol, at: 2026-12-15T00:00:00Z }
 sources:
   - id: auth-module
     resource: src/modules/auth/
@@ -55,6 +55,17 @@ la URI de retorno correspondiente. ChatGPT usa su CIMD público y no necesita
 un perfil confidencial ni un secreto generado por Bahía. La autorización
 conserva Authorization Code + PKCE S256; el endpoint anuncia los métodos
 `none`, `client_secret_post` y `client_secret_basic`.
+
+NotebookLM no soporta MCP ni skills nativos y no tiene un perfil OAuth propio
+en Options. La extensión se autentica con su sesión Bahía habitual y gestiona
+las operaciones mediante la API, con la autorización vigente del User. Reconoce
+`notebook.google.com` y `notebooklm.google.com`, vincula el contexto al notebook
+y comparte Actors, mensajes y automatización con los otros adaptadores.
+El chat recibe la pregunta sin contexto de preparación ni instrucciones para
+invocar una skill o MCP; responde desde sus propias fuentes. El modo automático
+requiere la sesión de la extensión y capacidades de chat verificables,
+no capacidades nativas inexistentes. La extensión devuelve la respuesta al
+remitente mediante la API y conserva su correlación e idempotencia.
 
 `API_KEY_ENC_SECRET` debe ser un valor privado, estable y de al menos 32
 caracteres antes de crear perfiles; cambiarlo impide descifrar secretos ya

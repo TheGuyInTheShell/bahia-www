@@ -2960,7 +2960,7 @@
     "semantic_hash": ""
   },
   "src/tests/integration/auth/test_client_auth_api.py": {
-    "mtime": 1797086265.1242864,
+    "mtime": 1797344597.5150573,
     "ast_hash": "0eb9e74892e5f84f22cba8c9ee9dbf7b",
     "semantic_hash": ""
   },
@@ -3365,8 +3365,8 @@
     "semantic_hash": ""
   },
   "docs/okf/modules/auth.md": {
-    "mtime": 1797019262.081204,
-    "ast_hash": "a56f14bf5f990675b1dfc92cd36bcb4d",
+    "mtime": 1797344597.5218878,
+    "ast_hash": "30d8dcdc4ddc335d04968200adbef4e9",
     "semantic_hash": ""
   },
   "docs/okf/modules/bahia.md": {
@@ -3760,8 +3760,8 @@
     "semantic_hash": ""
   },
   "src/tests/unitaries/test_platform_manifest_schema.py": {
-    "mtime": 1793063391.7458656,
-    "ast_hash": "5c74d4bcf6cebea16d60fc4cd98c5816",
+    "mtime": 1797343467.2046242,
+    "ast_hash": "a23c2234f697864f7c6c53d5e8e27f8f",
     "semantic_hash": ""
   },
   "src/tests/unitaries/test_platforms_service.py": {
@@ -3800,7 +3800,7 @@
     "semantic_hash": ""
   },
   "src/app/assets/ts/pages/options.ts": {
-    "mtime": 1797026492.2117014,
+    "mtime": 1797344597.512936,
     "ast_hash": "80018f6b7b408bd926bd34771d72cacf",
     "semantic_hash": ""
   },
@@ -3825,8 +3825,8 @@
     "semantic_hash": ""
   },
   "src/tests/integration/options/test_options_page.py": {
-    "mtime": 1797026179.4110124,
-    "ast_hash": "4aa7c072853028e4993dc75cc8b45eec",
+    "mtime": 1797344597.5140595,
+    "ast_hash": "eae553ce7d85fd56660fe3d612f5c3b2",
     "semantic_hash": ""
   },
   "src/tests/unitaries/ai/test_catalog.py": {
@@ -3840,7 +3840,7 @@
     "semantic_hash": ""
   },
   "src/app/web/pages/options/index.html": {
-    "mtime": 1797025213.6221511,
+    "mtime": 1797344597.512936,
     "ast_hash": "a9fb7665b65102890cc91e8fbf933a0d",
     "semantic_hash": ""
   },
@@ -4845,7 +4845,7 @@
     "semantic_hash": ""
   },
   "src/modules/auth/oauth_clients.py": {
-    "mtime": 1797019644.58056,
+    "mtime": 1797344597.5119069,
     "ast_hash": "b219c2d6281718bfd00f5f7ccf15c1e1",
     "semantic_hash": ""
   },
@@ -4920,7 +4920,7 @@
     "semantic_hash": ""
   },
   "src/modules/auth/confidential_clients/schemas.py": {
-    "mtime": 1797019024.4734921,
+    "mtime": 1797344597.5109086,
     "ast_hash": "3fde77e3f57e1623527e3593064de960",
     "semantic_hash": ""
   },
@@ -4987,6 +4987,11 @@
   "core/tests/test_mcp_errors.py": {
     "mtime": 1797271188.3443344,
     "ast_hash": "af6fa9b91c48d31ff394eddb09fd8da1",
+    "semantic_hash": ""
+  },
+  "src/tests/unitaries/test_notebooklm_extension_auth.py": {
+    "mtime": 1797344597.5196126,
+    "ast_hash": "ba196b00f9843d35669ea43ca93d7a3e",
     "semantic_hash": ""
   }
 }

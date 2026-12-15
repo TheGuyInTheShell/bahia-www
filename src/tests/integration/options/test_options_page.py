@@ -42,6 +42,7 @@ def test_options_page_renders_every_model_selector(client, allow_options_page):
     assert 'id="mapping-document"' in response.text
     assert 'id="save-mapping"' in response.text
     assert 'id="oauth-clients-heading"' in response.text
+    assert '<option value="notebooklm">' not in response.text
     assert "/app-static/ts/index.js" in response.text
     assert "/app-static/ts/pages/options.js?v=2" in response.text
     assert response.text.index("/app-static/ts/pages/options.js?v=2") < response.text.index(
@@ -82,9 +83,10 @@ def test_oauth_client_profile_listing_never_returns_a_secret(
     response = client.get("/api/v1/options/oauth/clients")
 
     assert response.status_code == 200
-    assert response.json()[0]["client_id"] == "bahia-gemini-generated"
-    assert "client_secret" not in response.text
-    assert "encrypted_secret" not in response.text
+    profile = response.json()[0]
+    assert profile["client_id"] == "bahia-gemini-generated"
+    assert "client_secret" not in profile
+    assert "encrypted_secret" not in profile
 
 
 def test_oauth_client_creation_returns_the_secret_once(
@@ -127,6 +129,7 @@ def test_oauth_client_creation_returns_the_secret_once(
 
     assert response.status_code == 200
     assert response.json()["client_secret"] == "one-time-test-secret"
+    assert response.json()["provider"] == "perplexity"
     create.assert_awaited_once()
 
 
