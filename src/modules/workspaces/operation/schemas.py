@@ -17,6 +17,13 @@ class OperationRead(BaseModel):
     failure_code: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
+    actor_title: str | None = None
+    recipient_actor_title: str | None = None
+
+
+class OperationDetail(OperationRead):
+    content: str | None = None
+    can_view_content: bool = False
 
 
 class OperationPage(BaseModel):

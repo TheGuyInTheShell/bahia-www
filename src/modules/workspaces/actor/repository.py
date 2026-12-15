@@ -74,6 +74,29 @@ class ActorRepository(Repository):
         return self._to_schema(row)
 
     @injectable
+    async def get_actor_profile_title(
+        self,
+        actor_profile_id: int,
+        db: AsyncSession = Depends(get_async_db),
+    ) -> Optional[str]:
+        """Título histórico del Actor, incluso si ya fue borrado."""
+        stmt = select(ActorProfile.title).where(ActorProfile.id == actor_profile_id)
+        return (await db.execute(stmt)).scalar_one_or_none()
+
+    @injectable
+    async def delete_actor_profile(
+        self,
+        actor_profile_id: int,
+        db: AsyncSession = Depends(get_async_db),
+    ) -> Optional[ActorProfileRead]:
+        row = await self._find_actor_profile(actor_profile_id, db)
+        if row is None:
+            return None
+        row.is_deleted = True
+        await row.save(db)
+        return self._to_schema(row)
+
+    @injectable
     async def update_actor_profile(
         self,
         actor_profile_id: int,

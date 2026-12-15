@@ -89,6 +89,22 @@ async def test_member_summaries_expose_only_id_title_and_user(actor_db):
 
 
 @pytest.mark.asyncio
+async def test_delete_actor_hides_it_from_active_lists_but_keeps_history(actor_db):
+    repository, first, second = await create_two_actors(actor_db)
+
+    deleted = await repository.delete_actor_profile(first.id, db=actor_db)
+    profiles = await repository.list_actor_profiles_by_user(
+        WORKSPACE_ID, USER_ID, db=actor_db
+    )
+
+    assert deleted is not None and deleted.id == first.id
+    assert [profile.id for profile in profiles] == [second.id]
+    assert await repository.get_actor_profile_title(first.id, db=actor_db) == (
+        "Analista de operaciones"
+    )
+
+
+@pytest.mark.asyncio
 async def test_partial_update_keeps_the_omitted_field(actor_db):
     repository, first, _ = await create_two_actors(actor_db)
 

@@ -193,6 +193,24 @@ class TestUpdateActor:
         assert payload.knowledge_description is None
 
 
+class TestDeleteActor:
+    def test_delete_actor_delegates_with_the_authenticated_user(
+        self, client, authenticated_user
+    ):
+        from src.modules.workspaces.actor.services import ActorService
+
+        with patch.object(
+            ActorService, "delete_actor_profile", new_callable=AsyncMock
+        ) as delete:
+            delete.return_value = (True, None)
+            response = client.delete("/api/v1/workspaces/7/actors/10")
+
+        assert response.status_code == 200
+        assert response.json() == {"deleted": True}
+        assert delete.await_args is not None
+        assert delete.await_args.args[0:3] == (10, 1, 7)
+
+
 class TestMemberVisibleSummaries:
     def test_list_actors_returns_summaries_without_descriptions(self, client, authenticated_user):
         from src.modules.workspaces.actor.services import ActorService

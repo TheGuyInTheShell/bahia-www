@@ -23,8 +23,11 @@ from core.lib.decorators.repositories import Repositories
 from core.lib.decorators.services import Services
 from core.lib.register.service import Service
 
+from ..actor.repository import ActorRepository
 from ..authorization.services import AuthorizationService
 from ..exceptions import CapabilityDeniedError
+from ..message.repository import MessageRepository
+from ..session.repository import SessionRepository
 from .constants import (
     OPERATION_FAILED,
     OPERATION_PROCESSING,
@@ -34,7 +37,7 @@ from .constants import (
 )
 from .exceptions import IdempotencyKeyReusedError, OperationNotFoundError
 from .repository import OperationRepository
-from .schemas import OperationRead
+from .schemas import OperationDetail, OperationRead
 
 
 def request_fingerprint(payload: Any) -> str:
@@ -68,11 +71,46 @@ class OperationOutcome:
 MESSAGE_REF_PREFIX = "message:"
 
 
-@Repositories(OperationRepository)
+@Repositories(
+    OperationRepository,
+    MessageRepository,
+    ActorRepository,
+    SessionRepository,
+)
 @Services(AuthorizationService)
 class OperationService(Service):
     OperationRepository: OperationRepository
+    MessageRepository: MessageRepository
+    ActorRepository: ActorRepository
+    SessionRepository: SessionRepository
     AuthorizationService: AuthorizationService
+
+    async def _message_for_operation(self, operation: OperationRead, db: AsyncSession):
+        message_id = self.message_id_from_ref(operation.result_ref)
+        if message_id is None:
+            return None
+        return await self.MessageRepository.get_message(message_id, db=db)
+
+    async def _actor_title(self, actor_id: int | None, db: AsyncSession) -> str | None:
+        if actor_id is None:
+            return None
+        return await self.ActorRepository.get_actor_profile_title(actor_id, db=db)
+
+    async def _enrich_operation(
+        self, operation: OperationRead, db: AsyncSession
+    ) -> OperationRead:
+        message = await self._message_for_operation(operation, db=db)
+        if message is None:
+            title = await self._actor_title(operation.actor_profile_id, db=db)
+            return operation.model_copy(update={"actor_title": title})
+        return operation.model_copy(
+            update={
+                "actor_title": await self._actor_title(message.sender_actor_id, db=db),
+                "recipient_actor_title": await self._actor_title(
+                    message.recipient_actor_id, db=db
+                ),
+            }
+        )
 
     @injectable
     @handle_service_errors
@@ -204,7 +242,31 @@ class OperationService(Service):
             )
             if error:
                 return None, error
-        return operation, None
+        enriched = await self._enrich_operation(operation, db=db)
+        message = await self._message_for_operation(operation, db=db)
+        can_view_content = False
+        content: str | None = None
+        if message is not None:
+            if message.sender_user_id == user_id:
+                can_view_content = True
+            elif message.recipient_session_id is not None:
+                recipient_session = await self.SessionRepository.get_session(
+                    message.recipient_session_id, db=db
+                )
+                can_view_content = (
+                    recipient_session is not None
+                    and recipient_session.owner_user_id == user_id
+                )
+            if can_view_content:
+                content = message.body
+        return (
+            OperationDetail(
+                **enriched.model_dump(),
+                content=content,
+                can_view_content=can_view_content,
+            ),
+            None,
+        )
 
     @injectable
     @handle_service_errors
@@ -264,4 +326,5 @@ class OperationService(Service):
         operations = await self.OperationRepository.list_operations(
             workspace_id, status=status, after_id=after_id, limit=limit, db=db
         )
-        return operations, None
+        enriched = [await self._enrich_operation(operation, db=db) for operation in operations]
+        return enriched, None

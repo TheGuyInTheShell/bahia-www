@@ -172,6 +172,35 @@ class ActorService(Service):
 
     @injectable
     @handle_service_errors
+    async def delete_actor_profile(
+        self,
+        actor_profile_id: int,
+        user_id: int,
+        workspace_id: int,
+        db: AsyncSession = Depends(get_async_db),
+    ) -> ServiceResult[bool]:
+        """Borra lógicamente un Actor propio sin perder el historial."""
+        _, error = await self.AuthorizationService.resolve_capabilities(
+            workspace_id, user_id, require_actor=False, db=db
+        )
+        if error:
+            return None, error
+
+        _, error = await self.AuthorizationService.require_actor_ownership(
+            actor_profile_id, user_id, workspace_id, db=db
+        )
+        if error:
+            return None, error
+
+        deleted = await self.ActorRepository.delete_actor_profile(
+            actor_profile_id=actor_profile_id, db=db
+        )
+        if deleted is None:
+            return None, ActorProfileNotFoundError()
+        return True, None
+
+    @injectable
+    @handle_service_errors
     async def list_actors(
         self,
         workspace_id: int,

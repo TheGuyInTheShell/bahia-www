@@ -160,7 +160,7 @@ class MessageService(Service):
                 payload.language, payload.text, fallback=language_fallback or "en"
             ),
             correlation_id=correlation_id,
-            operation_id=None,
+            operation_id=operation.id if operation is not None else None,
             db=db,
         )
         publish_workspace_event(

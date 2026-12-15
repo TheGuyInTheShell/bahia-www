@@ -463,6 +463,30 @@ class WorkspacesController(Controller):
             return api_error(error, correlation_id(request))
         return result
 
+    @Delete("/{workspace_id}/actors/{actor_id}")
+    @Shield.need(
+        name="workspaces.actors.delete",
+        action="delete",
+        type="endpoint",
+        description="Borra un Actor del usuario autenticado en el workspace cuando es dueño.",
+    )
+    async def delete_actor(
+        self,
+        request: Request,
+        workspace_id: int,
+        actor_id: int,
+        db: AsyncSession = Depends(get_async_db),
+    ):
+        user_id, error = await self.UsersService.get_current_user_id(request, db=db)
+        if error:
+            return api_error(error, correlation_id(request))
+        result, error = await self.ActorService.delete_actor_profile(
+            actor_id, user_id, workspace_id
+        )
+        if error:
+            return api_error(error, correlation_id(request))
+        return {"deleted": bool(result)}
+
     # --- Invitaciones -------------------------------------------------------
 
     @Post("/{workspace_id}/invitations")
